@@ -1,0 +1,8 @@
+^.*\.Rproj$
+^\.Rproj\.user$
+^vignettes/_precompile\.R$
+^vignettes/.*\.Rmd\.orig$
+^LICENSE\.md$
+^\.claude$
+^\.positai$
+^\.cursor$

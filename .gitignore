@@ -1,0 +1,8 @@
+.Rproj.user
+.Rhistory
+.RData
+*.Rcheck/
+*.tar.gz
+.claude/
+.positai/
+.cursor/
