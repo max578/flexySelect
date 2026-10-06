@@ -95,7 +95,7 @@ test_that("each fold's weights are median(s2) / s2 from an unweighted refit on i
     fit <- original(...)
     calls[[length(calls) + 1L]] <<- list(args = list(...), fit = fit)
     fit
-  })
+  }, .package = "flexyBayes")
   sel <- weights_by_benchmark(base)
 
   unweighted <- which(vapply(calls, function(k) {
@@ -214,7 +214,7 @@ test_that("the Bayesian refit of each fold is fitted with that fold's weights", 
   local_mocked_bindings(flexybayes = function(...) {
     seen[[length(seen) + 1L]] <<- list(...)$weights
     original(...)
-  })
+  }, .package = "flexyBayes")
   sel <- fb_select(
     base, ~ x1 + x2 + x3,
     penalty = fb_penalty(

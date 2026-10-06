@@ -123,7 +123,7 @@ test_that("each fold refit is handed the weights of the rows it fits", {
     local_mocked_bindings(flexybayes = function(...) {
       seen <<- list(...)
       stop("captured")
-    })
+    }, .package = "flexyBayes")
     expect_error(
       .fb_sel_cov_fold_refit(
         base, split, provider = provider, slots = list()
@@ -322,7 +322,7 @@ test_that("every Bayesian fold refit of a weighted base is fitted with its weigh
     args <- list(...)
     seen[[length(seen) + 1L]] <<- args$weights
     original(...)
-  })
+  }, .package = "flexyBayes")
   sel <- fb_select(
     base, ~ x1 + x2 + x3,
     workflow = "bayes",

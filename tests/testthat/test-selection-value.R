@@ -359,7 +359,8 @@ test_that("a fold refit carries the base's scalar priors", {
           list(extras = list()),
           class = c("flexybayes_inla", "flexybayes", "list")
         )
-      }
+      },
+      .package = "flexyBayes"
     )
     .fb_sel_bayes_refit(
       base, d, .fb_sel_bayes_fixed("y", "x", "z1"), "inla",

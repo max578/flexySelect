@@ -594,7 +594,7 @@ test_that("more than one worker starts separate processes, and fork is kept by o
   # Without callr the default route refuses before any fold runs, and names
   # the three ways on; one worker needs no callr.
   testthat::local_mocked_bindings(
-    .fb_isolation_callr_available = function() FALSE
+    .fb_sel_callr_available = function() FALSE
   )
   refusal <- tryCatch(
     fbpe_with_workers(3L, .fb_sel_worker_plan(3L), mode = NULL),

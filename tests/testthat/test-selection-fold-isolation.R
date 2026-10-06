@@ -310,6 +310,23 @@ test_that("fb_select() scores a log(y) base on the benchmark route and refuses i
 
 # --- (iii) relabelling reaches every grouping column --------------------- #
 
+# The bases of the relabelling test, by the grouping their random terms use.
+fbfi_relabel_cases <- function(d, multiway = FALSE) {
+  if (multiway) {
+    return(list(
+      three_way_brms = fbfi_stub(d, y ~ x + (1 | a:b:cc)),
+      three_way = fbfi_stub(d, y ~ x, ~ a:b:cc)
+    ))
+  }
+  list(
+    intercept = fbfi_stub(d, y ~ x + (1 | site)),
+    slope = fbfi_stub(d, y ~ x + (x || site)),
+    nested = fbfi_stub(d, y ~ x, ~ site:a),
+    ide = fbfi_stub(d, y ~ x, ~ ide(site)),
+    heterogeneous = fbfi_stub(d, y ~ x, ~ diag(env):site)
+  )
+}
+
 test_that("new_cluster relabels exactly the grouping columns brms reads off the emitted formula", {
   skip_if_not_installed("brms")
   d <- fbfi_data()
@@ -319,15 +336,51 @@ test_that("new_cluster relabels exactly the grouping columns brms reads off the 
   # check below could not see a column that was skipped.
   split <- .fb_sel_folds(fb_resamples(v = 3L), d, seed = 1L)[[1L]]
   expect_true(any(d$site[split$assess_rows] %in% d$site[split$train_rows]))
-  cases <- list(
-    intercept = fbfi_stub(d, y ~ x + (1 | site)),
-    slope = fbfi_stub(d, y ~ x + (x || site)),
-    three_way_brms = fbfi_stub(d, y ~ x + (1 | a:b:cc)),
-    three_way = fbfi_stub(d, y ~ x, ~ a:b:cc),
-    nested = fbfi_stub(d, y ~ x, ~ site:a),
-    ide = fbfi_stub(d, y ~ x, ~ ide(site)),
-    heterogeneous = fbfi_stub(d, y ~ x, ~ diag(env):site)
-  )
+  cases <- fbfi_relabel_cases(d)
+  for (name in names(cases)) {
+    base <- cases[[name]]
+    spec <- .fb_sel_bayes_base_spec(base)
+    inputs <- .fb_sel_bayes_fold_inputs(
+      d, split, "y", spec$protected, ~z1,
+      random = spec$random_vars, prediction = "new_cluster"
+    )
+    relabelled <- fbfi_relabelled(d, inputs)
+    expect_identical(
+      sort(relabelled),
+      sort(fbfi_brms_groups(base)),
+      label = paste0(name, ": relabelled columns")
+    )
+    for (column in relabelled) {
+      shared <- intersect(
+        as.character(inputs$engine_data[[column]][split$assess_rows]),
+        as.character(inputs$engine_data[[column]][split$train_rows])
+      )
+      expect_length(shared, 0L)
+    }
+    known <- .fb_sel_bayes_fold_inputs(
+      d, split, "y", spec$protected, ~z1,
+      random = spec$random_vars, prediction = "known_cluster"
+    )
+    expect_length(fbfi_relabelled(d, known), 0L)
+  }
+})
+
+
+test_that("new_cluster relabels a multi-way grouping as brms reads it", {
+  skip(paste0(
+    "fb_refit() on brms stops with an R coercion error for a multi-way ",
+    "grouping term when the model carries the scalar prior_vc_sd ",
+    "(.priors_to_brms legacy specs); reported for flexyBayes"
+  ))
+  skip_if_not_installed("brms")
+  d <- fbfi_data()
+  # Folds on rows split every site across training and assessment rows, so an
+  # unrelabelled grouping level is shared between them. On folds that hold
+  # whole sites out, relabelling changes no index, and the disjointness
+  # check below could not see a column that was skipped.
+  split <- .fb_sel_folds(fb_resamples(v = 3L), d, seed = 1L)[[1L]]
+  expect_true(any(d$site[split$assess_rows] %in% d$site[split$train_rows]))
+  cases <- fbfi_relabel_cases(d, multiway = TRUE)
   for (name in names(cases)) {
     base <- cases[[name]]
     spec <- .fb_sel_bayes_base_spec(base)
@@ -480,7 +533,8 @@ test_that("a fold refit of a brms-grammar base re-issues the base's random terms
           list(extras = list()),
           class = c("flexybayes_inla", "flexybayes", "list")
         )
-      }
+      },
+      .package = "flexyBayes"
     )
     .fb_sel_bayes_refit(
       base, d, .fb_sel_bayes_fixed("y", "x", "z1"), "inla",

@@ -138,9 +138,13 @@ fbcm_reml_injection <- function(d, protected, random) {
   list(fn = fn, calls = calls)
 }
 
-# Forces the dense route on a base that would be factored by a grouping.
+# Forces the dense route on a base that would be factored by a grouping:
+# the marginal covariance reports no grouping it is block-diagonal over.
+fbcm_real_marginal_cov <- flexyBayes::fb_marginal_cov
 fbcm_no_blocks <- function(...) {
-  list(applicable = FALSE, reason = "forced dense for comparison")
+  out <- fbcm_real_marginal_cov(...)
+  out$groups <- list(applicable = FALSE, reason = "forced dense for comparison")
+  out
 }
 
 # Fixed components, for comparisons that must not depend on any estimator.
@@ -842,7 +846,7 @@ test_that("one field per trial is factored by trial, each block V's own, zero ac
     fbcm_rel(.fb_sel_block_covariance(block_spec, all_rows, all_rows), v),
     1e-10
   )
-  local_mocked_bindings(.fb_sel_cov_block_structure = fbcm_no_blocks)
+  local_mocked_bindings(fb_marginal_cov = fbcm_no_blocks)
   dense_model <- .fb_sel_cov_model(base, seed = 1L)
   expect_identical(dense_model$whitening$mode, "dense")
   dense_spec <- .fb_sel_cov_fold_spec(dense_model, components)
@@ -890,7 +894,7 @@ test_that("one field per trial runs through fb_select(), by trial as the dense r
   resamples <- fb_resamples(unit = ~trial, v = 4L)
   by_block <- fbcm_select(base, covariance = "base_model",
                           prediction = "new_cluster", resamples = resamples)
-  local_mocked_bindings(.fb_sel_cov_block_structure = fbcm_no_blocks)
+  local_mocked_bindings(fb_marginal_cov = fbcm_no_blocks)
   dense <- fbcm_select(base, covariance = "base_model",
                        prediction = "new_cluster", resamples = resamples)
   expect_identical(dense$certificate$covariance$whitening$mode, "dense")
