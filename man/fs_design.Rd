@@ -217,8 +217,8 @@ covariance proportional to \code{relmat}, scaled to give variance \eqn{r^2_{rel}
 T} at the mean of its diagonal. With \code{relmat = "linear"} the matrix is the
 cross-product of the centred candidate columns, which for marker columns
 is the genomic relationship of VanRaden (2008) up to scale. That
-background is a dense combination of every candidate column, and it is
-returned as a random effect rather than as part of \code{beta}.
+background is a dense combination of every candidate column. It is
+returned as a random effect, and \code{beta} holds the sparse effects only.
 
 The draw is made under \code{seed} and the caller's random-number state is put
 back as it was found.

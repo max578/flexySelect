@@ -81,8 +81,8 @@
 #' T} at the mean of its diagonal. With `relmat = "linear"` the matrix is the
 #' cross-product of the centred candidate columns, which for marker columns
 #' is the genomic relationship of VanRaden (2008) up to scale. That
-#' background is a dense combination of every candidate column, and it is
-#' returned as a random effect rather than as part of `beta`.
+#' background is a dense combination of every candidate column. It is
+#' returned as a random effect, and `beta` holds the sparse effects only.
 #'
 #' The draw is made under `seed` and the caller's random-number state is put
 #' back as it was found.

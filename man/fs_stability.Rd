@@ -35,5 +35,5 @@ fs_stability(list(c(1, 2, 3), c(1, 2, 4), c(1, 2, 3)), p = 10L)
 \references{
 Nogueira, S., Sechidis, K. and Brown, G. (2018). On the stability of
 feature selection algorithms. \emph{Journal of Machine Learning Research},
-18(174), 1--54.
+18, 1--54. \url{https://jmlr.org/papers/v18/17-514.html}
 }
