@@ -14,7 +14,7 @@
 #' @description
 #' Draws a dataset in which the true predictors, their effects and the share
 #' of variance they explain are fixed in advance, and returns it together with
-#' that truth so that any selector can be scored against it.
+#' that truth.
 #'
 #' @details
 #' Predictors are drawn under one of four laws: independent standard normal,
@@ -22,8 +22,8 @@
 #' neighbours), exchangeable blocks of `block_size` columns (`rho` within a
 #' block, zero between blocks), or a user covariance `sigma`. With
 #' `markers = TRUE` each predictor becomes a 0/1/2 count: two latent copies
-#' are drawn under the same law and each is thresholded so that its allele
-#' frequency, drawn uniformly between the two values of `maf`, is met.
+#' are drawn under the same law and each is cut at the normal quantile of
+#' its allele frequency, drawn uniformly between the two values of `maf`.
 #'
 #' Columns are grouped into consecutive blocks of `block_size` under every
 #' law. `support` places the `n_true` true predictors at random, one in each
@@ -32,11 +32,10 @@
 #'
 #' Signal is stated as variance explained on the linear-predictor scale. With
 #' latent residual variance \eqn{\sigma^2_e} for the family, the fixed part
-#' is scaled so that its variance over the drawn rows is
-#' \eqn{r^2 T}, and the group intercepts have variance \eqn{r^2_g T}, where
+#' is scaled to variance \eqn{r^2 T} over the drawn rows, and the group intercepts have variance \eqn{r^2_g T}, where
 #' \eqn{T = \sigma^2_e / (1 - r^2 - r^2_g)}. The same `r2` therefore means
 #' the same share of latent variance in every family. For count families the
-#' intercept is set so that the mean count is about `count_mean`.
+#' intercept gives a mean count of about `count_mean`.
 #'
 #' The draw is made under `seed` and the caller's random-number state is put
 #' back as it was found.
