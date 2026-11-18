@@ -216,8 +216,8 @@ fs_select <- function(problem, method, ..., seed = NULL) {
 #'
 #' @description
 #' Runs every method on every simulation and returns one status row per
-#' method-by-simulation cell, so that a method which fails or declines is
-#' counted, never dropped. The cells that selected are scored against the
+#' method-by-simulation cell, including the cells where a method failed or
+#' declined. The cells that selected are scored against the
 #' truth with [fs_score()].
 #'
 #' @details

@@ -37,8 +37,8 @@ none.}
 
 \item{tuning}{Named list of tuning parameters and their defaults.}
 
-\item{controls}{The error rate the method claims to control, such as
-\code{"FDR"}, or \code{NA} for none.}
+\item{controls}{The error rate the method claims to control (for example
+\code{"FDR"}), or \code{NA} for none.}
 }
 \value{
 An object of class \code{fs_method}.

@@ -46,8 +46,8 @@
 #' @param backend Character vector of packages the method needs, empty for
 #'   none.
 #' @param tuning Named list of tuning parameters and their defaults.
-#' @param controls The error rate the method claims to control, such as
-#'   `"FDR"`, or `NA` for none.
+#' @param controls The error rate the method claims to control (for example
+#'   `"FDR"`), or `NA` for none.
 #'
 #' @returns An object of class `fs_method`.
 #'
@@ -203,7 +203,7 @@ fs_methods <- function() {
 }
 
 
-#' The backend packages of a method that are not installed
+#' The backends of a method that are not installed
 #' @noRd
 #' @keywords internal
 .fs_missing_backend <- function(method) {
