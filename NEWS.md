@@ -44,6 +44,20 @@
   native route fits itself, and `fs_select()` returns a refusal raised
   while a method runs as a decline.
 
+* `fs_implant()` plants a known truth into real or cloned predictors, in
+  four modes. Simulate draws a new outcome calibrated to the real
+  outcome's mean, group variance and total variance. Spike adds signal to
+  the real outcome. Null permutes the outcome within groups. Decoys
+  appends permuted copies of columns as known nulls. The planted outcome
+  is sparse or dense, and rows can be drawn by whole groups first. The
+  result is an `fs_sim`, scored as a draw from `fs_design()` is.
+
+* `fs_accept()` decides whether a clone is close enough to the real data:
+  margins, moments, correlation and its spectrum for the predictors, and
+  the outcome's margin, moments, linear fit, residual shape and group
+  share. Each statistic's threshold is drawn from splits of the real data
+  into halves by whole groups.
+
 # flexySelect 0.1.0
 
 * First version. `fb_select()`, `fb_select_path()`, `fb_select_refit()`,
