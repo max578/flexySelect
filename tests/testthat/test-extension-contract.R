@@ -31,9 +31,18 @@ test_that("the known-variance columns are the ones flexyBayes names", {
   expect_equal(.fb_sel_known_variance(fit), d$v)
 })
 
-test_that("the removed core functions are masked by flexySelect's", {
-  expect_false(identical(fb_select, flexyBayes::fb_select))
-  expect_error(flexyBayes::fb_select(), class = "flexybayes_refusal_selection_removed")
+test_that("the selection verbs are flexySelect's own", {
+  # flexyBayes stopped them with `selection_removed` from 0.16.0 and has
+  # removed them since; where an older flexyBayes still exports the stub,
+  # it must refuse rather than run.
+  expect_identical(environmentName(environment(fb_select)), "flexySelect")
+  if ("fb_select" %in% getNamespaceExports("flexyBayes")) {
+    expect_error(flexyBayes::fb_select(),
+      class = "flexybayes_refusal_selection_removed")
+  } else {
+    expect_false(exists("fb_select", envir = asNamespace("flexyBayes"),
+      inherits = FALSE))
+  }
 })
 
 test_that("the test layout of a known covariance is the one a fit carries", {
