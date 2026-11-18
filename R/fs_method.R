@@ -193,7 +193,20 @@ fs_methods <- function() {
     .fs_method_lasso(),
     .fs_method_elastic_net(),
     .fs_method_group_lasso(),
-    .fs_method_sparse_group_lasso()
+    .fs_method_sparse_group_lasso(),
+    .fs_method_adaptive_lasso(),
+    .fs_method_relaxed_lasso(),
+    .fs_method_mcp(),
+    .fs_method_scad(),
+    .fs_method_group_mcp(),
+    .fs_method_group_scad(),
+    .fs_method_sparsegl(),
+    .fs_method_slope(),
+    .fs_method_l0_learn(),
+    .fs_method_best_subset(),
+    .fs_method_glinternet(),
+    .fs_method_hiernet(),
+    .fs_method_sis()
   )
   names(methods) <- vapply(methods, `[[`, character(1L), "id")
   methods

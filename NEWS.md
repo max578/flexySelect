@@ -58,6 +58,14 @@
   share. Each statistic's threshold is drawn from splits of the real data
   into halves by whole groups.
 
+* Thirteen penalised and screening selectors join the registry, each a
+  wrapper round a maintained package in Suggests: `adaptive_lasso` and
+  `relaxed_lasso` (glmnet), `mcp` and `scad` (ncvreg), `group_mcp` and
+  `group_scad` (grpreg), `sparsegl`, `slope` (SLOPE), `l0_learn`
+  (L0Learn), `best_subset` (abess), `glinternet`, `hiernet` (hierNet) and
+  `sis` (SIS). They fit fixed effects only and decline problems with
+  random effects.
+
 # flexySelect 0.1.0
 
 * First version. `fb_select()`, `fb_select_path()`, `fb_select_refit()`,
