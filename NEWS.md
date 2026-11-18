@@ -22,6 +22,17 @@
   and selects under Benjamini-Hochberg or Benjamini-Yekutieli control of
   the false-discovery rate.
 
+* `forward_stepwise` adds, from the intercept-only GLM, the column that
+  lowers AIC or BIC most until none lowers it, and so takes the path of
+  `stats::step(direction = "forward")`. Its scores rank the columns by
+  order of entry.
+
+* `fs_stabilise()` wraps any method in complementary-pairs stability
+  selection (Shah and Samworth 2013). The method runs on both halves of
+  random splits of the data, drawn by whole groups when the problem has
+  them, and a column is selected when the share of halves that selected it
+  reaches the cutoff.
+
 # flexySelect 0.1.0
 
 * First version. `fb_select()`, `fb_select_path()`, `fb_select_refit()`,

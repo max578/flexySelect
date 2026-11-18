@@ -35,6 +35,7 @@ export(fs_methods)
 export(fs_problem)
 export(fs_score)
 export(fs_select)
+export(fs_stabilise)
 export(fs_stability)
 importFrom(flexyBayes,
   fb_as_draws_simple,
