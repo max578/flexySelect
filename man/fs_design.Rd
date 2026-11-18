@@ -7,19 +7,31 @@
 fs_design(
   n,
   p,
-  predictors = c("independent", "ar1", "block", "user"),
+  predictors = c("independent", "ar1", "block", "factor", "banded", "user"),
   rho = 0,
   block_size = 10L,
+  n_factors = 2L,
+  bandwidth = 2L,
   sigma = NULL,
   markers = FALSE,
   maf = c(0.05, 0.5),
   n_true = 5L,
-  support = c("random", "one_per_block", "within_block"),
-  effects = c("equal", "gaussian"),
+  support = c("random", "one_per_block", "within_block", "spaced", "first"),
+  effects = c("equal", "gaussian", "decreasing"),
+  signs = c("random", "positive"),
+  tail = 0,
   r2 = 0.5,
+  n_pairs = 0L,
+  heredity = c("strong", "weak", "none"),
+  pair_form = c("product", "threshold", "xor"),
+  r2_pair = 0,
   family = c("gaussian", "binomial", "poisson", "negbin"),
   n_groups = 0L,
   r2_group = 0,
+  slope = NULL,
+  r2_slope = 0,
+  relmat = NULL,
+  r2_relmat = 0,
   intercept = 0,
   count_mean = 5,
   theta = 2,
@@ -32,13 +44,20 @@ fs_design(
 \item{p}{Number of candidate predictors.}
 
 \item{predictors}{Law of the predictors: \code{"independent"}, \code{"ar1"},
-\code{"block"} or \code{"user"}.}
+\code{"block"}, \code{"factor"}, \code{"banded"} or \code{"user"}.}
 
 \item{rho}{Correlation between neighbouring columns (\code{"ar1"}, between -1
-and 1) or within a block (\code{"block"}, between 0 and 1). Ignored by the
-other laws.}
+and 1), within a block (\code{"block"}, in [0, 1)), the share of each
+column's variance from the common factors (\code{"factor"}, in [0, 1)), or
+the correlation of neighbours scaled by the band (\code{"banded"}, in [0,
+1]). Ignored by the other laws.}
 
 \item{block_size}{Number of consecutive columns in a block.}
+
+\item{n_factors}{Number of common factors under \code{"factor"}.}
+
+\item{bandwidth}{Largest distance between correlated columns under
+\code{"banded"}.}
 
 \item{sigma}{A \code{p} by \code{p} positive-definite correlation matrix, used when
 \code{predictors = "user"}.}
@@ -48,15 +67,32 @@ other laws.}
 \item{maf}{Lower and upper bound of the minor-allele frequencies, each
 between 0 and 0.5.}
 
-\item{n_true}{Number of true predictors. Zero gives a null design and
-needs \code{r2 = 0}.}
+\item{n_true}{Number of true predictors. Zero gives a design with no main
+effects and needs \code{r2 = 0}.}
 
 \item{support}{Placement of the true predictors: \code{"random"},
-\code{"one_per_block"} or \code{"within_block"}.}
+\code{"one_per_block"}, \code{"within_block"}, \code{"spaced"} or \code{"first"}.}
 
-\item{effects}{Effect pattern before scaling: \code{"equal"} or \code{"gaussian"}.}
+\item{effects}{Effect sizes before scaling: \code{"equal"}, \code{"gaussian"} or
+\code{"decreasing"}.}
 
-\item{r2}{Share of latent variance explained by the true predictors.}
+\item{signs}{Signs of the effects: \code{"random"} or \code{"positive"}.}
+
+\item{tail}{Rate of the weak geometric tail after the support, in [0,
+1). Above zero it needs \code{support = "first"}.}
+
+\item{r2}{Share of latent variance explained by the main effects.}
+
+\item{n_pairs}{Number of interacting pairs.}
+
+\item{heredity}{How many members of each pair are true predictors:
+\code{"strong"} (both), \code{"weak"} (one) or \code{"none"}.}
+
+\item{pair_form}{Form of each pair's term: \code{"product"}, \code{"threshold"} or
+\code{"xor"}.}
+
+\item{r2_pair}{Share of latent variance explained by the pair terms. Above
+zero exactly when \code{n_pairs} is.}
 
 \item{family}{Response family: \code{"gaussian"}, \code{"binomial"} (logit link),
 \code{"poisson"} or \code{"negbin"} (log link).}
@@ -65,6 +101,18 @@ needs \code{r2 = 0}.}
 
 \item{r2_group}{Share of latent variance explained by the group
 intercepts. Must be zero when \code{n_groups} is zero.}
+
+\item{slope}{Column index or name of the predictor whose slope varies
+across the groups, or \code{NULL} for none.}
+
+\item{r2_slope}{Share of latent variance explained by the random slope.
+Above zero exactly when \code{slope} is given.}
+
+\item{relmat}{\code{NULL}, \code{"linear"}, or an \code{n} by \code{n} positive semi-definite
+relationship matrix for a background random effect.}
+
+\item{r2_relmat}{Share of latent variance explained by the background.
+Above zero exactly when \code{relmat} is given.}
 
 \item{intercept}{Intercept of the linear predictor for the Gaussian and
 binomial families, at the mean of the fixed part.}
@@ -79,37 +127,98 @@ binomial families.}
 }
 \value{
 An object of class \code{fs_sim}: a list holding \code{problem}, an
-\code{\link[=fs_problem]{fs_problem()}}, and \code{truth}, an object of class \code{fs_truth} with the
-column indices of the true predictors (\code{support}), their effects on the
-linear-predictor scale (\code{beta}, zero elsewhere), the \code{intercept}, the
-fixed, group and residual \code{variance} on that scale, and the arguments of
-the call (\code{spec}), including the seed and the random-number kind.
+\code{\link[=fs_problem]{fs_problem()}}, and \code{truth}, an object of class \code{fs_truth} with
+\itemize{
+\item \code{support}: column indices of the true predictors;
+\item \code{weak}: column indices of the weak tail (empty without one);
+\item \code{beta}: main effects on the linear-predictor scale, zero off the
+support and the tail;
+\item \code{pairs}: one row per pair with the member columns \code{j} and \code{k}, the
+\code{form}, the cut points or centres of the members, the \code{centre},
+\code{scale} and coefficient \code{coef} of the term, and the shares of latent
+variance explained by each member alone (\code{r2_marginal_j},
+\code{r2_marginal_k}) and by the pair's own terms together (\code{r2_joint});
+\item \code{intercept}, and \code{eta}, the linear predictor of every row;
+\item \code{variance}: the requested fixed, pair, group, slope, relationship and
+residual variance on the linear-predictor scale;
+\item \code{random}: the drawn group intercepts and slopes (one per group) and
+the relationship background (one per row);
+\item \code{law}: the factor loadings under \code{"factor"};
+\item \code{spec}: the arguments of the call, with the seed and the
+random-number kind.
+}
 }
 \description{
-Draws a dataset in which the true predictors, their effects and the share
-of variance they explain are fixed in advance, and returns it together with
-that truth.
+Draws a dataset in which the true predictors, their effects, any
+interacting pairs and the share of variance each part explains are fixed
+in advance, and returns it together with that truth.
 }
 \details{
-Predictors are drawn under one of four laws: independent standard normal,
-a first-order autoregression along the column order (\code{rho} between
-neighbours), exchangeable blocks of \code{block_size} columns (\code{rho} within a
-block, zero between blocks), or a user covariance \code{sigma}. With
-\code{markers = TRUE} each predictor becomes a 0/1/2 count: two latent copies
-are drawn under the same law and each is cut at the normal quantile of
-its allele frequency, drawn uniformly between the two values of \code{maf}.
+\strong{Predictors.} Six laws are offered.
+\itemize{
+\item \code{"independent"}: standard normal columns.
+\item \code{"ar1"}: a first-order autoregression along the column order, with
+correlation \code{rho} between neighbours.
+\item \code{"block"}: exchangeable blocks of \code{block_size} columns, with correlation
+\code{rho} within a block and zero between blocks.
+\item \code{"factor"}: column \eqn{j} has unit-length loadings \eqn{\lambda_j} on
+\code{n_factors} common factors and correlation \eqn{\rho \lambda_j^\top
+  \lambda_k} with column \eqn{k}.
+\item \code{"banded"}: correlation \eqn{\rho (b + 1 - d) / (b + 1)} at distance
+\eqn{d \le b}, where \eqn{b} is \code{bandwidth}, and zero beyond.
+\item \code{"user"}: the correlation matrix \code{sigma}.
+}
 
-Columns are grouped into consecutive blocks of \code{block_size} under every
-law. \code{support} places the \code{n_true} true predictors at random, one in each
-of \code{n_true} blocks, or all in one block. Effects are equal in size with
-random signs, or standard normal, before scaling.
+With \code{markers = TRUE} each predictor becomes a 0/1/2 count: two
+latent copies are drawn under the same law and each is cut at the normal
+quantile of its allele frequency, drawn uniformly between the two values
+of \code{maf}.
 
-Signal is stated as variance explained on the linear-predictor scale. With
-latent residual variance \eqn{\sigma^2_e} for the family, the fixed part
-is scaled to variance \eqn{r^2 T} over the drawn rows, and the group intercepts have variance \eqn{r^2_g T}, where
-\eqn{T = \sigma^2_e / (1 - r^2 - r^2_g)}. The same \code{r2} therefore means
-the same share of latent variance in every family. For count families the
-intercept gives a mean count of about \code{count_mean}.
+\strong{Support and effects.} Columns are grouped into consecutive blocks of
+\code{block_size} under every law. \code{support} places the \code{n_true} true
+predictors at random, one in each of \code{n_true} blocks, all in one block, at
+roughly equally spaced columns from the first to the last (\code{"spaced"}), or
+in the first \code{n_true} columns (\code{"first"}). Effects before scaling are
+equal, absolute standard normal, or equally spaced from 10 down to 0.5
+(\code{"decreasing"}), with random or positive signs. A \code{tail} above zero gives
+every column after the support the weak effect \eqn{tail^{i - s}}, as in
+beta-type 5 of Hastie, Tibshirani and Tibshirani (2020). Those columns are
+returned as \code{weak}, apart from the support. Their beta-types 1, 2, 3 and 5
+are \code{support = "spaced"}, \code{"first"}, \code{"first"} with \code{effects = "decreasing"}, and \code{"first"} with \code{tail = 0.5}, each with \code{signs = "positive"}. Their paper leaves out beta-type 4 of Bertsimas, King and
+Mazumder (2016), and so does this function.
+
+\strong{Interacting pairs.} \code{n_pairs} pairs of columns each add one term to the
+linear predictor. Under \code{heredity = "strong"} both members of a pair are
+true predictors, under \code{"weak"} exactly one is, and under \code{"none"}
+neither is. The term is the product of the centred members
+(\code{"product"}), the indicator that both exceed their medians
+(\code{"threshold"}), or the indicator that exactly one does (\code{"xor"}). Each
+term is standardised over the drawn rows. A product or exclusive-or pair
+whose members are not true predictors carries no marginal signal, so the
+two columns are invisible one at a time and strong together.
+
+\strong{Signal.} Signal is stated as shares of latent variance. With latent
+residual variance \eqn{\sigma^2_e} for the family, the total is
+\eqn{T = \sigma^2_e / (1 - r^2 - r^2_{pair} - r^2_g - r^2_{slope} -
+r^2_{rel})}. The main effects and the pair terms are scaled together so
+that their sum has variance \eqn{(r^2 + r^2_{pair}) T} over the drawn rows,
+split between them in the ratio of the two shares. When the two parts are
+correlated over the drawn rows, as a threshold pair is with its members,
+each part's own variance moves away from its nominal share and the total
+stays exact. The same \code{r2} therefore means the same share of latent
+variance in every family. For count families the intercept gives a mean
+count of about \code{count_mean}.
+
+\strong{Random structure.} Group intercepts have population variance
+\eqn{r^2_g T}. A random slope on column \code{slope} across the same groups has
+population variance \eqn{r^2_{slope} T}, given the drawn values of that
+column. A relationship background is drawn from a normal distribution with
+covariance proportional to \code{relmat}, scaled to give variance \eqn{r^2_{rel}
+T} at the mean of its diagonal. With \code{relmat = "linear"} the matrix is the
+cross-product of the centred candidate columns, which for marker columns
+is the genomic relationship of VanRaden (2008) up to scale. That
+background is a dense combination of every candidate column, and it is
+returned as a random effect rather than as part of \code{beta}.
 
 The draw is made under \code{seed} and the caller's random-number state is put
 back as it was found.
@@ -120,10 +229,23 @@ sim <- fs_design(n = 200L, p = 50L, predictors = "ar1", rho = 0.5,
 sim
 sim$truth$support
 
+# Two weak predictors that are strong together
+syn <- fs_design(n = 500L, p = 20L, n_true = 2L, r2 = 0.1, n_pairs = 1L,
+  heredity = "none", pair_form = "xor", r2_pair = 0.4, seed = 2L)
+syn$truth$pairs
+
 }
 \references{
+Hastie, T., Tibshirani, R. and Tibshirani, R. (2020). Best subset, forward
+stepwise or lasso? Analysis and recommendations based on extensive
+comparisons. \emph{Statistical Science}, 35(4), 579--592.
+\doi{10.1214/19-STS733}
+
 Nakagawa, S., Johnson, P. C. D. and Schielzeth, H. (2017). The coefficient
 of determination R2 and intra-class correlation coefficient from
 generalized linear mixed-effects models revisited and expanded. \emph{Journal of
 the Royal Society Interface}, 14(134), 20170213. \doi{10.1098/rsif.2017.0213}
+
+VanRaden, P. M. (2008). Efficient methods to compute genomic predictions.
+\emph{Journal of Dairy Science}, 91(11), 4414--4423. \doi{10.3168/jds.2007-0980}
 }

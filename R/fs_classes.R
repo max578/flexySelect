@@ -25,10 +25,15 @@
 #' @param block Optional integer vector of length `ncol(x)` assigning each
 #'   predictor to a correlated block. `NULL` puts every predictor in its own
 #'   block.
+#' @param slopes Optional character vector of column names of `x` whose
+#'   slopes vary across `groups`. `NULL` for none.
+#' @param relmat Optional relationship structure for a background random
+#'   effect: an `nrow(x)` by `nrow(x)` symmetric matrix, or `"linear"` for
+#'   the cross-product of the centred columns of `x`. `NULL` for none.
 #'
 #' @returns An object of class `fs_problem`: a list with elements `y`, `x`,
-#'   `family`, `groups` and `meta`, a data frame with one row per predictor
-#'   (`name`, `block`).
+#'   `family`, `groups`, `slopes`, `relmat` and `meta`, a data frame with one
+#'   row per predictor (`name`, `block`).
 #'
 #' @seealso [fs_design()] simulates a problem together with its truth.
 #'
@@ -43,7 +48,9 @@ fs_problem <- function(
   x,
   family = c("gaussian", "binomial", "poisson", "negbin"),
   groups = NULL,
-  block = NULL
+  block = NULL,
+  slopes = NULL,
+  relmat = NULL
 ) {
   family <- match.arg(family)
   if (!is.matrix(x) || !is.numeric(x)) {
@@ -63,6 +70,8 @@ fs_problem <- function(
     x = x,
     family = family,
     groups = groups,
+    slopes = slopes,
+    relmat = relmat,
     meta = data.frame(
       name = colnames(x),
       block = as.integer(block),
@@ -76,9 +85,10 @@ fs_problem <- function(
 #' Assemble an fs_problem without checks
 #' @noRd
 #' @keywords internal
-.new_fs_problem <- function(y, x, family, groups, meta) {
+.new_fs_problem <- function(y, x, family, groups, slopes, relmat, meta) {
   structure(
-    list(y = y, x = x, family = family, groups = groups, meta = meta),
+    list(y = y, x = x, family = family, groups = groups, slopes = slopes,
+      relmat = relmat, meta = meta),
     class = "fs_problem"
   )
 }
@@ -111,25 +121,86 @@ fs_problem <- function(
   if (nrow(problem$meta) != ncol(x) || anyNA(problem$meta$block)) {
     stop(call. = FALSE, "`block` must have one whole number per column of `x`.")
   }
+  .validate_fs_problem_random(problem)
   problem
+}
+
+
+#' Check the random-slope and relationship parts of an fs_problem
+#' @noRd
+#' @keywords internal
+.validate_fs_problem_random <- function(problem) {
+  slopes <- problem$slopes
+  if (!is.null(slopes)) {
+    if (is.null(problem$groups)) {
+      stop(call. = FALSE, "`slopes` need `groups`.")
+    }
+    if (!is.character(slopes) || !all(slopes %in% colnames(problem$x))) {
+      stop(call. = FALSE, "`slopes` must name columns of `x`.")
+    }
+  }
+  relmat <- problem$relmat
+  n <- nrow(problem$x)
+  if (!is.null(relmat) && !identical(relmat, "linear") &&
+      (!is.matrix(relmat) || !is.numeric(relmat) || !all(dim(relmat) == n) ||
+        !isSymmetric(unname(relmat)))) {
+    stop(call. = FALSE, "`relmat` must be NULL, \"linear\", or a symmetric ",
+      "matrix with one row and column per row of `x`.")
+  }
+  invisible(TRUE)
+}
+
+
+#' The relationship matrix of a problem, built when it is "linear"
+#'
+#' A "linear" matrix is the cross-product of the centred columns of x,
+#' scaled to mean diagonal 1.
+#' @noRd
+#' @keywords internal
+.fs_relmat <- function(problem) {
+  relmat <- problem$relmat
+  if (!identical(relmat, "linear")) {
+    return(relmat)
+  }
+  z <- sweep(problem$x, 2L, colMeans(problem$x))
+  k <- tcrossprod(z)
+  k / mean(diag(k))
 }
 
 
 #' Assemble an fs_truth without checks
 #'
-#' `support` holds column indices of the true predictors, `beta` the effects
-#' on the linear-predictor scale (zero off the support), `variance` the
-#' fixed, group and residual components on that scale, and `spec` the
-#' arguments that generated it.
+#' `support` holds column indices of the true predictors, `weak` those of a
+#' weak tail, `beta` the main effects on the linear-predictor scale (zero off
+#' the support and the tail), `pairs` the interacting pairs, `variance` the
+#' requested components on that scale, `random` the drawn random effects,
+#' `eta` the linear predictor, `law` the drawn parameters of the predictor
+#' law, and `spec` the arguments that generated it.
 #' @noRd
 #' @keywords internal
-.new_fs_truth <- function(support, beta, intercept, variance, spec) {
+.new_fs_truth <- function(
+  support,
+  beta,
+  intercept,
+  variance,
+  spec,
+  weak = integer(0L),
+  pairs = data.frame(j = integer(0L), k = integer(0L)),
+  random = list(),
+  eta = NULL,
+  law = list()
+) {
   structure(
     list(
       support = support,
+      weak = weak,
       beta = beta,
+      pairs = pairs,
       intercept = intercept,
+      eta = eta,
       variance = variance,
+      random = random,
+      law = law,
       spec = spec
     ),
     class = "fs_truth"
@@ -145,9 +216,13 @@ fs_problem <- function(
   if (length(truth$beta) != p) {
     stop(call. = FALSE, "The truth's `beta` must have one value per predictor.")
   }
-  off_support <- setdiff(seq_len(p), truth$support)
+  off_support <- setdiff(seq_len(p), c(truth$support, truth$weak))
   if (any(truth$beta[off_support] != 0)) {
     stop(call. = FALSE, "The truth's `beta` must be zero off its support.")
+  }
+  members <- c(truth$pairs$j, truth$pairs$k)
+  if (any(!members %in% seq_len(p))) {
+    stop(call. = FALSE, "The truth's pairs must name columns of `x`.")
   }
   truth
 }
@@ -180,12 +255,19 @@ print.fs_problem <- function(x, ...) {
 #' @export
 print.fs_truth <- function(x, ...) {
   v <- x$variance
-  total <- v[["fixed"]] + v[["group"]] + v[["residual"]]
   cat(
     "<fs_truth> ", length(x$support), " true predictors; variance explained ",
-    "by the fixed part ", format(v[["fixed"]] / total, digits = 3L),
+    "by the fixed part ", format(v[["fixed"]] / sum(v), digits = 3L),
     " on the linear-predictor scale\n", sep = ""
   )
+  if (length(x$weak)) {
+    cat("  weak tail on ", length(x$weak), " further predictors\n", sep = "")
+  }
+  if (NROW(x$pairs)) {
+    cat("  ", nrow(x$pairs), " interacting pairs (", x$pairs$form[1L],
+      "); variance explained ", format(v[["pair"]] / sum(v), digits = 3L),
+      "\n", sep = "")
+  }
   invisible(x)
 }
 

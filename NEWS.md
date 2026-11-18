@@ -1,3 +1,17 @@
+# flexySelect (development version)
+
+* `fs_design()` simulates a selection problem whose truth is known: six
+  predictor laws, marker columns, five support placements, the coefficient
+  patterns of Hastie, Tibshirani and Tibshirani (2020), interacting pairs
+  under strong, weak or no heredity, group intercepts, random slopes and a
+  relationship background, in the Gaussian, binomial, Poisson and negative
+  binomial families. Signal is set as shares of variance on the
+  linear-predictor scale. `fs_problem()` holds the data any selector reads.
+
+* `fs_score()` scores selections against that truth under four definitions
+  of a true positive and summarises replicates with Monte Carlo standard
+  errors. `fs_stability()` measures agreement across resamples.
+
 # flexySelect 0.1.0
 
 * First version. `fb_select()`, `fb_select_path()`, `fb_select_refit()`,

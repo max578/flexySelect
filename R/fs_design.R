@@ -1,41 +1,88 @@
 # fs_design.R -- simulate a selection problem whose truth is known.
 #
 # fs_design() draws candidate predictors under a stated law, places the true
-# predictors, draws their effects, scales the linear predictor to a requested
-# share of variance on the linear-predictor scale, and draws the response in
-# one of four families. The latent residual variance of each family follows
-# Nakagawa, Johnson and Schielzeth (2017): 1 for the Gaussian (by
-# convention), pi^2 / 3 for the binomial with logit link, and the lognormal
-# approximations log(1 + 1 / mu) for the Poisson and log(1 + 1 / mu + 1 /
-# theta) for the negative binomial.
+# predictors, draws their effects and any interacting pairs, scales the
+# linear predictor to requested shares of variance on the linear-predictor
+# scale, adds grouped intercepts, random slopes and a relationship-matrix
+# background, and draws the response in one of four families. The latent
+# residual variance of each family follows Nakagawa, Johnson and Schielzeth
+# (2017): 1 for the Gaussian (by convention), pi^2 / 3 for the binomial with
+# logit link, and the lognormal approximations log(1 + 1 / mu) for the
+# Poisson and log(1 + 1 / mu + 1 / theta) for the negative binomial.
 
 #' Simulate a selection problem with known truth
 #'
 #' @description
-#' Draws a dataset in which the true predictors, their effects and the share
-#' of variance they explain are fixed in advance, and returns it together with
-#' that truth.
+#' Draws a dataset in which the true predictors, their effects, any
+#' interacting pairs and the share of variance each part explains are fixed
+#' in advance, and returns it together with that truth.
 #'
 #' @details
-#' Predictors are drawn under one of four laws: independent standard normal,
-#' a first-order autoregression along the column order (`rho` between
-#' neighbours), exchangeable blocks of `block_size` columns (`rho` within a
-#' block, zero between blocks), or a user covariance `sigma`. With
-#' `markers = TRUE` each predictor becomes a 0/1/2 count: two latent copies
-#' are drawn under the same law and each is cut at the normal quantile of
-#' its allele frequency, drawn uniformly between the two values of `maf`.
+#' **Predictors.** Six laws are offered.
+#' * `"independent"`: standard normal columns.
+#' * `"ar1"`: a first-order autoregression along the column order, with
+#'   correlation `rho` between neighbours.
+#' * `"block"`: exchangeable blocks of `block_size` columns, with correlation
+#'   `rho` within a block and zero between blocks.
+#' * `"factor"`: column \eqn{j} has unit-length loadings \eqn{\lambda_j} on
+#'   `n_factors` common factors and correlation \eqn{\rho \lambda_j^\top
+#'   \lambda_k} with column \eqn{k}.
+#' * `"banded"`: correlation \eqn{\rho (b + 1 - d) / (b + 1)} at distance
+#'   \eqn{d \le b}, where \eqn{b} is `bandwidth`, and zero beyond.
+#' * `"user"`: the correlation matrix `sigma`.
 #'
-#' Columns are grouped into consecutive blocks of `block_size` under every
-#' law. `support` places the `n_true` true predictors at random, one in each
-#' of `n_true` blocks, or all in one block. Effects are equal in size with
-#' random signs, or standard normal, before scaling.
+#'  With `markers = TRUE` each predictor becomes a 0/1/2 count: two
+#' latent copies are drawn under the same law and each is cut at the normal
+#' quantile of its allele frequency, drawn uniformly between the two values
+#' of `maf`.
 #'
-#' Signal is stated as variance explained on the linear-predictor scale. With
-#' latent residual variance \eqn{\sigma^2_e} for the family, the fixed part
-#' is scaled to variance \eqn{r^2 T} over the drawn rows, and the group intercepts have variance \eqn{r^2_g T}, where
-#' \eqn{T = \sigma^2_e / (1 - r^2 - r^2_g)}. The same `r2` therefore means
-#' the same share of latent variance in every family. For count families the
-#' intercept gives a mean count of about `count_mean`.
+#' **Support and effects.** Columns are grouped into consecutive blocks of
+#' `block_size` under every law. `support` places the `n_true` true
+#' predictors at random, one in each of `n_true` blocks, all in one block, at
+#' roughly equally spaced columns from the first to the last (`"spaced"`), or
+#' in the first `n_true` columns (`"first"`). Effects before scaling are
+#' equal, absolute standard normal, or equally spaced from 10 down to 0.5
+#' (`"decreasing"`), with random or positive signs. A `tail` above zero gives
+#' every column after the support the weak effect \eqn{tail^{i - s}}, as in
+#' beta-type 5 of Hastie, Tibshirani and Tibshirani (2020). Those columns are
+#' returned as `weak`, apart from the support. Their beta-types 1, 2, 3 and 5
+#' are `support = "spaced"`, `"first"`, `"first"` with `effects =
+#' "decreasing"`, and `"first"` with `tail = 0.5`, each with `signs =
+#' "positive"`. Their paper leaves out beta-type 4 of Bertsimas, King and
+#' Mazumder (2016), and so does this function.
+#'
+#' **Interacting pairs.** `n_pairs` pairs of columns each add one term to the
+#' linear predictor. Under `heredity = "strong"` both members of a pair are
+#' true predictors, under `"weak"` exactly one is, and under `"none"`
+#' neither is. The term is the product of the centred members
+#' (`"product"`), the indicator that both exceed their medians
+#' (`"threshold"`), or the indicator that exactly one does (`"xor"`). Each
+#' term is standardised over the drawn rows. A product or exclusive-or pair
+#' whose members are not true predictors carries no marginal signal, so the
+#' two columns are invisible one at a time and strong together.
+#'
+#' **Signal.** Signal is stated as shares of latent variance. With latent
+#' residual variance \eqn{\sigma^2_e} for the family, the total is
+#' \eqn{T = \sigma^2_e / (1 - r^2 - r^2_{pair} - r^2_g - r^2_{slope} -
+#' r^2_{rel})}. The main effects and the pair terms are scaled together so
+#' that their sum has variance \eqn{(r^2 + r^2_{pair}) T} over the drawn rows,
+#' split between them in the ratio of the two shares. When the two parts are
+#' correlated over the drawn rows, as a threshold pair is with its members,
+#' each part's own variance moves away from its nominal share and the total
+#' stays exact. The same `r2` therefore means the same share of latent
+#' variance in every family. For count families the intercept gives a mean
+#' count of about `count_mean`.
+#'
+#' **Random structure.** Group intercepts have population variance
+#' \eqn{r^2_g T}. A random slope on column `slope` across the same groups has
+#' population variance \eqn{r^2_{slope} T}, given the drawn values of that
+#' column. A relationship background is drawn from a normal distribution with
+#' covariance proportional to `relmat`, scaled to give variance \eqn{r^2_{rel}
+#' T} at the mean of its diagonal. With `relmat = "linear"` the matrix is the
+#' cross-product of the centred candidate columns, which for marker columns
+#' is the genomic relationship of VanRaden (2008) up to scale. That
+#' background is a dense combination of every candidate column, and it is
+#' returned as a random effect rather than as part of `beta`.
 #'
 #' The draw is made under `seed` and the caller's random-number state is put
 #' back as it was found.
@@ -43,27 +90,51 @@
 #' @param n Number of rows.
 #' @param p Number of candidate predictors.
 #' @param predictors Law of the predictors: `"independent"`, `"ar1"`,
-#'   `"block"` or `"user"`.
+#'   `"block"`, `"factor"`, `"banded"` or `"user"`.
 #' @param rho Correlation between neighbouring columns (`"ar1"`, between -1
-#'   and 1) or within a block (`"block"`, between 0 and 1). Ignored by the
-#'   other laws.
+#'   and 1), within a block (`"block"`, in \[0, 1)), the share of each
+#'   column's variance from the common factors (`"factor"`, in \[0, 1)), or
+#'   the correlation of neighbours scaled by the band (`"banded"`, in \[0,
+#'   1\]). Ignored by the other laws.
 #' @param block_size Number of consecutive columns in a block.
+#' @param n_factors Number of common factors under `"factor"`.
+#' @param bandwidth Largest distance between correlated columns under
+#'   `"banded"`.
 #' @param sigma A `p` by `p` positive-definite correlation matrix, used when
 #'   `predictors = "user"`.
 #' @param markers If `TRUE`, predictors are 0/1/2 marker counts.
 #' @param maf Lower and upper bound of the minor-allele frequencies, each
 #'   between 0 and 0.5.
-#' @param n_true Number of true predictors. Zero gives a null design and
-#'   needs `r2 = 0`.
+#' @param n_true Number of true predictors. Zero gives a design with no main
+#'   effects and needs `r2 = 0`.
 #' @param support Placement of the true predictors: `"random"`,
-#'   `"one_per_block"` or `"within_block"`.
-#' @param effects Effect pattern before scaling: `"equal"` or `"gaussian"`.
-#' @param r2 Share of latent variance explained by the true predictors.
+#'   `"one_per_block"`, `"within_block"`, `"spaced"` or `"first"`.
+#' @param effects Effect sizes before scaling: `"equal"`, `"gaussian"` or
+#'   `"decreasing"`.
+#' @param signs Signs of the effects: `"random"` or `"positive"`.
+#' @param tail Rate of the weak geometric tail after the support, in \[0,
+#'   1). Above zero it needs `support = "first"`.
+#' @param r2 Share of latent variance explained by the main effects.
+#' @param n_pairs Number of interacting pairs.
+#' @param heredity How many members of each pair are true predictors:
+#'   `"strong"` (both), `"weak"` (one) or `"none"`.
+#' @param pair_form Form of each pair's term: `"product"`, `"threshold"` or
+#'   `"xor"`.
+#' @param r2_pair Share of latent variance explained by the pair terms. Above
+#'   zero exactly when `n_pairs` is.
 #' @param family Response family: `"gaussian"`, `"binomial"` (logit link),
 #'   `"poisson"` or `"negbin"` (log link).
 #' @param n_groups Number of groups for a random intercept. Zero for none.
 #' @param r2_group Share of latent variance explained by the group
 #'   intercepts. Must be zero when `n_groups` is zero.
+#' @param slope Column index or name of the predictor whose slope varies
+#'   across the groups, or `NULL` for none.
+#' @param r2_slope Share of latent variance explained by the random slope.
+#'   Above zero exactly when `slope` is given.
+#' @param relmat `NULL`, `"linear"`, or an `n` by `n` positive semi-definite
+#'   relationship matrix for a background random effect.
+#' @param r2_relmat Share of latent variance explained by the background.
+#'   Above zero exactly when `relmat` is given.
 #' @param intercept Intercept of the linear predictor for the Gaussian and
 #'   binomial families, at the mean of the fixed part.
 #' @param count_mean Approximate mean count for the Poisson and negative
@@ -73,17 +144,38 @@
 #' @param seed Integer seed for the draw.
 #'
 #' @returns An object of class `fs_sim`: a list holding `problem`, an
-#'   [fs_problem()], and `truth`, an object of class `fs_truth` with the
-#'   column indices of the true predictors (`support`), their effects on the
-#'   linear-predictor scale (`beta`, zero elsewhere), the `intercept`, the
-#'   fixed, group and residual `variance` on that scale, and the arguments of
-#'   the call (`spec`), including the seed and the random-number kind.
+#'   [fs_problem()], and `truth`, an object of class `fs_truth` with
+#'   * `support`: column indices of the true predictors;
+#'   * `weak`: column indices of the weak tail (empty without one);
+#'   * `beta`: main effects on the linear-predictor scale, zero off the
+#'     support and the tail;
+#'   * `pairs`: one row per pair with the member columns `j` and `k`, the
+#'     `form`, the cut points or centres of the members, the `centre`,
+#'     `scale` and coefficient `coef` of the term, and the shares of latent
+#'     variance explained by each member alone (`r2_marginal_j`,
+#'     `r2_marginal_k`) and by the pair's own terms together (`r2_joint`);
+#'   * `intercept`, and `eta`, the linear predictor of every row;
+#'   * `variance`: the requested fixed, pair, group, slope, relationship and
+#'     residual variance on the linear-predictor scale;
+#'   * `random`: the drawn group intercepts and slopes (one per group) and
+#'     the relationship background (one per row);
+#'   * `law`: the factor loadings under `"factor"`;
+#'   * `spec`: the arguments of the call, with the seed and the
+#'     random-number kind.
 #'
 #' @references
+#' Hastie, T., Tibshirani, R. and Tibshirani, R. (2020). Best subset, forward
+#' stepwise or lasso? Analysis and recommendations based on extensive
+#' comparisons. *Statistical Science*, 35(4), 579--592.
+#' \doi{10.1214/19-STS733}
+#'
 #' Nakagawa, S., Johnson, P. C. D. and Schielzeth, H. (2017). The coefficient
 #' of determination R2 and intra-class correlation coefficient from
 #' generalized linear mixed-effects models revisited and expanded. *Journal of
 #' the Royal Society Interface*, 14(134), 20170213. \doi{10.1098/rsif.2017.0213}
+#'
+#' VanRaden, P. M. (2008). Efficient methods to compute genomic predictions.
+#' *Journal of Dairy Science*, 91(11), 4414--4423. \doi{10.3168/jds.2007-0980}
 #'
 #' @examples
 #' sim <- fs_design(n = 200L, p = 50L, predictors = "ar1", rho = 0.5,
@@ -91,23 +183,40 @@
 #' sim
 #' sim$truth$support
 #'
+#' # Two weak predictors that are strong together
+#' syn <- fs_design(n = 500L, p = 20L, n_true = 2L, r2 = 0.1, n_pairs = 1L,
+#'   heredity = "none", pair_form = "xor", r2_pair = 0.4, seed = 2L)
+#' syn$truth$pairs
+#'
 #' @export
 fs_design <- function(
   n,
   p,
-  predictors = c("independent", "ar1", "block", "user"),
+  predictors = c("independent", "ar1", "block", "factor", "banded", "user"),
   rho = 0,
   block_size = 10L,
+  n_factors = 2L,
+  bandwidth = 2L,
   sigma = NULL,
   markers = FALSE,
   maf = c(0.05, 0.5),
   n_true = 5L,
-  support = c("random", "one_per_block", "within_block"),
-  effects = c("equal", "gaussian"),
+  support = c("random", "one_per_block", "within_block", "spaced", "first"),
+  effects = c("equal", "gaussian", "decreasing"),
+  signs = c("random", "positive"),
+  tail = 0,
   r2 = 0.5,
+  n_pairs = 0L,
+  heredity = c("strong", "weak", "none"),
+  pair_form = c("product", "threshold", "xor"),
+  r2_pair = 0,
   family = c("gaussian", "binomial", "poisson", "negbin"),
   n_groups = 0L,
   r2_group = 0,
+  slope = NULL,
+  r2_slope = 0,
+  relmat = NULL,
+  r2_relmat = 0,
   intercept = 0,
   count_mean = 5,
   theta = 2,
@@ -116,35 +225,54 @@ fs_design <- function(
   predictors <- match.arg(predictors)
   support <- match.arg(support)
   effects <- match.arg(effects)
+  signs <- match.arg(signs)
+  heredity <- match.arg(heredity)
+  pair_form <- match.arg(pair_form)
   family <- match.arg(family)
   if (missing(seed)) {
     stop(call. = FALSE, "`seed` must be supplied, so that the draw repeats.")
   }
-  .check_fs_design_sizes(n, p, n_true, block_size, n_groups, seed)
-  .check_fs_design_signal(n_true, r2, n_groups, r2_group)
-  .check_fs_design_law(predictors, rho, p, sigma, maf)
+  .check_fs_design_sizes(n, p, n_true, block_size, n_groups, n_pairs, seed)
+  shares <- c(fixed = r2, pair = r2_pair, group = r2_group,
+    slope = r2_slope, relmat = r2_relmat)
+  .check_fs_design_signal(shares, n_true, n_pairs, n_groups, slope, relmat)
+  .check_fs_design_law(predictors, rho, p, sigma, maf, n_factors, bandwidth)
+  .check_fs_design_effects(tail, support)
   .check_fs_design_family(count_mean, theta)
+  slope <- .check_fs_design_slope(slope, p, n_groups)
+  .check_fs_design_relmat(relmat, n)
   block <- (seq_len(p) - 1L) %/% block_size + 1L
   spec <- list(
     n = n, p = p, predictors = predictors, rho = rho,
-    block_size = block_size, sigma = sigma, markers = markers, maf = maf,
-    n_true = n_true, support = support, effects = effects, r2 = r2,
-    family = family, n_groups = n_groups, r2_group = r2_group,
-    intercept = intercept, count_mean = count_mean, theta = theta,
-    seed = seed, rng_kind = RNGkind()
+    block_size = block_size, n_factors = n_factors, bandwidth = bandwidth,
+    sigma = sigma, markers = markers, maf = maf, n_true = n_true,
+    support = support, effects = effects, signs = signs, tail = tail,
+    r2 = r2, n_pairs = n_pairs, heredity = heredity, pair_form = pair_form,
+    r2_pair = r2_pair, family = family, n_groups = n_groups,
+    r2_group = r2_group, slope = slope, r2_slope = r2_slope,
+    relmat = relmat, r2_relmat = r2_relmat, intercept = intercept,
+    count_mean = count_mean, theta = theta, seed = seed,
+    rng_kind = RNGkind()
   )
 
   .fb_sel_with_seed(seed, {
 
-    # Predictors and truth --------------------------------------------------
+    # Predictors and main effects -------------------------------------------
+    law <- .fs_draw_law(p, predictors, n_factors)
     x <- .fs_draw_predictors(n, p, predictors, rho, block_size, sigma,
-      markers, maf)
+      markers, maf, law, bandwidth)
     colnames(x) <- paste0("x", seq_len(p))
     true_set <- .fs_place_support(p, n_true, support, block)
-    raw_effects <- switch(effects,
-      equal = sample(c(-1, 1), n_true, replace = TRUE),
-      gaussian = stats::rnorm(n_true)
+    weak_set <- if (tail > 0 && n_true < p) {
+      seq.int(n_true + 1L, p)
+    } else {
+      integer(0L)
+    }
+    raw_main <- c(
+      .fs_effect_sizes(n_true, effects),
+      tail^seq_along(weak_set)
     )
+    raw_main <- raw_main * .fs_draw_signs(length(raw_main), signs)
     groups <- NULL
     group_effects <- numeric(0L)
     if (n_groups > 0L) {
@@ -152,33 +280,59 @@ fs_design <- function(
       group_effects <- stats::rnorm(n_groups)
     }
 
+    # Interacting pairs -----------------------------------------------------
+    pairs <- .fs_draw_pairs(p, true_set, weak_set, n_pairs, heredity)
+    pairs <- .fs_pair_cuts(x, pairs, pair_form)
+    pair_signs <- .fs_draw_signs(nrow(pairs), signs)
+
     # Scale to the requested shares of latent variance ----------------------
     var_residual <- .fs_residual_variance(family, count_mean, theta)
-    var_total <- var_residual / (1 - r2 - r2_group)
-    var_fixed <- r2 * var_total
-    var_group <- r2_group * var_total
-    beta <- numeric(p)
-    if (n_true > 0L) {
-      raw_fixed <- drop(x[, true_set, drop = FALSE] %*% raw_effects)
-      if (!(stats::var(raw_fixed) > 0)) {
-        stop(call. = FALSE, "The true predictors are constant over the ",
-          "drawn rows, so no signal can be scaled; raise `n` or `maf`.")
-      }
-      beta[true_set] <- raw_effects * sqrt(var_fixed / stats::var(raw_fixed))
+    var_total <- var_residual / (1 - sum(shares))
+    var_parts <- c(shares * var_total, residual = var_residual)
+    main_cols <- c(true_set, weak_set)
+    raw_fixed <- drop(x[, main_cols, drop = FALSE] %*% raw_main)
+    pairs$coef <- pair_signs
+    raw_pair <- .fs_pair_part(x, pairs)
+    scale_main <- .fs_part_scale(raw_fixed, var_parts[["fixed"]],
+      "The true predictors are constant over the drawn rows")
+    scale_pair <- .fs_part_scale(raw_pair, var_parts[["pair"]],
+      "The pair terms cancel over the drawn rows")
+    joint <- scale_main * raw_fixed + scale_pair * raw_pair
+    joint_scale <- if (var_parts[["fixed"]] + var_parts[["pair"]] > 0) {
+      sqrt((var_parts[["fixed"]] + var_parts[["pair"]]) / stats::var(joint))
+    } else {
+      1
     }
-    fixed <- drop(x %*% beta)
+    beta <- numeric(p)
+    beta[main_cols] <- raw_main * scale_main * joint_scale
+    pairs$coef <- pair_signs * scale_pair * joint_scale
+    fixed <- drop(x %*% beta) + .fs_pair_part(x, pairs)
+
+    # Random structure ------------------------------------------------------
+    random <- list(group = NULL, slope = NULL, relmat = NULL)
+    eta_random <- numeric(n)
+    if (n_groups > 0L) {
+      random$group <- sqrt(var_parts[["group"]]) * group_effects
+      eta_random <- eta_random + random$group[as.integer(groups)]
+    }
+    if (!is.null(slope)) {
+      size <- sqrt(var_parts[["slope"]] / mean(x[, slope]^2))
+      random$slope <- size * stats::rnorm(n_groups)
+      eta_random <- eta_random + random$slope[as.integer(groups)] * x[, slope]
+    }
+    if (!is.null(relmat)) {
+      random$relmat <- .fs_draw_background(x, relmat, var_parts[["relmat"]])
+      eta_random <- eta_random + random$relmat
+    }
+
+    # Intercept and response ------------------------------------------------
     centre <- if (family %in% c("poisson", "negbin")) {
-      log(count_mean) - (var_fixed + var_group) / 2
+      log(count_mean) - sum(shares) * var_total / 2
     } else {
       intercept
     }
     alpha <- centre - mean(fixed)
-    eta <- alpha + fixed
-    if (n_groups > 0L) {
-      eta <- eta + sqrt(var_group) * group_effects[as.integer(groups)]
-    }
-
-    # Response ---------------------------------------------------------------
+    eta <- alpha + fixed + eta_random
     y <- switch(family,
       gaussian = eta + stats::rnorm(n),
       binomial = stats::rbinom(n, 1L, stats::plogis(eta)),
@@ -186,16 +340,23 @@ fs_design <- function(
       negbin = stats::rnbinom(n, size = theta, mu = exp(eta))
     )
 
+    pairs <- .fs_pair_shares(x, pairs, beta, fixed, sum(var_parts))
     truth <- .new_fs_truth(
       support = true_set,
       beta = beta,
       intercept = alpha,
-      variance = c(fixed = var_fixed, group = var_group,
-        residual = var_residual),
-      spec = spec
+      variance = var_parts,
+      spec = spec,
+      weak = weak_set,
+      pairs = pairs,
+      random = random,
+      eta = eta,
+      law = law
     )
     problem <- fs_problem(as.numeric(y), x, family = family,
-      groups = groups, block = block)
+      groups = groups, block = block,
+      slopes = if (is.null(slope)) NULL else colnames(x)[slope],
+      relmat = relmat)
     .new_fs_sim(problem, truth)
   })
 }
@@ -203,27 +364,43 @@ fs_design <- function(
 
 # Argument checks ------------------------------------------------------------
 
+#' TRUE when v is one whole number at or above lower
+#' @noRd
+#' @keywords internal
+.fs_is_count <- function(v, lower) {
+  is.numeric(v) && length(v) == 1L && !is.na(v) && v == round(v) &&
+    v >= lower
+}
+
+
 #' Check the counts and the seed of an fs_design() call
 #' @noRd
 #' @keywords internal
-.check_fs_design_sizes <- function(n, p, n_true, block_size, n_groups, seed) {
-  is_count <- function(v, lower) {
-    is.numeric(v) && length(v) == 1L && !is.na(v) && v == round(v) &&
-      v >= lower
-  }
-  if (!is_count(n, 2L) || !is_count(p, 1L)) {
+.check_fs_design_sizes <- function(
+  n,
+  p,
+  n_true,
+  block_size,
+  n_groups,
+  n_pairs,
+  seed
+) {
+  if (!.fs_is_count(n, 2L) || !.fs_is_count(p, 1L)) {
     stop(call. = FALSE, "`n` must be at least 2 and `p` at least 1.")
   }
-  if (!is_count(n_true, 0L) || n_true > p) {
+  if (!.fs_is_count(n_true, 0L) || n_true > p) {
     stop(call. = FALSE, "`n_true` must be a whole number from 0 to `p`.")
   }
-  if (!is_count(block_size, 1L)) {
+  if (!.fs_is_count(block_size, 1L)) {
     stop(call. = FALSE, "`block_size` must be a positive whole number.")
   }
-  if (!is_count(n_groups, 0L) || n_groups == 1L || n_groups > n) {
+  if (!.fs_is_count(n_groups, 0L) || n_groups == 1L || n_groups > n) {
     stop(call. = FALSE, "`n_groups` must be 0, or from 2 to `n`.")
   }
-  if (!is_count(seed, -.Machine$integer.max)) {
+  if (!.fs_is_count(n_pairs, 0L)) {
+    stop(call. = FALSE, "`n_pairs` must be a whole number from 0.")
+  }
+  if (!.fs_is_count(seed, -.Machine$integer.max)) {
     stop(call. = FALSE, "`seed` must be a single whole number.")
   }
   invisible(TRUE)
@@ -233,18 +410,37 @@ fs_design <- function(
 #' Check the variance shares of an fs_design() call
 #' @noRd
 #' @keywords internal
-.check_fs_design_signal <- function(n_true, r2, n_groups, r2_group) {
-  share <- function(v) is.numeric(v) && length(v) == 1L && !is.na(v) &&
-    v >= 0 && v < 1
-  if (!share(r2) || !share(r2_group) || r2 + r2_group >= 1) {
-    stop(call. = FALSE,
-      "`r2` and `r2_group` must be in [0, 1) and sum to less than 1.")
+.check_fs_design_signal <- function(
+  shares,
+  n_true,
+  n_pairs,
+  n_groups,
+  slope,
+  relmat
+) {
+  ok <- vapply(shares, function(v) {
+    is.numeric(v) && length(v) == 1L && !is.na(v) && v >= 0 && v < 1
+  }, logical(1L))
+  if (!all(ok) || sum(shares) >= 1) {
+    stop(call. = FALSE, "`r2`, `r2_pair`, `r2_group`, `r2_slope` and ",
+      "`r2_relmat` must be in [0, 1) and sum to less than 1.")
   }
-  if ((n_true == 0L) != (r2 == 0)) {
+  if ((n_true == 0L) != (shares[["fixed"]] == 0)) {
     stop(call. = FALSE, "`r2` must be 0 exactly when `n_true` is 0.")
   }
-  if ((n_groups == 0L) && r2_group > 0) {
+  if ((n_pairs == 0L) != (shares[["pair"]] == 0)) {
+    stop(call. = FALSE, "`r2_pair` must be above 0 exactly when `n_pairs` is.")
+  }
+  if ((n_groups == 0L) && shares[["group"]] > 0) {
     stop(call. = FALSE, "`r2_group` above 0 needs `n_groups` of 2 or more.")
+  }
+  if (is.null(slope) != (shares[["slope"]] == 0)) {
+    stop(call. = FALSE, "`r2_slope` must be above 0 exactly when `slope` ",
+      "is given.")
+  }
+  if (is.null(relmat) != (shares[["relmat"]] == 0)) {
+    stop(call. = FALSE, "`r2_relmat` must be above 0 exactly when `relmat` ",
+      "is given.")
   }
   invisible(TRUE)
 }
@@ -253,15 +449,32 @@ fs_design <- function(
 #' Check the predictor law of an fs_design() call
 #' @noRd
 #' @keywords internal
-.check_fs_design_law <- function(predictors, rho, p, sigma, maf) {
+.check_fs_design_law <- function(
+  predictors,
+  rho,
+  p,
+  sigma,
+  maf,
+  n_factors,
+  bandwidth
+) {
   if (!is.numeric(rho) || length(rho) != 1L || is.na(rho)) {
     stop(call. = FALSE, "`rho` must be a single number.")
   }
   if (predictors == "ar1" && abs(rho) >= 1) {
     stop(call. = FALSE, "`rho` must be between -1 and 1 for \"ar1\".")
   }
-  if (predictors == "block" && (rho < 0 || rho >= 1)) {
-    stop(call. = FALSE, "`rho` must be in [0, 1) for \"block\".")
+  if (predictors %in% c("block", "factor") && (rho < 0 || rho >= 1)) {
+    stop(call. = FALSE, "`rho` must be in [0, 1) for \"", predictors, "\".")
+  }
+  if (predictors == "banded" && (rho < 0 || rho > 1)) {
+    stop(call. = FALSE, "`rho` must be in [0, 1] for \"banded\".")
+  }
+  if (predictors == "factor" && !.fs_is_count(n_factors, 1L)) {
+    stop(call. = FALSE, "`n_factors` must be a positive whole number.")
+  }
+  if (predictors == "banded" && !.fs_is_count(bandwidth, 0L)) {
+    stop(call. = FALSE, "`bandwidth` must be a whole number from 0.")
   }
   if (predictors == "user") {
     if (!is.matrix(sigma) || !all(dim(sigma) == p) ||
@@ -274,6 +487,21 @@ fs_design <- function(
       maf[1L] <= 0 || maf[2L] > 0.5 || maf[1L] > maf[2L]) {
     stop(call. = FALSE,
       "`maf` must be two increasing values in (0, 0.5].")
+  }
+  invisible(TRUE)
+}
+
+
+#' Check the weak tail of an fs_design() call
+#' @noRd
+#' @keywords internal
+.check_fs_design_effects <- function(tail, support) {
+  if (!is.numeric(tail) || length(tail) != 1L || is.na(tail) ||
+      tail < 0 || tail >= 1) {
+    stop(call. = FALSE, "`tail` must be a single number in [0, 1).")
+  }
+  if (tail > 0 && support != "first") {
+    stop(call. = FALSE, "A weak `tail` needs support = \"first\".")
   }
   invisible(TRUE)
 }
@@ -292,7 +520,62 @@ fs_design <- function(
 }
 
 
+#' Check the random-slope column and return it as an index
+#' @noRd
+#' @keywords internal
+.check_fs_design_slope <- function(slope, p, n_groups) {
+  if (is.null(slope)) {
+    return(NULL)
+  }
+  if (n_groups == 0L) {
+    stop(call. = FALSE, "A random `slope` needs `n_groups` of 2 or more.")
+  }
+  if (is.character(slope) && length(slope) == 1L &&
+      grepl("^x[0-9]+$", slope)) {
+    slope <- as.integer(sub("^x", "", slope))
+  }
+  if (!.fs_is_count(slope, 1L) || slope > p) {
+    stop(call. = FALSE, "`slope` must name one column, as an index from 1 ",
+      "to `p` or as \"x<index>\".")
+  }
+  as.integer(slope)
+}
+
+
+#' Check a relationship-matrix argument
+#' @noRd
+#' @keywords internal
+.check_fs_design_relmat <- function(relmat, n) {
+  if (is.null(relmat) || identical(relmat, "linear")) {
+    return(invisible(TRUE))
+  }
+  if (!is.matrix(relmat) || !is.numeric(relmat) || !all(dim(relmat) == n) ||
+      anyNA(relmat) || !isSymmetric(unname(relmat))) {
+    stop(call. = FALSE, "`relmat` must be NULL, \"linear\", or a symmetric ",
+      "`n` by `n` numeric matrix.")
+  }
+  values <- eigen(relmat, symmetric = TRUE, only.values = TRUE)$values
+  if (min(values) < -1e-8 * max(abs(values)) || !(mean(diag(relmat)) > 0)) {
+    stop(call. = FALSE, "`relmat` must be positive semi-definite with a ",
+      "positive diagonal.")
+  }
+  invisible(TRUE)
+}
+
+
 # Draws ----------------------------------------------------------------------
+
+#' Draw the parameters of a predictor law that both marker copies share
+#' @noRd
+#' @keywords internal
+.fs_draw_law <- function(p, predictors, n_factors) {
+  if (predictors != "factor") {
+    return(list())
+  }
+  lam <- matrix(stats::rnorm(p * n_factors), nrow = p, ncol = n_factors)
+  list(loadings = lam / sqrt(rowSums(lam^2)))
+}
+
 
 #' Draw an n by p predictor matrix under the stated law
 #' @noRd
@@ -305,15 +588,21 @@ fs_design <- function(
   block_size,
   sigma,
   markers,
-  maf
+  maf,
+  law,
+  bandwidth
 ) {
+  draw <- function() {
+    .fs_draw_gaussian(n, p, predictors, rho, block_size, sigma, law,
+      bandwidth)
+  }
   if (!markers) {
-    return(.fs_draw_gaussian(n, p, predictors, rho, block_size, sigma))
+    return(draw())
   }
   freq <- stats::runif(p, maf[1L], maf[2L])
   cut <- stats::qnorm(1 - freq)
-  copy_1 <- .fs_draw_gaussian(n, p, predictors, rho, block_size, sigma)
-  copy_2 <- .fs_draw_gaussian(n, p, predictors, rho, block_size, sigma)
+  copy_1 <- draw()
+  copy_2 <- draw()
   (sweep(copy_1, 2L, cut, `>`) + sweep(copy_2, 2L, cut, `>`)) * 1
 }
 
@@ -321,7 +610,16 @@ fs_design <- function(
 #' Draw standard-normal columns with the law's correlation
 #' @noRd
 #' @keywords internal
-.fs_draw_gaussian <- function(n, p, predictors, rho, block_size, sigma) {
+.fs_draw_gaussian <- function(
+  n,
+  p,
+  predictors,
+  rho,
+  block_size,
+  sigma,
+  law,
+  bandwidth
+) {
   z <- matrix(stats::rnorm(n * p), nrow = n, ncol = p)
   switch(predictors,
     independent = z,
@@ -337,6 +635,19 @@ fs_design <- function(
       block <- (seq_len(p) - 1L) %/% block_size + 1L
       shared <- matrix(stats::rnorm(n * max(block)), nrow = n)
       sqrt(rho) * shared[, block, drop = FALSE] + sqrt(1 - rho) * z
+    },
+    factor = {
+      lam <- law$loadings
+      common <- matrix(stats::rnorm(n * ncol(lam)), nrow = n)
+      sqrt(rho) * tcrossprod(common, lam) + sqrt(1 - rho) * z
+    },
+    banded = {
+      e <- matrix(stats::rnorm(n * (p + bandwidth)), nrow = n)
+      moving <- e[, seq_len(p), drop = FALSE]
+      for (lag in seq_len(bandwidth)) {
+        moving <- moving + e[, seq_len(p) + lag, drop = FALSE]
+      }
+      sqrt(rho / (bandwidth + 1)) * moving + sqrt(1 - rho) * z
     },
     user = z %*% chol(sigma)
   )
@@ -370,9 +681,213 @@ fs_design <- function(
       }
       home <- members[[roomy[sample.int(length(roomy), 1L)]]]
       home[sample.int(length(home), n_true)]
-    }
+    },
+    spaced = as.integer(round(seq(1, p, length.out = n_true))),
+    first = seq_len(n_true)
   )
   sort(unname(chosen))
+}
+
+
+#' Effect sizes of the true predictors before signs and scaling
+#' @noRd
+#' @keywords internal
+.fs_effect_sizes <- function(n_true, effects) {
+  if (n_true == 0L) {
+    return(numeric(0L))
+  }
+  switch(effects,
+    equal = rep(1, n_true),
+    gaussian = abs(stats::rnorm(n_true)),
+    decreasing = seq(10, 0.5, length.out = n_true)
+  )
+}
+
+
+#' Signs of k effects: random or all positive
+#' @noRd
+#' @keywords internal
+.fs_draw_signs <- function(k, signs) {
+  if (k == 0L || signs == "positive") {
+    return(rep(1, k))
+  }
+  sample(c(-1, 1), k, replace = TRUE)
+}
+
+
+#' Draw distinct interacting pairs under a heredity rule
+#'
+#' Returns a data frame with integer columns j and k. Under "weak", j is the
+#' true predictor and k the other member.
+#' @noRd
+#' @keywords internal
+.fs_draw_pairs <- function(p, true_set, weak_set, n_pairs, heredity) {
+  empty <- data.frame(j = integer(0L), k = integer(0L))
+  if (n_pairs == 0L) {
+    return(empty)
+  }
+  other <- setdiff(seq_len(p), c(true_set, weak_set))
+  pool <- switch(heredity,
+    strong = list(a = true_set, b = true_set, same = TRUE),
+    weak = list(a = true_set, b = other, same = FALSE),
+    none = list(a = other, b = other, same = TRUE)
+  )
+  na <- length(pool$a)
+  size <- if (pool$same) na * (na - 1) / 2 else na * length(pool$b)
+  if (n_pairs > size) {
+    stop(call. = FALSE, "Heredity \"", heredity, "\" allows ", size,
+      " distinct pairs among the columns available; `n_pairs` is ", n_pairs,
+      ".")
+  }
+  if (size <= 1e5) {
+    all_pairs <- if (pool$same) {
+      t(utils::combn(pool$a, 2L))
+    } else {
+      as.matrix(expand.grid(pool$a, pool$b))
+    }
+    if (pool$same && length(pool$a) == 2L) {
+      all_pairs <- matrix(pool$a, nrow = 1L)
+    }
+    chosen <- all_pairs[sample.int(nrow(all_pairs), n_pairs), , drop = FALSE]
+  } else {
+    chosen <- matrix(integer(0L), ncol = 2L)
+    pick <- function(v) v[sample.int(length(v), 1L)]
+    while (nrow(chosen) < n_pairs) {
+      j <- pick(pool$a)
+      k <- pick(pool$b)
+      if (pool$same) {
+        if (j == k) next
+        jk <- sort(c(j, k))
+        j <- jk[1L]
+        k <- jk[2L]
+      }
+      if (!any(chosen[, 1L] == j & chosen[, 2L] == k)) {
+        chosen <- rbind(chosen, c(j, k))
+      }
+    }
+  }
+  data.frame(j = as.integer(chosen[, 1L]), k = as.integer(chosen[, 2L]))
+}
+
+
+#' Fix the cut points, centre and scale of each pair term on the drawn rows
+#' @noRd
+#' @keywords internal
+.fs_pair_cuts <- function(x, pairs, pair_form) {
+  pairs$form <- rep(pair_form, nrow(pairs))
+  if (nrow(pairs) == 0L) {
+    empty <- numeric(0L)
+    return(cbind(pairs, cut_j = empty, cut_k = empty, centre = empty,
+      scale = empty))
+  }
+  cut_at <- function(m) {
+    if (pair_form == "product") {
+      return(colMeans(m))
+    }
+    apply(m, 2L, stats::median)
+  }
+  pairs$cut_j <- cut_at(x[, pairs$j, drop = FALSE])
+  pairs$cut_k <- cut_at(x[, pairs$k, drop = FALSE])
+  raw <- .fs_pair_raw(x, pairs)
+  pairs$centre <- colMeans(raw)
+  pairs$scale <- apply(raw, 2L, stats::sd)
+  flat <- which(!(pairs$scale > 0))
+  if (length(flat)) {
+    stop(call. = FALSE, "The pair term of x", pairs$j[flat[1L]], " and x",
+      pairs$k[flat[1L]], " is constant over the drawn rows; raise `n` or ",
+      "`maf`.")
+  }
+  pairs
+}
+
+
+#' Raw pair terms, one column per pair, from the stored cut points
+#' @noRd
+#' @keywords internal
+.fs_pair_raw <- function(x, pairs) {
+  if (nrow(pairs) == 0L) {
+    return(matrix(0, nrow = nrow(x), ncol = 0L))
+  }
+  xj <- sweep(x[, pairs$j, drop = FALSE], 2L, pairs$cut_j)
+  xk <- sweep(x[, pairs$k, drop = FALSE], 2L, pairs$cut_k)
+  out <- xj * xk
+  for (i in seq_len(nrow(pairs))) {
+    out[, i] <- switch(pairs$form[i],
+      product = out[, i],
+      threshold = (xj[, i] > 0) * (xk[, i] > 0),
+      xor = ((xj[, i] > 0) != (xk[, i] > 0)) * 1
+    )
+  }
+  out
+}
+
+
+#' The pairs' contribution to the linear predictor of each row of x
+#' @noRd
+#' @keywords internal
+.fs_pair_part <- function(x, pairs) {
+  if (is.null(pairs) || nrow(pairs) == 0L) {
+    return(numeric(nrow(x)))
+  }
+  raw <- .fs_pair_raw(x, pairs)
+  std <- sweep(sweep(raw, 2L, pairs$centre), 2L, pairs$scale, `/`)
+  drop(std %*% pairs$coef)
+}
+
+
+#' Factor that scales a raw part to a target variance over the drawn rows
+#' @noRd
+#' @keywords internal
+.fs_part_scale <- function(raw, target, flat_message) {
+  if (target == 0) {
+    return(0)
+  }
+  if (!(stats::var(raw) > 0)) {
+    stop(call. = FALSE, flat_message, ", so no signal can be scaled; ",
+      "raise `n` or `maf`.")
+  }
+  sqrt(target / stats::var(raw))
+}
+
+
+#' Record the shares of latent variance each pair explains
+#'
+#' Marginal: the share a member explains alone by linear regression of the
+#' fixed part on it over the drawn rows. Joint: the variance of the pair's
+#' own terms (the members' main effects and the pair term) over the total.
+#' @noRd
+#' @keywords internal
+.fs_pair_shares <- function(x, pairs, beta, fixed, var_total) {
+  marginal <- function(cols) {
+    vapply(cols, function(j) {
+      stats::cov(x[, j], fixed)^2 / (stats::var(x[, j]) * var_total)
+    }, numeric(1L))
+  }
+  pairs$r2_marginal_j <- marginal(pairs$j)
+  pairs$r2_marginal_k <- marginal(pairs$k)
+  pairs$r2_joint <- vapply(seq_len(nrow(pairs)), function(i) {
+    own <- beta[pairs$j[i]] * x[, pairs$j[i]] +
+      beta[pairs$k[i]] * x[, pairs$k[i]] +
+      .fs_pair_part(x, pairs[i, , drop = FALSE])
+    stats::var(own) / var_total
+  }, numeric(1L))
+  pairs
+}
+
+
+#' Draw a relationship background with population variance `variance`
+#' @noRd
+#' @keywords internal
+.fs_draw_background <- function(x, relmat, variance) {
+  if (identical(relmat, "linear")) {
+    z <- sweep(x, 2L, colMeans(x))
+    mean_diag <- sum(z^2) / nrow(z)
+    return(sqrt(variance / mean_diag) * drop(z %*% stats::rnorm(ncol(z))))
+  }
+  e <- eigen(relmat, symmetric = TRUE)
+  root <- e$vectors %*% diag(sqrt(pmax(e$values, 0)), nrow = nrow(relmat))
+  sqrt(variance / mean(diag(relmat))) *
+    drop(root %*% stats::rnorm(nrow(relmat)))
 }
 
 

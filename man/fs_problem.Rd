@@ -9,7 +9,9 @@ fs_problem(
   x,
   family = c("gaussian", "binomial", "poisson", "negbin"),
   groups = NULL,
-  block = NULL
+  block = NULL,
+  slopes = NULL,
+  relmat = NULL
 )
 }
 \arguments{
@@ -29,11 +31,18 @@ belongs to, for a grouped random intercept. \code{NULL} for none.}
 \item{block}{Optional integer vector of length \code{ncol(x)} assigning each
 predictor to a correlated block. \code{NULL} puts every predictor in its own
 block.}
+
+\item{slopes}{Optional character vector of column names of \code{x} whose
+slopes vary across \code{groups}. \code{NULL} for none.}
+
+\item{relmat}{Optional relationship structure for a background random
+effect: an \code{nrow(x)} by \code{nrow(x)} symmetric matrix, or \code{"linear"} for
+the cross-product of the centred columns of \code{x}. \code{NULL} for none.}
 }
 \value{
 An object of class \code{fs_problem}: a list with elements \code{y}, \code{x},
-\code{family}, \code{groups} and \code{meta}, a data frame with one row per predictor
-(\code{name}, \code{block}).
+\code{family}, \code{groups}, \code{slopes}, \code{relmat} and \code{meta}, a data frame with one
+row per predictor (\code{name}, \code{block}).
 }
 \description{
 Collects the response, the candidate predictors and the grouping of a

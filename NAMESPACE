@@ -14,6 +14,7 @@ S3method(print,fb_select)
 S3method(print,fb_select_certificate)
 S3method(print,fb_select_plan)
 S3method(print,fs_problem)
+S3method(print,fs_score)
 S3method(print,fs_sim)
 S3method(print,fs_truth)
 S3method(tidy,fb_select)
@@ -26,6 +27,8 @@ export(fb_select_path)
 export(fb_select_refit)
 export(fs_design)
 export(fs_problem)
+export(fs_score)
+export(fs_stability)
 importFrom(flexyBayes,
   fb_as_draws_simple,
   fb_check_refit,
