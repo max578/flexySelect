@@ -11,10 +11,13 @@
 #' @details
 #' Before running, the method is declined when the problem's family is not
 #' among its `families`, when a `backend` package is not installed, or when
-#' the problem has random effects and the method is not on the native route.
+#' the problem has a random structure that the method neither fits on the
+#' native route nor names in `carries`. A refusal the method raises while
+#' running (a condition of class `flexybayes_refusal`) is a decline as well.
 #' A decline is returned as an `fs_result` with status `"declined"`, the
-#' registered reason code and the refusal condition. An error inside the
-#' method is not caught here; [fs_benchmark()] records it as a status row.
+#' registered reason code and the refusal condition. Any other error inside
+#' the method is not caught here; [fs_benchmark()] records it as a status
+#' row.
 #'
 #' @param problem An [fs_problem()], or an `fs_sim` whose problem is used.
 #' @param method An [fs_method()], or the identifier of a method listed by
@@ -71,12 +74,19 @@ fs_select <- function(problem, method, ..., seed = NULL) {
 
   # Run and check the output ----------------------------------------------------
   started <- proc.time()[["elapsed"]]
-  out <- if (is.null(seed)) {
-    method$run(problem, tuning)
-  } else {
-    .fb_sel_with_seed(seed, method$run(problem, tuning))
-  }
+  out <- tryCatch(
+    if (is.null(seed)) {
+      method$run(problem, tuning)
+    } else {
+      .fb_sel_with_seed(seed, method$run(problem, tuning))
+    },
+    flexybayes_refusal = function(e) e
+  )
   runtime <- proc.time()[["elapsed"]] - started
+  if (inherits(out, "flexybayes_refusal")) {
+    return(.new_fs_result(method$id, "declined", runtime = runtime,
+      provenance = provenance, condition = out))
+  }
   .check_fs_method_output(out, ncol(problem$x), method$id)
   .new_fs_result(
     method$id,
@@ -128,13 +138,19 @@ fs_select <- function(problem, method, ..., seed = NULL) {
         "install.packages(\"", missing_pkg[[1L]], "\").")
     ))
   }
-  has_random <- !is.null(problem$groups) || !is.null(problem$relmat)
-  if (has_random && method$route != "native") {
+  present <- c(
+    groups = !is.null(problem$groups),
+    slopes = !is.null(problem$slopes),
+    relmat = !is.null(problem$relmat)
+  )
+  uncarried <- setdiff(names(present)[present], method$carries)
+  if (length(uncarried) && method$route != "native") {
     return(.fb_refusal_condition(
       "selection_method_route_unavailable",
       paste0("fs_select(): method `", method$id, "` is on the ",
         method$route, " route, which does not carry the random effects of ",
-        "an fs_problem in this version.")
+        "an fs_problem in this version (", paste(uncarried, collapse = ", "),
+        ").")
     ))
   }
   NULL

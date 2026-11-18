@@ -33,6 +33,17 @@
   them, and a column is selected when the share of halves that selected it
   reaches the cutoff.
 
+* `lasso`, `elastic_net`, `group_lasso` and `sparse_group_lasso` run the
+  package's fold-wise penalised path as registry methods. Each fold's
+  training rows are rotated by a plug-in covariance of the group
+  intercepts, so these methods run on a problem with groups. The grouped
+  two penalise the problem's column blocks. The selected set is the union
+  of the fold supports at the point the one-standard-error rule picks, and
+  a column's score is the share of folds whose support holds it.
+  `fs_method()` gains `carries`, the random structures a method off the
+  native route fits itself, and `fs_select()` returns a refusal raised
+  while a method runs as a decline.
+
 # flexySelect 0.1.0
 
 * First version. `fb_select()`, `fb_select_path()`, `fb_select_refit()`,

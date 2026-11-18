@@ -31,8 +31,9 @@
 #' themselves; `"whitened"` methods run on a Gaussian response rotated by a
 #' plug-in covariance; `"working_response"` methods run on a linearised
 #' non-Gaussian response; `"bayes"` methods fit the joint model through
-#' 'flexyBayes'. In this version only native methods run on a problem with
-#' random effects, and the others decline.
+#' 'flexyBayes'. A native method runs on a problem with any random
+#' effects. A method on another route runs on one only when `carries` names
+#' every random structure the problem has, and declines otherwise.
 #'
 #' @param id Short identifier, unique in a benchmark.
 #' @param name Readable name of the method.
@@ -48,6 +49,9 @@
 #' @param tuning Named list of tuning parameters and their defaults.
 #' @param controls The error rate the method claims to control (for example
 #'   `"FDR"`), or `NA` for none.
+#' @param carries The random structures a method off the native route fits
+#'   itself, from `"groups"` (grouped intercepts), `"slopes"` and `"relmat"`.
+#'   Empty for none.
 #'
 #' @returns An object of class `fs_method`.
 #'
@@ -74,7 +78,8 @@ fs_method <- function(
   output = c("set", "ranking", "probability", "path"),
   backend = character(0L),
   tuning = list(),
-  controls = NA_character_
+  controls = NA_character_,
+  carries = character(0L)
 ) {
   route <- .fs_arg_in(route, "route",
     c("whitened", "native", "working_response", "bayes"))
@@ -83,7 +88,7 @@ fs_method <- function(
   method <- structure(
     list(id = id, name = name, run = run, families = families,
       route = route, output = output, backend = backend, tuning = tuning,
-      controls = controls),
+      controls = controls, carries = carries),
     class = "fs_method"
   )
   .validate_fs_method(method)
@@ -122,6 +127,11 @@ fs_method <- function(
       !all(method$families %in% known)) {
     stop(call. = FALSE, "`families` must be drawn from ",
       paste0("\"", known, "\"", collapse = ", "), ".")
+  }
+  structures <- c("groups", "slopes", "relmat")
+  if (!is.character(method$carries) || !all(method$carries %in% structures)) {
+    stop(call. = FALSE, "`carries` must be drawn from ",
+      paste0("\"", structures, "\"", collapse = ", "), ".")
   }
   if (!is.character(method$backend)) {
     stop(call. = FALSE, "`backend` must be a character vector of packages.")
@@ -179,7 +189,11 @@ fs_methods <- function() {
 .fs_registry <- function() {
   methods <- list(
     .fs_method_marginal_bh(),
-    .fs_method_forward()
+    .fs_method_forward(),
+    .fs_method_lasso(),
+    .fs_method_elastic_net(),
+    .fs_method_group_lasso(),
+    .fs_method_sparse_group_lasso()
   )
   names(methods) <- vapply(methods, `[[`, character(1L), "id")
   methods

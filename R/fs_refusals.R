@@ -1,7 +1,9 @@
 # fs_refusals.R -- the refusal codes of the method registry: a method asked
 # for a response family it does not fit, a method whose backend package is
-# not installed, and a method whose route cannot carry the problem's random
-# effects. Each code has a triggering test in test-fs-select.R.
+# not installed, a method whose route cannot carry the problem's random
+# effects, and a grouped penalty on a problem with no column blocks. The
+# first three have triggering tests in test-fs-select.R, the last in
+# test-fs-route2.R.
 
 .populate_refusal_registry_fs <- function() {
   .register_selection_refusal(
@@ -39,13 +41,30 @@
     reason_code = "selection_method_route_unavailable",
     description = paste0(
       "fs_select(): the problem has random effects (groups, random slopes ",
-      "or a relationship matrix), and the method's route does not carry ",
-      "them on an fs_problem in this version. Only native methods, which ",
-      "fit the random effects themselves, run on such a problem."
+      "or a relationship matrix) that the method's route does not carry. ",
+      "Native methods fit any of them; a method on another route runs only ",
+      "when it declares every structure the problem has in `carries`."
     ),
     message_template = paste0(
       "fs_select(): method `%s` is on the %s route, which does not carry ",
-      "the random effects of an fs_problem in this version."
+      "the random effects of an fs_problem in this version (%s)."
+    ),
+    registered_in_adr = "selection zoo plan v0.3 section 4",
+    plan_field = "fs_method",
+    since_version = "0.1.0.9000"
+  )
+
+  .register_selection_refusal(
+    reason_code = "selection_method_grouping_absent",
+    description = paste0(
+      "fs_select(): a grouped penalty was asked of a problem whose column ",
+      "blocks are all single columns. Such a grouping groups nothing and ",
+      "the penalty would be the ungrouped one under the grouped name, so ",
+      "the method is not run."
+    ),
+    message_template = paste0(
+      "fs_select(): method `%s` penalises column blocks, and every block ",
+      "of the problem holds one column."
     ),
     registered_in_adr = "selection zoo plan v0.3 section 4",
     plan_field = "fs_method",

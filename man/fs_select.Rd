@@ -33,10 +33,13 @@ typed decline when the method's declarations rule the problem out.
 \details{
 Before running, the method is declined when the problem's family is not
 among its \code{families}, when a \code{backend} package is not installed, or when
-the problem has random effects and the method is not on the native route.
+the problem has a random structure that the method neither fits on the
+native route nor names in \code{carries}. A refusal the method raises while
+running (a condition of class \code{flexybayes_refusal}) is a decline as well.
 A decline is returned as an \code{fs_result} with status \code{"declined"}, the
-registered reason code and the refusal condition. An error inside the
-method is not caught here; \code{\link[=fs_benchmark]{fs_benchmark()}} records it as a status row.
+registered reason code and the refusal condition. Any other error inside
+the method is not caught here; \code{\link[=fs_benchmark]{fs_benchmark()}} records it as a status
+row.
 }
 \examples{
 sim <- fs_design(n = 200L, p = 20L, n_true = 3L, r2 = 0.5, seed = 1L)
