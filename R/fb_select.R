@@ -47,7 +47,7 @@
 # measurement behind the conclusion. `us()` stays off the allowlist
 # whichever engine fitted the base: INLA already refuses an estimated
 # correlation matrix at the base fit itself
-# (`correlated_covariance_requires_brms`, R/lgm_gate.R), on the same
+# (`correlated_covariance_requires_brms`, flexyBayes R/lgm_gate.R), on the same
 # measurement named below, so the only base that can reach here carrying one
 # is a brms fit, and no fold-refit test shows the selection substrate's
 # whitening rotation reproduces it. `fa()` fits on INLA only and is marked
@@ -97,9 +97,9 @@
 
   # Structures whose covariance is not admitted, by name and with the
   # measurement that put them there. Read from .FB_GXE_PAIR_TYPE
-  # (R/parse_formula.R), the same table .classify_interaction() writes
-  # "us_gxe" and "fa_gxe" from: one source for both readers, so a name added
-  # there is caught here automatically.
+  # (flexyBayes R/parse_formula.R), the same table .classify_interaction()
+  # writes "us_gxe" and "fa_gxe" from: one source for both readers, so a name
+  # added there is caught here automatically.
   types <- vapply(
     base$fb$random_terms %||% list(),
     function(t) t$type %||% NA_character_, character(1L)
@@ -1108,7 +1108,8 @@
         engine = cov_record$engine %||% NA_character_,
         engine_version = cov_record$engine_version %||% NA_character_,
         # TRUE where each row's known variance joined the residual on V's
-        # diagonal (R/known_variance.R); NA on a route that integrates V.
+        # diagonal (flexyBayes R/known_variance.R); NA on a route that
+        # integrates V.
         known_variance = cov_record$known_variance %||% NA,
         # TRUE where each row's residual was divided by its observation
         # weight; NA on a route that integrates V.
@@ -3100,7 +3101,7 @@ fb_select <- function(base,
   # walks it again; no other route walks one as its answer.
   .fb_sel_ablation_require_route(ablation, workflow)
   # A base with a known variance per row runs only where the fold covariance
-  # carries it (R/known_variance.R).
+  # carries it (flexyBayes R/known_variance.R).
   .fb_select_require_known_variance_route(
     base, workflow, covariance, value_request,
     block_scope = .fb_pen_block_scope(penalty) && !isTRUE(benchmark)

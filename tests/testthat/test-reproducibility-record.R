@@ -21,9 +21,9 @@
   Sys.getenv("OMP_NUM_THREADS", unset = NA_character_)
 }
 
-# The CmdStan installation cmdstanr reports. cmdstanr is not a declared
-# dependency, so it is reached by name at run time, behind
-# skip_if_not_installed("cmdstanr") in every block that calls this.
+# The CmdStan installation cmdstanr reports. cmdstanr is in Suggests, so it
+# is reached by name at run time, behind skip_if_not_installed("cmdstanr")
+# in every block that calls this.
 .vr_cmdstan_version <- function() {
   as.character(getExportedValue("cmdstanr", "cmdstan_version")())
 }

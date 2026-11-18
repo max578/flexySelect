@@ -92,16 +92,6 @@
 }
 
 
-# .fb_sel_provider_installed() --- is a provider package available.
-#
-# One line, and it exists as its own binding so the absent-provider refusal
-# has a triggering test that does not require uninstalling anything: a
-# registered code nobody has seen fire is a string.
-.fb_sel_provider_installed <- function(package) {
-  requireNamespace(package, quietly = TRUE)
-}
-
-
 # .fb_sel_require_glmnet() --- the provider and family gate.
 #
 # `fallback = "none"` is the default of the public verb, so an absent

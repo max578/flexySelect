@@ -31,9 +31,9 @@
 # stays where the base put it. brms is handed the training rows.
 #
 # Structures. V and its blocks are read through fb_marginal_cov()
-# (R/marginal_cov.R), which names the structures it builds. This route also
-# refuses a sectioned residual, and anything fb_marginal_cov() refuses, with
-# `selection_covariance_not_buildable`.
+# (flexyBayes R/marginal_cov.R), which names the structures it builds. This
+# route also refuses a sectioned residual, and anything fb_marginal_cov()
+# refuses, with `selection_covariance_not_buildable`.
 #
 # Blocking. V is formed densely only while one n x n double matrix over the
 # data is within `options(flexyBayes.selection_dense_gb)`, default 0.5 GiB
@@ -157,7 +157,7 @@
     logical(1L)
   ))
   # A known covariance with off-diagonal entries links rows across any
-  # grouping, so V is formed densely (R/known_variance.R).
+  # grouping, so V is formed densely (flexyBayes R/known_variance.R).
   known_covariance <- marginal$known_covariance
   if (!is.null(known_covariance) &&
         any(known_covariance[upper.tri(known_covariance)] != 0)) {
@@ -203,7 +203,7 @@
       # The structure of V with no variances, evaluated at each fold's.
       marginal = marginal,
       # Each row's known variance, added to the residual on V's diagonal in
-      # every fold, or NULL (R/known_variance.R).
+      # every fold, or NULL (flexyBayes R/known_variance.R).
       known_variance = marginal$residual$known_variance,
       # The known covariance over the base's rows, whose off-diagonal part
       # V carries beside the diagonal above, or NULL.
@@ -636,7 +636,7 @@
     engine = cov_model$provider,
     engine_version = cov_model$engine_version,
     # Whether each row's known variance was added to the residual on V's
-    # diagonal (R/known_variance.R).
+    # diagonal (flexyBayes R/known_variance.R).
     known_variance = !is.null(cov_model$known_variance),
     weights = weighted,
     weights_by = weights_by,

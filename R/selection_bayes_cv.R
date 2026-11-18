@@ -637,7 +637,7 @@
 
 
 # .fb_sel_bayes_refit() --- the base model, refitted on a fold, with the same
-# engine, structure and priors (fb_refit(), R/fb_refit.R).
+# engine, structure and priors (fb_refit(), flexyBayes R/fb_refit.R).
 #
 # The fold's fixed formula, the data, the engine the fold runs on and the
 # seed differ from the base; fb_refit() carries everything else.

@@ -877,9 +877,10 @@
 # `.fb_sel_random_designs()` from a fitted base. `residual` and `terms` are on
 # the VARIANCE scale and `terms` is matched to `Z` by name. `known_variance`,
 # one value per row of the data, is added to the residual on the diagonal
-# (R/known_variance.R). `weights`, one per row, divide the residual on the
-# diagonal: Var(y_i) = sigma^2 / w_i. `known_covariance`, an n x n matrix
-# whose diagonal is `known_variance`, adds its off-diagonal part.
+# (flexyBayes R/known_variance.R). `weights`, one per row, divide the
+# residual on the diagonal: Var(y_i) = sigma^2 / w_i. `known_covariance`, an
+# n x n matrix whose diagonal is `known_variance`, adds its off-diagonal
+# part.
 .fb_sel_cov_spec <- function(
   Z,
   residual,

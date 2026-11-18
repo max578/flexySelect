@@ -181,7 +181,7 @@
   ir <- .fb_fit_ir(base)
   # The reference model is re-emitted from the IR. A block-scoped prior
   # carries the base's known variance per row onto it; every other route
-  # would leave it out (R/known_variance.R).
+  # would leave it out (flexyBayes R/known_variance.R).
   known_variance <- .fb_known_variance_term(ir)
   if (!is.null(known_variance) && is.null(nl_block)) {
     .fb_sel_known_variance_refuse_route(

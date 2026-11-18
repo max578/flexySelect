@@ -34,9 +34,9 @@
 #
 # Weight semantics is the package's own, not a second dialect:
 # Var(y_i) = sigma^2 / w_i, the ASReml / lme4 / glm(weights =) precision
-# sense that .refuse_unsupported_weights() in R/dispatch.R lowers for
+# sense that .refuse_unsupported_weights() in flexyBayes R/dispatch.R lowers for
 # Gaussian identity only. Missing-response estimands reuse the augment /
-# omit / fail vocabulary of R/na_action.R, read from
+# omit / fail vocabulary of flexyBayes R/na_action.R, read from
 # .fb_na_action_choices() so the two cannot drift.
 #
 # THIS FILE DOES NOT OWN THE COVARIANCE. R/selection_covariance.R does.
@@ -369,8 +369,8 @@
 
   # ---- the named missing-response estimand --------------------------
   #
-  # Read the vocabulary from R/na_action.R rather than restating it, so
-  # a fourth policy added there cannot silently become an unnamed
+  # Read the vocabulary from flexyBayes R/na_action.R rather than restating
+  # it, so a fourth policy added there cannot silently become an unnamed
   # estimand here.
   named <- .fb_na_action_choices()
   if (

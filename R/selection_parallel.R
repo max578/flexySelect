@@ -44,10 +44,11 @@
 # to one worker and a caller raises it against a measured figure.
 #
 # How workers start. More than one worker runs each fold in a separate R
-# process (R/process_isolation.R). A forked worker inherits the session's
-# loaded engine libraries after fork, and a forked worker of a session with
-# INLA, OpenMP and TBB loaded has died with SIGABRT in R's garbage collector
-# with memory to spare. Option flexyBayes.isolation = "fork" keeps forking.
+# process (flexyBayes R/process_isolation.R). A forked worker inherits the
+# session's loaded engine libraries after fork, and a forked worker of a
+# session with INLA, OpenMP and TBB loaded has died with SIGABRT in R's
+# garbage collector with memory to spare. Option flexyBayes.isolation =
+# "fork" keeps forking.
 #
 # A worker that dies. A forked child that ends without returning leaves no
 # condition to re-raise and no exit status. Every child therefore returns
@@ -121,7 +122,8 @@
   forkable <- identical(.Platform$OS.type, "unix")
   mode <- .fb_sel_isolation_mode()
   # Under options(flexyBayes.isolation = "process") every fold runs in a
-  # child R process of its own (R/process_isolation.R), which needs no fork.
+  # child R process of its own (flexyBayes R/process_isolation.R), which
+  # needs no fork.
   isolated <- .fb_sel_isolation_active()
 
   workers <- max(1L, min(requested, n_jobs, cores))

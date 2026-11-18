@@ -12,9 +12,9 @@
 #
 # Nothing here invents a second vocabulary for a fact the package already
 # names. Missing responses reuse `missing_response_refused` and the
-# augment / omit / fail estimand names from R/na_action.R, and the weight
-# semantics is the package's own Var(y_i) = sigma^2 / w_i (see
-# .refuse_unsupported_weights() in R/dispatch.R). Only the absorption
+# augment / omit / fail estimand names from flexyBayes R/na_action.R, and the
+# weight semantics is the package's own Var(y_i) = sigma^2 / w_i (see
+# .refuse_unsupported_weights() in flexyBayes R/dispatch.R). Only the absorption
 # accounting is new, because only it is new.
 
 .populate_refusal_registry_selection_weights <- function() {

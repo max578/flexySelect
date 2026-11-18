@@ -38,6 +38,7 @@ Suggests:
     agridat,
     brms,
     callr,
+    cmdstanr,
     glmnet,
     grpreg,
     INLA,
@@ -53,7 +54,8 @@ Suggests:
     testthat (>= 3.0.0),
     withr
 Additional_repositories:
-    https://inla.r-inla-download.org/R/stable
+    https://inla.r-inla-download.org/R/stable,
+    https://stan-dev.r-universe.dev
 Config/flexyBayes/plugin: verb
 Config/testthat/edition: 3
 Config/testthat/parallel: false

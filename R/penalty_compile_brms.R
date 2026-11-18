@@ -6,8 +6,8 @@
 # One function turns the resolved IR into the two things brms takes: a prior
 # data frame and, where a family needs one, a `stanvars` object. Protected
 # coefficients keep their own `fb_prior()` rows and flow through
-# R/priors_to_brms.R unchanged; the two prior data frames meet by `rbind()`
-# at the fit.
+# flexyBayes R/priors_to_brms.R unchanged; the two prior data frames meet by
+# `rbind()` at the fit.
 #
 # Everything this file asserts about brms was measured against the installed
 # brms rather than recalled. The argument names of `brms::horseshoe()` and

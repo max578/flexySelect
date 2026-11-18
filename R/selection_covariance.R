@@ -69,7 +69,7 @@
   estimand <- match.arg(estimand)
   # Every builder that reads these components writes the residual as
   # sigma^2 I, with no place for a known variance per row
-  # (R/known_variance.R).
+  # (flexyBayes R/known_variance.R).
   ir <- object$fb %||% object$extras$fb_terms
   if (!is.null(.fb_known_variance_term(ir))) {
     .fb_sel_known_variance_refuse_route(paste0(
@@ -78,7 +78,7 @@
     ))
   }
   # The fit's variances and the blocks they belong to, through the core's
-  # contract (R/marginal_cov.R).
+  # contract (flexyBayes R/marginal_cov.R).
   marginal <- .fb_sel_marginal_cov(object)
   vc <- marginal$varcomp
 
