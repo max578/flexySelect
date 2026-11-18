@@ -1,0 +1,54 @@
+# fs_refusals.R -- the refusal codes of the method registry: a method asked
+# for a response family it does not fit, a method whose backend package is
+# not installed, and a method whose route cannot carry the problem's random
+# effects. Each code has a triggering test in test-fs-select.R.
+
+.populate_refusal_registry_fs <- function() {
+  .register_selection_refusal(
+    reason_code = "selection_method_family_unsupported",
+    description = paste0(
+      "fs_select(): the problem's response family is not among the families ",
+      "the method declares. The method is not run."
+    ),
+    message_template = paste0(
+      "fs_select(): method `%s` fits %s responses, and the problem's ",
+      "response is %s."
+    ),
+    registered_in_adr = "selection zoo plan v0.3 section 4",
+    plan_field = "fs_method",
+    since_version = "0.1.0.9000"
+  )
+
+  .register_selection_refusal(
+    reason_code = "selection_method_backend_absent",
+    description = paste0(
+      "fs_select(): a package the method declares as its backend is not ",
+      "installed. The refusal names the package and the line that installs ",
+      "it, and no other backend is substituted."
+    ),
+    message_template = paste0(
+      "fs_select(): method `%s` needs package `%s`, which is not installed. ",
+      "Install it with install.packages(\"%s\")."
+    ),
+    registered_in_adr = "selection zoo plan v0.1 section 7, adapter check 4",
+    plan_field = "fs_method",
+    since_version = "0.1.0.9000"
+  )
+
+  .register_selection_refusal(
+    reason_code = "selection_method_route_unavailable",
+    description = paste0(
+      "fs_select(): the problem has random effects (groups, random slopes ",
+      "or a relationship matrix), and the method's route does not carry ",
+      "them on an fs_problem in this version. Only native methods, which ",
+      "fit the random effects themselves, run on such a problem."
+    ),
+    message_template = paste0(
+      "fs_select(): method `%s` is on the %s route, which does not carry ",
+      "the random effects of an fs_problem in this version."
+    ),
+    registered_in_adr = "selection zoo plan v0.3 section 4",
+    plan_field = "fs_method",
+    since_version = "0.1.0.9000"
+  )
+}

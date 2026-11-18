@@ -1,0 +1,225 @@
+# fs_method.R -- selection methods as objects, and the registry of the
+# methods the package ships.
+#
+# A method declares what it fits (response families, the route by which it
+# meets random effects, the backend packages it needs, its tuning parameters
+# with defaults) and carries a `run` function. fs_select() reads the
+# declarations to decline before running, and fs_benchmark() runs every
+# method on every simulation. The registry is built from the method files
+# each time it is read, so counts drawn from it are never typed by hand.
+
+#' Define a selection method
+#'
+#' @description
+#' Wraps a selection procedure with the declarations [fs_select()] reads
+#' before running it: the response families it fits, the route by which it
+#' meets random effects, the packages it needs and its tuning parameters.
+#'
+#' @details
+#' `run` is called as `run(problem, tuning)`, with `problem` an
+#' [fs_problem()] and `tuning` the named list of tuning values in force. It
+#' returns a list with
+#'
+#'   * `selected`: the selected columns of `problem$x`, as indices;
+#'   * `scores` (optional): one number per column, larger meaning more
+#'     likely to be true;
+#'   * `score_type` (optional): `"ranking"` or `"probability"`;
+#'   * `estimates` (optional): one estimated effect per column on the
+#'     linear-predictor scale.
+#'
+#' Routes, as in the package design: `"native"` methods fit random effects
+#' themselves; `"whitened"` methods run on a Gaussian response rotated by a
+#' plug-in covariance; `"working_response"` methods run on a linearised
+#' non-Gaussian response; `"bayes"` methods fit the joint model through
+#' 'flexyBayes'. In this version only native methods run on a problem with
+#' random effects, and the others decline.
+#'
+#' @param id Short identifier, unique in a benchmark.
+#' @param name Readable name of the method.
+#' @param run Function of `problem` and `tuning`, described in Details.
+#' @param families Response families the method fits, from `"gaussian"`,
+#'   `"binomial"`, `"poisson"` and `"negbin"`.
+#' @param route How the method meets random effects: `"whitened"`,
+#'   `"native"`, `"working_response"` or `"bayes"`.
+#' @param output What the method returns beyond a selected set:
+#'   `"set"`, `"ranking"`, `"probability"` or `"path"`.
+#' @param backend Character vector of packages the method needs, empty for
+#'   none.
+#' @param tuning Named list of tuning parameters and their defaults.
+#' @param controls The error rate the method claims to control, such as
+#'   `"FDR"`, or `NA` for none.
+#'
+#' @returns An object of class `fs_method`.
+#'
+#' @seealso [fs_methods()] lists the methods the package ships,
+#'   [fs_select()] runs one.
+#'
+#' @examples
+#' top_two <- fs_method("top_two", "Two largest marginal correlations",
+#'   run = function(problem, tuning) {
+#'     r <- abs(stats::cor(problem$x, problem$y))[, 1L]
+#'     list(selected = order(r, decreasing = TRUE)[1:2], scores = r)
+#'   },
+#'   output = "ranking")
+#' sim <- fs_design(n = 100L, p = 10L, n_true = 2L, seed = 1L)
+#' fs_select(sim$problem, top_two)
+#'
+#' @export
+fs_method <- function(
+  id,
+  name,
+  run,
+  families = c("gaussian", "binomial", "poisson", "negbin"),
+  route = c("whitened", "native", "working_response", "bayes"),
+  output = c("set", "ranking", "probability", "path"),
+  backend = character(0L),
+  tuning = list(),
+  controls = NA_character_
+) {
+  route <- .fs_arg_in(route, "route",
+    c("whitened", "native", "working_response", "bayes"))
+  output <- .fs_arg_in(output, "output",
+    c("set", "ranking", "probability", "path"))
+  method <- structure(
+    list(id = id, name = name, run = run, families = families,
+      route = route, output = output, backend = backend, tuning = tuning,
+      controls = controls),
+    class = "fs_method"
+  )
+  .validate_fs_method(method)
+}
+
+
+#' Take the first of a default vector, or check a given string against it
+#' @noRd
+#' @keywords internal
+.fs_arg_in <- function(value, arg, choices) {
+  if (identical(value, choices)) {
+    return(choices[[1L]])
+  }
+  if (!is.character(value) || length(value) != 1L || !value %in% choices) {
+    stop(call. = FALSE, "`", arg, "` must be one of ",
+      paste0("\"", choices, "\"", collapse = ", "), ".")
+  }
+  value
+}
+
+
+#' Check the declarations of an fs_method and return it
+#' @noRd
+#' @keywords internal
+.validate_fs_method <- function(method) {
+  is_string <- function(s) is.character(s) && length(s) == 1L && nzchar(s)
+  if (!is_string(method$id) || !is_string(method$name)) {
+    stop(call. = FALSE, "`id` and `name` must be non-empty strings.")
+  }
+  if (!is.function(method$run) ||
+      !all(c("problem", "tuning") %in% names(formals(method$run)))) {
+    stop(call. = FALSE, "`run` must be a function of `problem` and `tuning`.")
+  }
+  known <- c("gaussian", "binomial", "poisson", "negbin")
+  if (!is.character(method$families) || !length(method$families) ||
+      !all(method$families %in% known)) {
+    stop(call. = FALSE, "`families` must be drawn from ",
+      paste0("\"", known, "\"", collapse = ", "), ".")
+  }
+  if (!is.character(method$backend)) {
+    stop(call. = FALSE, "`backend` must be a character vector of packages.")
+  }
+  tuning <- method$tuning
+  if (!is.list(tuning) || (length(tuning) &&
+      (is.null(names(tuning)) || any(!nzchar(names(tuning)))))) {
+    stop(call. = FALSE, "`tuning` must be a named list of defaults.")
+  }
+  method
+}
+
+
+#' The methods shipped with the package
+#'
+#' @description
+#' Lists the registry: every method [fs_select()] and [fs_benchmark()] can
+#' be given by its identifier.
+#'
+#' @returns A data frame with one row per method and columns `id`, `name`,
+#'   `route`, `families` (comma-separated), `output`, `backend`
+#'   (comma-separated, empty for none) and `available` (whether every
+#'   backend package is installed).
+#'
+#' @seealso [fs_method()] to define a method of your own.
+#'
+#' @examples
+#' fs_methods()
+#'
+#' @export
+fs_methods <- function() {
+  registry <- .fs_registry()
+  field <- function(f) {
+    vapply(registry, function(m) paste(m[[f]], collapse = ","), character(1L))
+  }
+  data.frame(
+    id = field("id"),
+    name = field("name"),
+    route = field("route"),
+    families = field("families"),
+    output = field("output"),
+    backend = field("backend"),
+    available = vapply(registry, function(m) {
+      length(.fs_missing_backend(m)) == 0L
+    }, logical(1L)),
+    stringsAsFactors = FALSE,
+    row.names = NULL
+  )
+}
+
+
+#' The registry as a named list of fs_method objects
+#' @noRd
+#' @keywords internal
+.fs_registry <- function() {
+  methods <- list(
+    .fs_method_marginal_bh()
+  )
+  names(methods) <- vapply(methods, `[[`, character(1L), "id")
+  methods
+}
+
+
+#' An fs_method given as itself or by its registry identifier
+#' @noRd
+#' @keywords internal
+.fs_resolve_method <- function(method) {
+  if (inherits(method, "fs_method")) {
+    return(method)
+  }
+  registry <- .fs_registry()
+  if (!is.character(method) || length(method) != 1L ||
+      !method %in% names(registry)) {
+    stop(call. = FALSE, "`method` must be an fs_method or one of the ",
+      "identifiers listed by fs_methods(); got ",
+      paste(format(method), collapse = " "), ".")
+  }
+  registry[[method]]
+}
+
+
+#' The backend packages of a method that are not installed
+#' @noRd
+#' @keywords internal
+.fs_missing_backend <- function(method) {
+  installed <- vapply(method$backend, requireNamespace, logical(1L),
+    quietly = TRUE)
+  method$backend[!installed]
+}
+
+
+#' @export
+print.fs_method <- function(x, ...) {
+  cat("<fs_method> ", x$id, ": ", x$name, "\n", sep = "")
+  cat("  route ", x$route, "; families ", paste(x$families, collapse = ", "),
+    "; output ", x$output, "\n", sep = "")
+  if (length(x$backend)) {
+    cat("  backend ", paste(x$backend, collapse = ", "), "\n", sep = "")
+  }
+  invisible(x)
+}

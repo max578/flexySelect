@@ -243,6 +243,7 @@
   .populate_refusal_registry_selection_parallel()
   .populate_refusal_registry_selection_api()
   .populate_refusal_registry_selection_figures()
+  .populate_refusal_registry_fs()
 
   rows <- .selection_refusal_rows$rows
   column <- function(name) vapply(rows, `[[`, character(1L), name)

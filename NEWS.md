@@ -12,6 +12,16 @@
   of a true positive and summarises replicates with Monte Carlo standard
   errors. `fs_stability()` measures agreement across resamples.
 
+* `fs_method()` defines a selection method by what it fits, and
+  `fs_methods()` lists the methods the package ships. `fs_select()` runs
+  one method on one problem and declines, with a registered reason code,
+  when the family, a backend package or the random effects rule the method
+  out. `fs_benchmark()` runs every method on every simulation and returns
+  one status row per cell, including the cells that declined or failed.
+  The first shipped method, `marginal_bh`, screens each column on its own
+  and selects under Benjamini-Hochberg or Benjamini-Yekutieli control of
+  the false-discovery rate.
+
 # flexySelect 0.1.0
 
 * First version. `fb_select()`, `fb_select_path()`, `fb_select_refit()`,
