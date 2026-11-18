@@ -178,7 +178,8 @@ fs_methods <- function() {
 #' @keywords internal
 .fs_registry <- function() {
   methods <- list(
-    .fs_method_marginal_bh()
+    .fs_method_marginal_bh(),
+    .fs_method_forward()
   )
   names(methods) <- vapply(methods, `[[`, character(1L), "id")
   methods
