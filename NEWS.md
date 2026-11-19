@@ -1,5 +1,17 @@
 # flexySelect (development version)
 
+* `fs_ademp()` reports a benchmark in the ADEMP structure of Morris, White
+  and Crowther (2019): aims, data-generating mechanisms, estimands, methods,
+  and performance (true- and false-positive rates, exact-support rate,
+  model size, failures and declines) with Monte Carlo standard errors.
+
+* `fs_transfer()` compares how a panel of selectors behaves on the real
+  data and on a clone, using quantities observable without truth
+  (cross-validated prediction error, stability, model size, agreement
+  between selectors, decoys selected). It returns Kendall's tau per
+  quantity and a distance with a threshold set from random half-splits of
+  the real data.
+
 * `fs_design()` simulates a selection problem whose truth is known: six
   predictor laws, marker columns, five support placements, the coefficient
   patterns of Hastie, Tibshirani and Tibshirani (2020), interacting pairs
