@@ -238,6 +238,31 @@ test_that("fs_methods() lists the registry with availability", {
     "no_such_method")
 })
 
+test_that("fs_methods() lists experimental methods only under maturity = 'all'", {
+  reg <- .fs_registry()[c("marginal_bh", "forward_stepwise")]
+  reg$forward_stepwise$maturity <- "experimental"
+  local_mocked_bindings(.fs_registry = function() reg)
+  expect_identical(fs_methods()$id, "marginal_bh")
+  expect_identical(fs_methods(maturity = "all")$id,
+    c("marginal_bh", "forward_stepwise"))
+  expect_error(fs_methods(maturity = "some"), "`maturity` must be one of")
+})
+
+test_that("fs_select() keeps a method's path and nested record", {
+  sim <- sims_small(1L)[[1L]]
+  plain <- fs_select(sim$problem, "marginal_bh", q = 0.05)
+  expect_null(plain$path)
+  expect_null(plain$nested)
+  m <- fs_method(id = "with_path", name = "with path",
+    families = "gaussian", output = "path",
+    run = function(problem, tuning) {
+      list(selected = 1L, path = list(1L, 1:2), nested = list(size = 1L))
+    })
+  res <- fs_select(sim$problem, m)
+  expect_identical(res$path, list(1L, 1:2))
+  expect_identical(res$nested, list(size = 1L))
+})
+
 
 # Marginal screening with false-discovery control --------------------------------
 

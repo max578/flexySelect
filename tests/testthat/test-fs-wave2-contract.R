@@ -27,7 +27,7 @@ wave2_cores <- function(env = parent.frame()) {
 
 test_that("the registry holds the 16 methods on the whitened route", {
   reg <- .fs_registry()
-  expect_length(reg, 40L)
+  expect_length(reg, 46L)
   expect_true(all(wave2_ids %in% names(reg)))
   for (id in wave2_ids) {
     expect_identical(reg[[id]]$route, "whitened", info = id)

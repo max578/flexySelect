@@ -168,6 +168,10 @@ fs_method <- function(
 #' Lists the registry: every method [fs_select()] and [fs_benchmark()] can
 #' be given by its identifier.
 #'
+#' @param maturity `"established"` (the default) lists the methods with a
+#'   published or long-used rule; `"all"` adds the experimental ones, which
+#'   run only when asked for by name.
+#'
 #' @returns A data frame with one row per method and columns `id`, `name`,
 #'   `route`, `families` (comma-separated), `output`, `backend`
 #'   (comma-separated, empty for none), `maturity` and `available`
@@ -179,8 +183,15 @@ fs_method <- function(
 #' fs_methods()
 #'
 #' @export
-fs_methods <- function() {
+fs_methods <- function(maturity = c("established", "all")) {
+  maturity <- .fs_arg_in(maturity, "maturity", c("established", "all"))
   registry <- .fs_registry()
+  if (maturity == "established") {
+    keep <- vapply(registry, function(m) {
+      identical(m$maturity, "established")
+    }, logical(1L))
+    registry <- registry[keep]
+  }
   field <- function(f) {
     vapply(registry, function(m) paste(m[[f]], collapse = ","), character(1L))
   }
@@ -245,7 +256,13 @@ fs_methods <- function() {
     .fs_method_stability_sharp(),
     .fs_method_knockoff(),
     .fs_method_rf_importance(),
-    .fs_method_boruta()
+    .fs_method_boruta(),
+    .fs_method_mirror_ds(),
+    .fs_method_mirror_mds(),
+    .fs_method_stg(),
+    .fs_method_l0_hard_concrete(),
+    .fs_method_lassonet(),
+    .fs_method_vgate()
   )
   names(methods) <- vapply(methods, `[[`, character(1L), "id")
   methods

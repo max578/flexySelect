@@ -104,4 +104,36 @@
     plan_field = "fs_method",
     since_version = "0.1.0.9000"
   )
+
+  .register_selection_refusal(
+    reason_code = "selection_nested_ordering_absent",
+    description = paste0(
+      "fs_nested(): the base method returned neither a path nor scores, so ",
+      "it gives no order by which to nest candidate sets. No candidate is ",
+      "refitted."
+    ),
+    message_template = paste0(
+      "fs_select(): method `%s` returned neither a path nor scores, so it ",
+      "gives no order to nest candidates by."
+    ),
+    registered_in_adr = "plan/fs_nested_criteria_v0.1_2026-11-19.md section 2",
+    plan_field = "fs_nested",
+    since_version = "0.1.0.9000"
+  )
+
+  .register_selection_refusal(
+    reason_code = "selection_nested_size_cap",
+    description = paste0(
+      "fs_nested(): every nested candidate is larger than the size cap, the ",
+      "smaller of max_size and n - 1 less the random-effect parameters, so ",
+      "no candidate can be refitted."
+    ),
+    message_template = paste0(
+      "fs_select(): the nested candidates of method `%s` stop at %s ",
+      "columns, which leaves no candidate to refit."
+    ),
+    registered_in_adr = "plan/fs_nested_criteria_v0.1_2026-11-19.md section 2",
+    plan_field = "fs_nested",
+    since_version = "0.1.0.9000"
+  )
 }

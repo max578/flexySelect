@@ -1,0 +1,272 @@
+# fs_wavee_native.R -- false discovery rate control by data splitting:
+# mirror statistics from a single split (DS) and inclusion rates aggregated
+# over repeated splits (MDS), written natively in R with glmnet for the
+# lasso step.
+#
+# Dai, C., Lin, B., Xing, X. and Liu, J.S. (2023), False Discovery Rate
+# Control via Data Splitting, Journal of the American Statistical
+# Association 118(544), 2503-2520, doi:10.1080/01621459.2022.2060113 (as
+# printed on the first page of the article).
+#
+# What is taken from the paper, by section:
+#   * Section 2.1, equation (1): the mirror statistic
+#     M_j = sign(b1_j * b2_j) f(|b1_j|, |b2_j|), with the three choices of f
+#     in equation (2): 2 min(u, v), u v and u + v. The default is u + v,
+#     the choice the paper shows optimal in Proposition 2.1 and uses in all
+#     its later simulations (Section 4.1).
+#   * Algorithm 1, equation (4): the cutoff
+#     tau_q = min{t > 0 : #{j : M_j < -t} / (#{j : M_j > t} v 1) <= q}
+#     and the selection {j : M_j > tau_q}.
+#   * Section 3.1: the Lasso+OLS procedure for linear models. The lasso on
+#     the first half of the rows gives b1 and the screened set S1; least
+#     squares of the second half's response on the columns in S1 gives b2.
+#     Columns are standardised to mean zero and unit variance first (the
+#     assumption of Section 2.1). Halves are of equal size (Section 3), the
+#     split drawn independently of the response. The lasso penalty is chosen
+#     by 10-fold cross-validation (Section 4.1); the paper does not say
+#     which point of the curve, and lambda.min is used here because the
+#     symmetry argument of Section 3.1 rests on the screen keeping every
+#     relevant column (sure screening), which the smaller penalty favours.
+#   * Section 2.2, equation (5) and Algorithm 2: inclusion rates
+#     I_j = (1 / m) sum_k 1(j in S_k) / (|S_k| v 1) over m independent DS
+#     replications, the largest l with I_(1) + ... + I_(l) <= q, and the
+#     selection {j : I_j > I_(l)}. The paper suggests m = 50 (Section 2.2).
+#
+# Families. The paper establishes Lasso+OLS for the linear model only
+# (Section 3.1); for generalised linear models it points to a debiased-lasso
+# construction in a separate paper, which is not written here. Both methods
+# declare "gaussian" only.
+#
+# Not written here: derandomised knockoffs with e-values. The source paper is
+# not among the package's literature, so that method is left out.
+#
+# Signatures read from the installed packages:
+#   glmnet 5.0: cv.glmnet(x, y, weights, offset, lambda, type.measure,
+#     nfolds = 10, foldid, alignment, grouped, keep, parallel, gamma, relax,
+#     trace.it, control, ...); coef.cv.glmnet(object,
+#     s = c("lambda.1se", "lambda.min"), ...).
+#   stats 4.6.1: lm.fit(x, y, offset = NULL, method = "qr", tol = 1e-07,
+#     singular.ok = TRUE, ...).
+
+#' Data-splitting FDR control with mirror statistics (single split, DS)
+#'
+#' One random half-split, Lasso+OLS coefficients, mirror statistics and the
+#' cutoff of Algorithm 1. Scores are the mirror statistics, a ranking;
+#' estimates are the second-half least-squares coefficients of the selected
+#' columns, returned to the scale of the unstandardised columns, and zero
+#' elsewhere.
+#' @noRd
+#' @keywords internal
+.fs_method_mirror_ds <- function() {
+  fs_method(
+    id = "mirror_ds",
+    name = "Data-splitting mirror statistics (single split)",
+    run = .fs_run_mirror_ds,
+    families = "gaussian",
+    route = "whitened",
+    output = "ranking",
+    backend = "glmnet",
+    # fdr = 0.1 is the level of the paper's linear-model simulations
+    # (Section 4.1); mirror = "sum" is f(u, v) = u + v; nfolds = 10 is the
+    # paper's cross-validation and the cv.glmnet default
+    tuning = list(fdr = 0.1, mirror = "sum", nfolds = 10L),
+    controls = "FDR"
+  )
+}
+
+
+#' Data-splitting FDR control by inclusion rates (multiple splits, MDS)
+#'
+#' `splits` independent DS replications aggregated by Algorithm 2. Scores
+#' are the inclusion rates, a ranking and not a probability (Section 2.2 of
+#' the paper: a column always selected among 20 has rate 1/20). There are no
+#' estimates, since no single fit underlies the selection.
+#' @noRd
+#' @keywords internal
+.fs_method_mirror_mds <- function() {
+  fs_method(
+    id = "mirror_mds",
+    name = "Data-splitting mirror statistics (multiple splits)",
+    run = .fs_run_mirror_mds,
+    families = "gaussian",
+    route = "whitened",
+    output = "ranking",
+    backend = "glmnet",
+    # splits = 50 is the number of replications the paper uses (Section 4.1)
+    tuning = list(fdr = 0.1, mirror = "sum", nfolds = 10L, splits = 50L),
+    controls = "FDR"
+  )
+}
+
+
+#' Check the tuning shared by both data-splitting methods
+#' @noRd
+#' @keywords internal
+.fs_mirror_check <- function(tuning, n) {
+  fdr <- tuning$fdr
+  if (!is.numeric(fdr) || length(fdr) != 1L || is.na(fdr) || fdr <= 0 ||
+      fdr >= 1) {
+    stop(call. = FALSE, "`fdr` must be a single number between 0 and 1.")
+  }
+  mirror <- tuning$mirror
+  if (!is.character(mirror) || length(mirror) != 1L ||
+      !mirror %in% c("sum", "min", "product")) {
+    stop(call. = FALSE,
+      "`mirror` must be one of \"sum\", \"min\", \"product\".")
+  }
+  nfolds <- tuning$nfolds
+  # cross-validation runs on the first half, so the folds must fit in it
+  if (!is.numeric(nfolds) || length(nfolds) != 1L || is.na(nfolds) ||
+      nfolds != round(nfolds) || nfolds < 3 || nfolds > n %/% 2L) {
+    stop(call. = FALSE, "`nfolds` must be a single whole number from 3 to ",
+      "half the number of rows.")
+  }
+  invisible(NULL)
+}
+
+
+#' Mirror statistics from two independent coefficient vectors
+#'
+#' Equation (1) of Dai et al. (2023) with f from equation (2): "sum" is
+#' u + v, "min" is 2 min(u, v), "product" is u v.
+#' @noRd
+#' @keywords internal
+.fs_mirror_stat <- function(b1, b2, mirror = "sum") {
+  u <- abs(b1)
+  v <- abs(b2)
+  f <- switch(mirror,
+    sum = u + v,
+    min = 2 * pmin(u, v),
+    product = u * v
+  )
+  sign(b1 * b2) * f
+}
+
+
+#' The data-driven cutoff of Algorithm 1 and the selection it gives
+#'
+#' The estimated FDP(t) = #{M_j < -t} / (#{M_j > t} v 1) changes only at the
+#' values |M_j|, and is constant on (0, min |M_j|), so the smallest t > 0
+#' with FDP(t) <= q is found among 0 (standing for that first interval) and
+#' the non-zero |M_j| in increasing order. At t = max |M_j| nothing exceeds
+#' t and the estimate is 0, so a cutoff always exists; it may select nothing.
+#' @noRd
+#' @keywords internal
+.fs_mirror_cutoff <- function(M, q) {
+  ts <- sort(unique(c(0, abs(M[M != 0]))))
+  fdp <- vapply(ts, function(t) {
+    sum(M < -t) / max(sum(M > t), 1)
+  }, numeric(1L))
+  tau <- ts[which(fdp <= q)[1L]]
+  list(tau = tau, selected = which(M > tau))
+}
+
+
+#' Aggregate DS selections by inclusion rates (Algorithm 2)
+#'
+#' `sets` is a list of selected-column vectors, one per replication. The
+#' largest l in 1..p with I_(1) + ... + I_(l) <= q fixes the cutoff I_(l).
+#' When even I_(1) exceeds q no such l exists; l = 0 is then taken, with
+#' the empty sum and a cutoff of 0, so every column with a positive rate is
+#' selected (the paper does not state this case).
+#' @noRd
+#' @keywords internal
+.fs_mds_aggregate <- function(sets, p, q) {
+  rates <- numeric(p)
+  for (s in sets) {
+    rates[s] <- rates[s] + 1 / max(length(s), 1L)
+  }
+  rates <- rates / length(sets)
+  sorted <- sort(rates)
+  ok <- which(cumsum(sorted) <= q)
+  cutoff <- if (length(ok)) sorted[[max(ok)]] else 0
+  list(rates = rates, cutoff = cutoff, selected = which(rates > cutoff))
+}
+
+
+#' One data split: Lasso+OLS coefficients and their mirror statistics
+#'
+#' `xs` holds the standardised columns. Returns b1 (lasso, first half), b2
+#' (least squares on the columns the lasso kept, second half; zero
+#' elsewhere) and M. Draws the split, then the cross-validation folds, from
+#' R's stream.
+#' @noRd
+#' @keywords internal
+.fs_mirror_split <- function(xs, y, mirror, nfolds) {
+  n <- nrow(xs)
+  p <- ncol(xs)
+  first <- sample.int(n, n %/% 2L)
+  second <- setdiff(seq_len(n), first)
+
+  cv <- glmnet::cv.glmnet(xs[first, , drop = FALSE], y[first],
+    family = "gaussian", alpha = 1, nfolds = as.integer(nfolds))
+  b1 <- as.matrix(stats::coef(cv, s = "lambda.min"))[-1L, 1L]
+  kept <- which(b1 != 0)
+
+  b2 <- numeric(p)
+  if (length(kept)) {
+    design <- cbind(1, xs[second, kept, drop = FALSE])
+    ols <- stats::lm.fit(design, y[second])
+    if (ols$rank < ncol(design)) {
+      stop(call. = FALSE, "The lasso on the first half kept ", length(kept),
+        " columns, and least squares on the second half (", length(second),
+        " rows) cannot estimate them all; the data-splitting method needs ",
+        "a screen that keeps fewer columns than half the rows.")
+    }
+    b2[kept] <- ols$coefficients[-1L]
+  }
+  list(b1 = unname(b1), b2 = b2,
+    M = .fs_mirror_stat(unname(b1), b2, mirror))
+}
+
+
+#' Columns standardised to mean zero and unit variance
+#' @noRd
+#' @keywords internal
+.fs_mirror_scale <- function(x) {
+  sds <- apply(x, 2L, stats::sd)
+  if (any(!(sds > 0))) {
+    stop(call. = FALSE, "Columns ", paste(which(!(sds > 0)), collapse = ", "),
+      " of `x` are constant; mirror statistics need columns that vary.")
+  }
+  list(x = scale(x, center = TRUE, scale = sds), sd = sds)
+}
+
+
+#' Run DS: one split, mirror statistics, Algorithm 1
+#' @noRd
+#' @keywords internal
+.fs_run_mirror_ds <- function(problem, tuning) {
+  y <- problem$y
+  .fs_mirror_check(tuning, length(y))
+  sc <- .fs_mirror_scale(problem$x)
+  split <- .fs_mirror_split(sc$x, y, tuning$mirror, tuning$nfolds)
+  cut <- .fs_mirror_cutoff(split$M, tuning$fdr)
+  estimates <- numeric(ncol(problem$x))
+  # b2 is per standard deviation of the column; dividing by it puts the
+  # effect on the scale of the column as given
+  estimates[cut$selected] <- split$b2[cut$selected] / sc$sd[cut$selected]
+  list(selected = cut$selected, scores = split$M, score_type = "ranking",
+    estimates = unname(estimates))
+}
+
+
+#' Run MDS: `splits` DS replications, Algorithm 2
+#' @noRd
+#' @keywords internal
+.fs_run_mirror_mds <- function(problem, tuning) {
+  y <- problem$y
+  .fs_mirror_check(tuning, length(y))
+  splits <- tuning$splits
+  if (!is.numeric(splits) || length(splits) != 1L || is.na(splits) ||
+      splits != round(splits) || splits < 1) {
+    stop(call. = FALSE, "`splits` must be a single whole number of at least 1.")
+  }
+  sc <- .fs_mirror_scale(problem$x)
+  sets <- lapply(seq_len(splits), function(k) {
+    split <- .fs_mirror_split(sc$x, y, tuning$mirror, tuning$nfolds)
+    .fs_mirror_cutoff(split$M, tuning$fdr)$selected
+  })
+  agg <- .fs_mds_aggregate(sets, ncol(problem$x), tuning$fdr)
+  list(selected = agg$selected, scores = agg$rates, score_type = "ranking")
+}

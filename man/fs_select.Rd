@@ -23,8 +23,10 @@ An object of class \code{fs_result}: a list with \code{method} (its id),
 \code{status} (\code{"selected"} or \code{"declined"}), \code{selected} (column indices),
 \code{scores}, \code{score_type}, \code{estimates}, \code{reason_code}, \code{message},
 \code{condition} (the refusal condition of a decline), \code{runtime} in seconds
-and \code{provenance} (the tuning in force, the seed and the versions of the
-backend packages).
+\code{provenance} (the tuning in force, the seed and the versions of the
+backend packages), \code{path} (the method's ordered candidate sets, \code{NULL}
+when it returns none) and \code{nested} (the criterion curve and its counts
+for a method wrapped by \code{\link[=fs_nested]{fs_nested()}}, \code{NULL} otherwise).
 }
 \description{
 Runs one method on one \code{\link[=fs_problem]{fs_problem()}} and returns what it selected, or a

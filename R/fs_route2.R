@@ -5,7 +5,8 @@
 # plug-in covariance of the grouped intercepts, the path is walked on the
 # rotated rows, and the one-standard-error rule picks one point s on the
 # out-of-fold score. The selected set is the union of the fold supports at
-# that point, as the path reports it; there is no refit on all rows.
+# that point, as the path reports it; there is no refit on all rows. The
+# returned `path` is that union at every point, from the largest penalty.
 
 #' The lasso on the whitened route
 #' @noRd
@@ -158,10 +159,19 @@
   est <- tapply(co$estimate, co$term, mean)[columns]
   est[is.na(est)] <- 0
   scores <- unname(as.numeric(share))
+
+  # The path: the union of the fold supports at each point, largest first ----
+  all_h <- path$support_by_resolution$history
+  in_h <- all_h[all_h$in_support, ]
+  steps <- sort(unique(all_h$lambda_index))
+  support_path <- lapply(steps, function(k) {
+    sort(unique(match(in_h$column[in_h$lambda_index == k], columns)))
+  })
   list(
     selected = which(scores > 0),
     scores = scores,
     score_type = "ranking",
-    estimates = unname(as.numeric(est))
+    estimates = unname(as.numeric(est)),
+    path = support_path
   )
 }

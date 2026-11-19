@@ -106,6 +106,27 @@
   `fs_method()` gains `maturity` (`"established"` or `"experimental"`),
   listed by `fs_methods()`, and a method may return its `path`.
 
+* Six selectors written in the package join the registry. `mirror_ds` and
+  `mirror_mds` control the false-discovery rate by data splitting and
+  mirror statistics (Dai, Lin, Xing and Liu 2023), with one split or many.
+  `stg` (stochastic gates, Yamada et al. 2020), `l0_hard_concrete` (Louizos,
+  Welling and Kingma 2018), `lassonet` (Lemhadri et al. 2021) and the
+  experimental `vgate` (the variational gate of Yan et al. 2023) are
+  fitted in torch.
+
+* `fs_nested()` wraps a method that orders the columns and chooses among
+  its nested sets by refitting each by maximum likelihood and scoring it by
+  AIC, BIC, extended BIC, conditional AIC (cAIC4), cross-validation or one
+  of two experimental rules. `lasso` and `elastic_net` now return their
+  `path`, and `fs_select()` keeps a method's `path` and `nested` record.
+
+* `fs_lift()` carries a Gaussian method into binomial, Poisson and negative
+  binomial mixed models by a working response round a null mixed-model fit
+  (experimental, approximate; its estimates are one-step values and
+  attenuated).
+
+* `fs_methods()` lists the established methods unless `maturity = "all"`.
+
 # flexySelect 0.1.0
 
 * First version. `fb_select()`, `fb_select_path()`, `fb_select_refit()`,

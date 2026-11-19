@@ -32,8 +32,10 @@
 #'   `status` (`"selected"` or `"declined"`), `selected` (column indices),
 #'   `scores`, `score_type`, `estimates`, `reason_code`, `message`,
 #'   `condition` (the refusal condition of a decline), `runtime` in seconds
-#'   and `provenance` (the tuning in force, the seed and the versions of the
-#'   backend packages).
+#'   `provenance` (the tuning in force, the seed and the versions of the
+#'   backend packages), `path` (the method's ordered candidate sets, `NULL`
+#'   when it returns none) and `nested` (the criterion curve and its counts
+#'   for a method wrapped by [fs_nested()], `NULL` otherwise).
 #'
 #' @seealso [fs_benchmark()] runs methods over many simulations.
 #'
@@ -97,7 +99,9 @@ fs_select <- function(problem, method, ..., seed = NULL) {
     score_type = out$score_type %||% "ranking",
     estimates = out$estimates,
     runtime = runtime,
-    provenance = provenance
+    provenance = provenance,
+    path = out$path,
+    nested = out$nested
   )
 }
 
@@ -214,7 +218,9 @@ fs_select <- function(problem, method, ..., seed = NULL) {
   estimates = NULL,
   runtime = NA_real_,
   provenance = list(),
-  condition = NULL
+  condition = NULL,
+  path = NULL,
+  nested = NULL
 ) {
   structure(
     list(
@@ -236,7 +242,9 @@ fs_select <- function(problem, method, ..., seed = NULL) {
       },
       condition = condition,
       runtime = runtime,
-      provenance = provenance
+      provenance = provenance,
+      path = path,
+      nested = nested
     ),
     class = "fs_result"
   )

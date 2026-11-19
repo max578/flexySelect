@@ -4,7 +4,12 @@
 \alias{fs_methods}
 \title{The methods shipped with the package}
 \usage{
-fs_methods()
+fs_methods(maturity = c("established", "all"))
+}
+\arguments{
+\item{maturity}{\code{"established"} (the default) lists the methods with a
+published or long-used rule; \code{"all"} adds the experimental ones, which
+run only when asked for by name.}
 }
 \value{
 A data frame with one row per method and columns \code{id}, \code{name},
