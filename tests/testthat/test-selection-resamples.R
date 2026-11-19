@@ -1156,3 +1156,14 @@ test_that("the refusals carry their reason code as a condition class", {
   )
   expect_s3_class(condition, "flexybayes_refusal_selection_seed_required")
 })
+
+test_that(".fb_sel_with_seed() keeps an unseeded caller's RNG kind", {
+  # A backend that switches the generator (SIS::SIS() leaves L'Ecuyer-CMRG)
+  # must not change the kind for a caller who has never drawn a number.
+  withr::local_preserve_seed()
+  RNGkind("Mersenne-Twister", "Inversion", "Rejection")
+  rm(".Random.seed", envir = globalenv())
+  .fb_sel_with_seed(1L, RNGkind("L'Ecuyer-CMRG"))
+  expect_identical(RNGkind(), c("Mersenne-Twister", "Inversion", "Rejection"))
+  expect_false(exists(".Random.seed", envir = globalenv(), inherits = FALSE))
+})

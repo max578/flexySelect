@@ -104,13 +104,18 @@
     old <- get(".Random.seed", envir = globalenv(), inherits = FALSE)
     on.exit(assign(".Random.seed", old, envir = globalenv()), add = TRUE)
   } else {
-    on.exit(
+    # With no seed to put back, the kind is put back by hand: a backend
+    # that switches the generator (SIS::SIS() leaves L'Ecuyer-CMRG) would
+    # otherwise change it for the caller. RNGkind() reseeds, so the seed
+    # it creates is removed after.
+    kind <- RNGkind()
+    on.exit({
+      do.call(RNGkind, as.list(kind))
       suppressWarnings(rm(
         list = ".Random.seed",
         envir = globalenv()
-      )),
-      add = TRUE
-    )
+      ))
+    }, add = TRUE)
   }
   set.seed(seed)
   force(expr)
