@@ -1,7 +1,8 @@
 # fs_nested.R -- selection among nested refitted models round any method
 # that orders the columns: the base method supplies the order (the first
-# entry along its path, or its scores), the nested candidates are the first
-# column, the first two and so on, each candidate is refitted by maximum
+# entry along its path, or its scores), the nested candidates are the
+# intercept-only model, the first column, the first two and so on, each
+# candidate is refitted by maximum
 # likelihood with the problem's random structure, and a criterion over the
 # refits chooses one. The base method orders; the criterion stops.
 #
@@ -42,9 +43,12 @@
 #' does not converge enters the curve with a missing value and is never
 #' chosen.
 #'
+#' The first candidate is the intercept-only model (with the problem's
+#' random structure), so a design with no signal can return the empty set.
 #' Candidates stop at `min(max_size, n - 1 - r)` columns, with `r` the number
-#' of random-effect variance and covariance parameters; a problem that
-#' leaves no candidate under this cap is declined.
+#' of random-effect variance and covariance parameters; a problem whose cap
+#' is below zero leaves no candidate, not even the intercept-only model, and
+#' is declined.
 #'
 #' Criteria, by `maturity`:
 #'
@@ -380,12 +384,11 @@ fs_nested <- function(
   cap <- min(tuning$max_size, n - 1L - .fs_nested_re_count(problem))
   cand <- do.call(rbind, lapply(seq_along(orders), function(i1) {
     groups <- orders[[i1]]$groups
-    if (!length(groups)) {
-      return(NULL)
-    }
-    sets <- lapply(seq_along(groups), function(k) {
+    # The intercept-only candidate comes first, so a null design can
+    # return the empty set
+    sets <- c(list(integer(0L)), lapply(seq_along(groups), function(k) {
       sort(unlist(groups[seq_len(k)]))
-    })
+    }))
     data.frame(alpha = alphas[[i1]], size = lengths(sets),
       key = vapply(sets, paste, character(1L), collapse = ","),
       stringsAsFactors = FALSE)
@@ -396,10 +399,10 @@ fs_nested <- function(
   if (is.null(cand) || !nrow(cand)) {
     stop(.fb_refusal_condition(
       "selection_nested_size_cap",
-      paste0("fs_select(): the nested candidates of method `", base$id,
-        "` stop at ", max(cap, 0), " columns (the smaller of max_size and ",
-        "n - 1 less the random-effect parameters), which leaves no ",
-        "candidate to refit.")
+      paste0("fs_select(): the column cap of method `", base$id,
+        "` is ", cap, " (the smaller of max_size and n - 1 less the ",
+        "random-effect parameters), which leaves no candidate to refit, ",
+        "not even the intercept-only model.")
     ))
   }
   keys <- unique(cand$key)

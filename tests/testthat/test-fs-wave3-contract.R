@@ -20,7 +20,7 @@ test_that("the registry holds the six wave 3 methods, vgate experimental", {
   expect_identical(reg$vgate$maturity, "experimental")
   expect_false("vgate" %in% fs_methods()$id)
   expect_true("vgate" %in% fs_methods(maturity = "all")$id)
-  expect_identical(reg$mirror_ds$controls, "FDR")
+  expect_identical(reg$mirror_ds$controls, NA_character_)
   expect_identical(reg$mirror_mds$controls, "FDR")
 })
 

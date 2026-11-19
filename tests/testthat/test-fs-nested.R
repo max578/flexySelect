@@ -41,8 +41,9 @@ test_that("first entry orders the path; exits and joint entries counted", {
 
   w <- fs_nested(path_method(path))
   res <- w$run(toy(), w$tuning)$nested
-  expect_identical(res$candidates$key, c("4", "2,4", "2,4,6", "1,2,4,5,6"))
-  expect_identical(res$candidates$size, c(1L, 2L, 3L, 5L))
+  expect_identical(res$candidates$key,
+    c("", "4", "2,4", "2,4,6", "1,2,4,5,6"))
+  expect_identical(res$candidates$size, c(0L, 1L, 2L, 3L, 5L))
   expect_identical(res$n_exits, 1L)
   expect_identical(res$n_joint, 1L)
 })
@@ -68,7 +69,7 @@ test_that("scores order the candidates when there is no path; ties join", {
     })
   w <- fs_nested(ranker)
   res <- w$run(toy(), w$tuning)$nested
-  expect_identical(res$candidates$key[1:2], c("1", "1,3"))
+  expect_identical(res$candidates$key[1:3], c("", "1", "1,3"))
 })
 
 test_that("bic chooses the true pair and the estimates are the refit's", {
@@ -97,7 +98,7 @@ test_that("a refit that did not converge is never chosen and is counted", {
   out <- w$run(pr, w$tuning)
   expect_false(identical(out$selected, c(1L, 3L)))
   expect_identical(out$nested$n_not_converged, 1L)
-  expect_true(is.na(out$nested$curve$value[[2L]]))
+  expect_true(is.na(out$nested$curve$value[[3L]]))
 })
 
 test_that("with two alphas, a shared support is refitted once and pooled", {
@@ -117,9 +118,9 @@ test_that("with two alphas, a shared support is refitted once and pooled", {
   })
   w <- fs_nested(base, "bic", alpha = c(0.5, 1))
   res <- w$run(toy(n = 200L), w$tuning)$nested
-  expect_identical(nrow(res$candidates), 6L)
-  expect_identical(res$curve$key, c("1", "1,3", "1,2,3", "1,3,5"))
-  expect_identical(calls, 4L)
+  expect_identical(nrow(res$candidates), 8L)
+  expect_identical(res$curve$key, c("", "1", "1,3", "1,2,3", "1,3,5"))
+  expect_identical(calls, 5L)
   expect_identical(res$curve$key[[which.min(res$curve$value)]], "1,3")
 })
 
@@ -175,21 +176,43 @@ test_that("a set method with neither path nor scores is declined", {
   expect_identical(res$reason_code, "selection_nested_ordering_absent")
 })
 
-test_that("a size cap that leaves no candidate is declined", {
+test_that("a size cap below every column candidate leaves the empty set", {
+  # n = 6 rows in two groups: cap = 6 - 1 - 1 = 4, below the first column
+  # candidate, five columns entering together; the intercept-only model
+  # is the one candidate left.
+  pr <- toy(n = 6L, groups = 2L)
+  res <- fs_select(pr, fs_nested(path_method(list(1:5))), seed = 1L)
+  expect_identical(res$status, "selected")
+  expect_identical(res$selected, integer(0L))
+  expect_identical(res$nested$curve$key, "")
+})
+
+test_that("a size cap below zero is declined", {
   skip_if_not(registered("selection_nested_size_cap"),
     "reason code not yet registered in R/fs_refusals.R")
-  # n = 6 rows in two groups: cap = 6 - 1 - 1 = 4, below the first
-  # candidate, five columns entering together.
+  local_mocked_bindings(.fs_nested_re_count = function(problem) 100L)
   pr <- toy(n = 6L, groups = 2L)
   res <- fs_select(pr, fs_nested(path_method(list(1:5))), seed = 1L)
   expect_identical(res$reason_code, "selection_nested_size_cap")
+})
+
+test_that("a null design returns the empty set under bic", {
+  # No column carries signal: the intercept-only refit has the smallest
+  # BIC, which a candidate list starting at one column could never return.
+  set.seed(3L)
+  x <- matrix(stats::rnorm(200L * 6L), 200L, 6L)
+  pr <- fs_problem(stats::rnorm(200L), x, family = "gaussian")
+  path <- list(2L, c(2L, 5L), c(2L, 4L, 5L))
+  res <- fs_select(pr, fs_nested(path_method(path), "bic"), seed = 1L)
+  expect_identical(res$selected, integer(0L))
+  expect_identical(res$estimates, numeric(6L))
 })
 
 test_that("the size cap drops candidates above max_size", {
   w <- fs_nested(path_method(list(1L, c(1L, 3L), c(1L, 3L, 4L))),
     max_size = 2)
   res <- w$run(toy(), w$tuning)$nested
-  expect_identical(res$candidates$size, 1:2)
+  expect_identical(res$candidates$size, 0:2)
 })
 
 test_that("bad arguments stop with a message naming them", {

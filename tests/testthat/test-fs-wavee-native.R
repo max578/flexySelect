@@ -133,9 +133,11 @@ empirical_fdr <- function(method, n, p, n_true, r2, ...) {
   c(fdr = mean(fdp), se = stats::sd(fdp) / sqrt(50))
 }
 
-test_that("mirror_ds keeps the empirical FDR at q over 50 replicates", {
+test_that("mirror_ds keeps the empirical FDR near q over 50 replicates", {
   skip_if_not_installed("glmnet")
-  # about 2 s; on the recorded run FDR 0.105, Monte Carlo SE 0.011
+  # about 2 s; on the recorded run FDR 0.105, Monte Carlo SE 0.011. The
+  # method claims no control (the paper's is asymptotic); this bounds how
+  # far above q it may drift before the registry entry needs a second look.
   e <- empirical_fdr(.fs_method_mirror_ds(), n = 300L, p = 100L,
     n_true = 30L, r2 = 0.7)
   expect_lte(e[["fdr"]], 0.1 + 2 * e[["se"]])
@@ -206,9 +208,10 @@ test_that("each mirror statistic runs on the declared family", {
   }
 })
 
-test_that("the methods declare FDR control, backend and route", {
+test_that("only mirror_mds claims FDR control; both declare backend, route", {
+  expect_identical(.fs_method_mirror_ds()$controls, NA_character_)
+  expect_identical(.fs_method_mirror_mds()$controls, "FDR")
   for (m in list(.fs_method_mirror_ds(), .fs_method_mirror_mds())) {
-    expect_identical(m$controls, "FDR")
     expect_identical(m$route, "whitened")
     expect_identical(m$carries, character(0L))
     expect_identical(m$backend, "glmnet")

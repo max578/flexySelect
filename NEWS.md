@@ -107,8 +107,10 @@
   listed by `fs_methods()`, and a method may return its `path`.
 
 * Six selectors written in the package join the registry. `mirror_ds` and
-  `mirror_mds` control the false-discovery rate by data splitting and
-  mirror statistics (Dai, Lin, Xing and Liu 2023), with one split or many.
+  `mirror_mds` select by data splitting and mirror statistics (Dai, Lin,
+  Xing and Liu 2023), with one split or many. Only `mirror_mds` claims
+  false-discovery-rate control: with one split the control is asymptotic,
+  and the measured rate sat above the nominal level.
   `stg` (stochastic gates, Yamada et al. 2020), `l0_hard_concrete` (Louizos,
   Welling and Kingma 2018), `lassonet` (Lemhadri et al. 2021) and the
   experimental `vgate` (the variational gate of Yan et al. 2023) are
@@ -117,7 +119,8 @@
 * `fs_nested()` wraps a method that orders the columns and chooses among
   its nested sets by refitting each by maximum likelihood and scoring it by
   AIC, BIC, extended BIC, conditional AIC (cAIC4), cross-validation or one
-  of two experimental rules. `lasso` and `elastic_net` now return their
+  of two experimental rules. The intercept-only model is always a
+  candidate, so a design with no signal can return the empty set. `lasso` and `elastic_net` now return their
   `path`, and `fs_select()` keeps a method's `path` and `nested` record.
 
 * `fs_lift()` carries a Gaussian method into binomial, Poisson and negative

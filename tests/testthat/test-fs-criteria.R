@@ -41,7 +41,7 @@ test_that("aic and bic equal stats::AIC and stats::BIC of lm fits", {
   pr <- toy()
   x <- pr$x
   y <- pr$y
-  fits <- list(lm(y ~ x[, 1]), lm(y ~ x[, 1] + x[, 3]),
+  fits <- list(lm(y ~ 1), lm(y ~ x[, 1]), lm(y ~ x[, 1] + x[, 3]),
     lm(y ~ x[, 1] + x[, 3] + x[, 4]))
   expect_equal(nested_run(pr, hand_path, "aic")$curve$value,
     vapply(fits, stats::AIC, numeric(1L)))
@@ -55,7 +55,7 @@ test_that("aic and bic equal those of glm fits for binomial and poisson", {
     x <- pr$x
     y <- pr$y
     ff <- get(fam, envir = asNamespace("stats"))()
-    fits <- list(glm(y ~ x[, 1], family = ff),
+    fits <- list(glm(y ~ 1, family = ff), glm(y ~ x[, 1], family = ff),
       glm(y ~ x[, 1] + x[, 3], family = ff),
       glm(y ~ x[, 1] + x[, 3] + x[, 4], family = ff))
     expect_equal(nested_run(pr, hand_path, "aic")$curve$value,
@@ -69,7 +69,8 @@ test_that("on groups, aic and bic are those of lmer(REML = FALSE)", {
   skip_if_not_installed("lme4")
   pr <- toy(n = 90L, groups = 9L)
   d <- data.frame(y = pr$y, a = pr$x[, 1], b = pr$x[, 3], g = pr$groups)
-  fits <- list(lme4::lmer(y ~ a + (1 | g), d, REML = FALSE),
+  fits <- list(lme4::lmer(y ~ 1 + (1 | g), d, REML = FALSE),
+    lme4::lmer(y ~ a + (1 | g), d, REML = FALSE),
     lme4::lmer(y ~ a + b + (1 | g), d, REML = FALSE))
   path <- hand_path[1:2]
   res <- nested_run(pr, path, "bic")
@@ -79,7 +80,7 @@ test_that("on groups, aic and bic are those of lmer(REML = FALSE)", {
     vapply(fits, stats::AIC, numeric(1L)))
   # A REML refit would give a different curve.
   reml <- lme4::lmer(y ~ a + b + (1 | g), d, REML = TRUE)
-  expect_false(isTRUE(all.equal(res$curve$value[[2L]], stats::BIC(reml))))
+  expect_false(isTRUE(all.equal(res$curve$value[[3L]], stats::BIC(reml))))
 })
 
 test_that("caic equals cAIC4::cAIC of the same lmer fit", {
@@ -87,7 +88,8 @@ test_that("caic equals cAIC4::cAIC of the same lmer fit", {
   skip_if_not_installed("cAIC4")
   pr <- toy(n = 90L, groups = 9L, seed = 2L)
   d <- data.frame(y = pr$y, a = pr$x[, 1], b = pr$x[, 3], g = pr$groups)
-  fits <- list(lme4::lmer(y ~ a + (1 | g), d, REML = FALSE),
+  fits <- list(lme4::lmer(y ~ 1 + (1 | g), d, REML = FALSE),
+    lme4::lmer(y ~ a + (1 | g), d, REML = FALSE),
     lme4::lmer(y ~ a + b + (1 | g), d, REML = FALSE))
   expect_equal(nested_run(pr, hand_path[1:2], "caic")$curve$value,
     vapply(fits, function(f) cAIC4::cAIC(f)$caic, numeric(1L)))
@@ -106,10 +108,11 @@ test_that("caic for Poisson and Bernoulli mixed refits equals cAIC4", {
   for (fam in c("poisson", "binomial")) {
     pr <- toy(n = 60L, family = fam, groups = 6L, seed = 3L)
     d <- data.frame(y = pr$y, a = pr$x[, 1], g = pr$groups)
-    fit <- lme4::glmer(y ~ a + (1 | g), d,
-      family = get(fam, envir = asNamespace("stats"))())
+    ff <- get(fam, envir = asNamespace("stats"))()
+    fits <- list(lme4::glmer(y ~ 1 + (1 | g), d, family = ff),
+      lme4::glmer(y ~ a + (1 | g), d, family = ff))
     expect_equal(nested_run(pr, list(1L), "caic")$curve$value,
-      cAIC4::cAIC(fit)$caic)
+      vapply(fits, function(f) cAIC4::cAIC(f)$caic, numeric(1L)))
   }
 })
 
@@ -117,17 +120,19 @@ test_that("aic of a negative-binomial refit is that of glmmTMB(nbinom2)", {
   skip_if_not_installed("glmmTMB")
   pr <- toy(n = 100L, family = "negbin", seed = 4L)
   d <- data.frame(y = pr$y, a = pr$x[, 1])
-  fit <- glmmTMB::glmmTMB(y ~ a, d, family = glmmTMB::nbinom2())
-  expect_equal(nested_run(pr, list(1L), "aic")$curve$value, stats::AIC(fit))
+  fits <- list(glmmTMB::glmmTMB(y ~ 1, d, family = glmmTMB::nbinom2()),
+    glmmTMB::glmmTMB(y ~ a, d, family = glmmTMB::nbinom2()))
+  expect_equal(nested_run(pr, list(1L), "aic")$curve$value,
+    vapply(fits, stats::AIC, numeric(1L)))
 })
 
 test_that("ebic is BIC plus 2 gamma log choose(p, k), as SIS computes it", {
   pr <- toy(p = 6L)
   x <- pr$x
   y <- pr$y
-  fits <- list(lm(y ~ x[, 1]), lm(y ~ x[, 1] + x[, 3]),
+  fits <- list(lm(y ~ 1), lm(y ~ x[, 1]), lm(y ~ x[, 1] + x[, 3]),
     lm(y ~ x[, 1] + x[, 3] + x[, 4]))
-  k <- 1:3
+  k <- 0:3
   for (gamma in c(0, 0.5, 1)) {
     hand <- vapply(fits, stats::BIC, numeric(1L)) +
       2 * gamma * log(choose(6, k))
@@ -140,7 +145,8 @@ test_that("ebic is BIC plus 2 gamma log choose(p, k), as SIS computes it", {
   pb <- toy(p = 6L, family = "binomial")
   xb <- pb$x
   yb <- pb$y
-  dev <- vapply(list(glm(yb ~ xb[, 1], family = binomial()),
+  dev <- vapply(list(glm(yb ~ 1, family = binomial()),
+    glm(yb ~ xb[, 1], family = binomial()),
     glm(yb ~ xb[, 1] + xb[, 3], family = binomial()),
     glm(yb ~ xb[, 1] + xb[, 3] + xb[, 4], family = binomial())),
     stats::deviance, numeric(1L))
@@ -155,12 +161,13 @@ test_that("cv_min is the mean held-out squared error over hand-drawn folds", {
   y <- pr$y
   set.seed(11)
   fold <- sample(rep_len(1:5, 60L))
-  hand <- vapply(list(1L, c(1L, 3L), c(1L, 3L, 4L)), function(cols) {
+  supports <- list(integer(0L), 1L, c(1L, 3L), c(1L, 3L, 4L))
+  hand <- vapply(supports, function(cols) {
     errs <- vapply(1:5, function(f) {
       tr <- fold != f
       d <- data.frame(y = y, x[, cols, drop = FALSE])
-      fit <- lm(y ~ ., data = d[tr, ])
-      mean((y[!tr] - predict(fit, d[!tr, ]))^2)
+      fit <- lm(y ~ ., data = d[tr, , drop = FALSE])
+      mean((y[!tr] - predict(fit, d[!tr, , drop = FALSE]))^2)
     }, numeric(1L))
     c(mean(errs), stats::sd(errs) / sqrt(5))
   }, numeric(2L))

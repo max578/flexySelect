@@ -54,7 +54,10 @@
 #' cutoff of Algorithm 1. Scores are the mirror statistics, a ranking;
 #' estimates are the second-half least-squares coefficients of the selected
 #' columns, returned to the scale of the unstandardised columns, and zero
-#' elsewhere.
+#' elsewhere. The method claims no error-rate control: the paper's control
+#' for a single split is asymptotic, and the empirical FDR measured here sat
+#' above the nominal level in every design tried. `mirror_mds` carries the
+#' FDR claim.
 #' @noRd
 #' @keywords internal
 .fs_method_mirror_ds <- function() {
@@ -70,7 +73,9 @@
     # (Section 4.1); mirror = "sum" is f(u, v) = u + v; nfolds = 10 is the
     # paper's cross-validation and the cv.glmnet default
     tuning = list(fdr = 0.1, mirror = "sum", nfolds = 10L),
-    controls = "FDR"
+    # No claim: finite-sample FDR 0.103 to 0.165 at q = 0.1 in the designs
+    # tried; mirror_mds carries the FDR claim
+    controls = NA_character_
   )
 }
 

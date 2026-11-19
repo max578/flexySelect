@@ -65,9 +65,12 @@ comparable. A problem with a relationship matrix is declined. A refit that
 does not converge enters the curve with a missing value and is never
 chosen.
 
+The first candidate is the intercept-only model (with the problem's
+random structure), so a design with no signal can return the empty set.
 Candidates stop at \code{min(max_size, n - 1 - r)} columns, with \code{r} the number
-of random-effect variance and covariance parameters; a problem that
-leaves no candidate under this cap is declined.
+of random-effect variance and covariance parameters; a problem whose cap
+is below zero leaves no candidate, not even the intercept-only model, and
+is declined.
 
 Criteria, by \code{maturity}:
 \itemize{
