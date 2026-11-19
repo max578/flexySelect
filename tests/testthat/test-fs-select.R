@@ -140,8 +140,33 @@ test_that("random effects outside a native route are declined", {
   expect_identical(res$status, "declined")
   expect_identical(res$reason_code, "selection_method_route_unavailable")
   native <- fs_method("native_stub", "Fits the groups itself",
-    route = "native", run = function(problem, tuning) list(selected = 1L))
+    route = "native", carries = "groups",
+    run = function(problem, tuning) list(selected = 1L))
   expect_identical(fs_select(sim$problem, native)$status, "selected")
+})
+
+test_that("a native method declines a structure it does not carry", {
+  ran <- FALSE
+  native <- fs_method("native_stub", "Fits grouped intercepts only",
+    route = "native", carries = "groups",
+    run = function(problem, tuning) {
+      ran <<- TRUE
+      list(selected = 1L)
+    })
+  sim <- fs_design(n = 120L, p = 8L, n_true = 2L, n_groups = 10L,
+    r2_group = 0.2, slope = 1L, r2_slope = 0.1, seed = 1L)
+  expect_false(is.null(sim$problem$slopes))
+  res <- fs_select(sim$problem, native)
+  expect_identical(res$status, "declined")
+  expect_identical(res$reason_code, "selection_method_route_unavailable")
+  expect_match(res$message, "slopes", fixed = TRUE)
+  expect_false(ran)
+  bare <- fs_method("native_bare", "Declares nothing",
+    route = "native", run = function(problem, tuning) list(selected = 1L))
+  grouped <- fs_design(n = 120L, p = 8L, n_true = 2L, n_groups = 10L,
+    r2_group = 0.2, seed = 1L)
+  expect_identical(fs_select(grouped$problem, bare)$reason_code,
+    "selection_method_route_unavailable")
 })
 
 test_that("fs_select() lets a method's error through", {

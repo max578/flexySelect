@@ -41,9 +41,8 @@ none.}
 \item{controls}{The error rate the method claims to control (for example
 \code{"FDR"}), or \code{NA} for none.}
 
-\item{carries}{The random structures a method off the native route fits
-itself, from \code{"groups"} (grouped intercepts), \code{"slopes"} and \code{"relmat"}.
-Empty for none.}
+\item{carries}{The random structures the method fits, from \code{"groups"}
+(grouped intercepts), \code{"slopes"} and \code{"relmat"}. Empty for none.}
 }
 \value{
 An object of class \code{fs_method}.
@@ -70,9 +69,10 @@ Routes, as in the package design: \code{"native"} methods fit random effects
 themselves; \code{"whitened"} methods run on a Gaussian response rotated by a
 plug-in covariance; \code{"working_response"} methods run on a linearised
 non-Gaussian response; \code{"bayes"} methods fit the joint model through
-'flexyBayes'. A native method runs on a problem with any random
-effects. A method on another route runs on one only when \code{carries} names
-every random structure the problem has, and declines otherwise.
+'flexyBayes'. On every route, a method runs on a problem with random
+effects only when \code{carries} names every random structure the problem has,
+and declines otherwise. A native method declares in \code{carries} exactly the
+structures its backend fits.
 }
 \examples{
 top_two <- fs_method("top_two", "Two largest marginal correlations",

@@ -31,9 +31,10 @@
 #' themselves; `"whitened"` methods run on a Gaussian response rotated by a
 #' plug-in covariance; `"working_response"` methods run on a linearised
 #' non-Gaussian response; `"bayes"` methods fit the joint model through
-#' 'flexyBayes'. A native method runs on a problem with any random
-#' effects. A method on another route runs on one only when `carries` names
-#' every random structure the problem has, and declines otherwise.
+#' 'flexyBayes'. On every route, a method runs on a problem with random
+#' effects only when `carries` names every random structure the problem has,
+#' and declines otherwise. A native method declares in `carries` exactly the
+#' structures its backend fits.
 #'
 #' @param id Short identifier, unique in a benchmark.
 #' @param name Readable name of the method.
@@ -49,9 +50,8 @@
 #' @param tuning Named list of tuning parameters and their defaults.
 #' @param controls The error rate the method claims to control (for example
 #'   `"FDR"`), or `NA` for none.
-#' @param carries The random structures a method off the native route fits
-#'   itself, from `"groups"` (grouped intercepts), `"slopes"` and `"relmat"`.
-#'   Empty for none.
+#' @param carries The random structures the method fits, from `"groups"`
+#'   (grouped intercepts), `"slopes"` and `"relmat"`. Empty for none.
 #'
 #' @returns An object of class `fs_method`.
 #'

@@ -40,9 +40,11 @@
   two penalise the problem's column blocks. The selected set is the union
   of the fold supports at the point the one-standard-error rule picks, and
   a column's score is the share of folds whose support holds it.
-  `fs_method()` gains `carries`, the random structures a method off the
-  native route fits itself, and `fs_select()` returns a refusal raised
-  while a method runs as a decline.
+  `fs_method()` gains `carries`, the random structures a method fits. On
+  every route, native included, `fs_select()` declines a problem with a
+  structure the method does not carry, and `fs_stabilise()` keeps the base
+  method's `carries`. `fs_select()` also returns a refusal raised while a
+  method runs as a decline.
 
 * `fs_implant()` plants a known truth into real or cloned predictors, in
   four modes. Simulate draws a new outcome calibrated to the real

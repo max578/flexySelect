@@ -144,13 +144,12 @@ fs_select <- function(problem, method, ..., seed = NULL) {
     relmat = !is.null(problem$relmat)
   )
   uncarried <- setdiff(names(present)[present], method$carries)
-  if (length(uncarried) && method$route != "native") {
+  if (length(uncarried)) {
     return(.fb_refusal_condition(
       "selection_method_route_unavailable",
       paste0("fs_select(): method `", method$id, "` is on the ",
-        method$route, " route, which does not carry the random effects of ",
-        "an fs_problem in this version (", paste(uncarried, collapse = ", "),
-        ").")
+        method$route, " route and does not carry these random effects of ",
+        "the fs_problem: ", paste(uncarried, collapse = ", "), ".")
     ))
   }
   NULL

@@ -9,10 +9,10 @@ rows_problem <- function(n, p = 4L, groups = NULL, relmat = NULL) {
   fs_problem(as.numeric(seq_len(n)), x, groups = groups, relmat = relmat)
 }
 
-recorder <- function(route = "whitened") {
+recorder <- function(route = "whitened", carries = character(0L)) {
   seen <- list()
   method <- fs_method("recorder", "Records the rows it is shown",
-    route = route,
+    route = route, carries = carries,
     run = function(problem, tuning) {
       seen[[length(seen) + 1L]] <<- list(rows = problem$y,
         groups = problem$groups, relmat = problem$relmat)
@@ -70,7 +70,7 @@ test_that("probabilities lie on the grid of 1 / (2B)", {
 
 test_that("halves are drawn by whole groups when the problem has groups", {
   groups <- rep(seq_len(9L), each = 4L)
-  rec <- recorder(route = "native")
+  rec <- recorder(route = "native", carries = "groups")
   fs_select(rows_problem(36L, groups = groups),
     fs_stabilise(rec$method, B = 5L), seed = 2L)
   for (half in rec$seen()) {
@@ -83,7 +83,7 @@ test_that("halves are drawn by whole groups when the problem has groups", {
 
 test_that("a relationship matrix is cut to the half's rows", {
   n <- 20L
-  rec <- recorder(route = "native")
+  rec <- recorder(route = "native", carries = "relmat")
   prob <- rows_problem(n, relmat = "linear")
   full <- .fs_relmat(prob)
   fs_select(prob, fs_stabilise(rec$method, B = 2L), seed = 1L)
@@ -100,6 +100,9 @@ test_that("the wrapper keeps the base method's declarations and tuning", {
   expect_identical(wrapped$families, base$families)
   expect_identical(wrapped$route, base$route)
   expect_identical(wrapped$backend, base$backend)
+  expect_identical(wrapped$carries, base$carries)
+  expect_identical(fs_stabilise("lasso")$carries,
+    .fs_resolve_method("lasso")$carries)
   expect_identical(wrapped$output, "probability")
   expect_named(wrapped$tuning, c("q", "adjust", "B", "cutoff"))
   negbin <- fs_design(n = 80L, p = 5L, n_true = 2L, family = "negbin",

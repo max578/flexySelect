@@ -20,8 +20,9 @@
 #' halves are drawn by whole groups instead, each holding `floor(G / 2)` of
 #' the `G` groups, and a relationship matrix is cut to the rows of the half.
 #'
-#' The wrapped method keeps the base method's families, route and backend,
-#' so [fs_select()] declines it where it would decline the base. Its tuning
+#' The wrapped method keeps the base method's families, route, backend and
+#' the random structures it carries, so [fs_select()] declines it where it
+#' would decline the base. Its tuning
 #' is the base method's tuning together with `B` and `cutoff`, and tuning
 #' given to [fs_select()] reaches the base method on every half.
 #'
@@ -74,7 +75,8 @@ fs_stabilise <- function(method, B = 50L, cutoff = 0.75) {
     route = base$route,
     output = "probability",
     backend = base$backend,
-    tuning = c(base$tuning, list(B = B, cutoff = cutoff))
+    tuning = c(base$tuning, list(B = B, cutoff = cutoff)),
+    carries = base$carries
   )
 }
 

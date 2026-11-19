@@ -30,8 +30,9 @@ Each half holds \code{floor(n / 2)} rows. When the problem has \code{groups}, th
 halves are drawn by whole groups instead, each holding \code{floor(G / 2)} of
 the \code{G} groups, and a relationship matrix is cut to the rows of the half.
 
-The wrapped method keeps the base method's families, route and backend,
-so \code{\link[=fs_select]{fs_select()}} declines it where it would decline the base. Its tuning
+The wrapped method keeps the base method's families, route, backend and
+the random structures it carries, so \code{\link[=fs_select]{fs_select()}} declines it where it
+would decline the base. Its tuning
 is the base method's tuning together with \code{B} and \code{cutoff}, and tuning
 given to \code{\link[=fs_select]{fs_select()}} reaches the base method on every half.
 
