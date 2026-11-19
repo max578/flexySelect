@@ -43,7 +43,7 @@
     backend = "SLOPE",
     # `q` is the default of SLOPE::cvSLOPE() (0.2), which shapes the
     # Benjamini-Hochberg-type lambda sequence.
-    tuning = list(q = 0.2, nfolds = 10L)
+    tuning = list(q = 0.2, nfolds = 10L, rule = "1se")
   )
 }
 
@@ -51,8 +51,12 @@
 #' Run SLOPE with the penalty scale chosen by cross-validation
 #'
 #' SLOPE::cvSLOPE() cross-validates over the path of scales (alpha) for the
-#' given `q` and refits the model at the best one, which is the point read
-#' here. Its measure argument is deprecated, so the backend default applies.
+#' given `q` and refits the model at the least error, which is the point read
+#' under rule "min". Under rule "1se" the scale is the largest alpha whose
+#' mean error in `cv$summary` is within one standard error (its `se`
+#' column) of the least, and SLOPE::SLOPE() is fitted at that alpha, as
+#' cvSLOPE() itself refits. Its measure argument is deprecated, so the
+#' backend default (mean squared error, smaller is better) applies.
 #' The fit standardises the columns internally (centred, scaled to unit
 #' standard deviation) and coef() returns the coefficients on the original
 #' scale of x, intercept in the first row. Scores are the absolute
@@ -65,9 +69,18 @@
     stop(call. = FALSE, "`q` must be a single number in (1e-6, 1).")
   }
   nfolds <- .fs_sparse_nfolds(tuning$nfolds, "nfolds", length(problem$y))
+  rule <- .fs_sparse_rule(tuning$rule)
   cv <- SLOPE::cvSLOPE(problem$x, problem$y, q = q, n_folds = nfolds,
     family = problem$family)
-  beta <- as.numeric(as.matrix(stats::coef(cv$model))[-1L, 1L])
+  model <- cv$model
+  if (rule == "1se") {
+    sm <- cv$summary
+    k <- which.min(sm$mean)
+    alpha <- max(sm$alpha[sm$mean <= sm$mean[k] + sm$se[k]])
+    model <- SLOPE::SLOPE(problem$x, problem$y, q = q, alpha = alpha,
+      family = problem$family)
+  }
+  beta <- as.numeric(as.matrix(stats::coef(model))[-1L, 1L])
   list(selected = which(beta != 0), scores = abs(beta),
     score_type = "ranking", estimates = beta)
 }
@@ -88,18 +101,25 @@
     route = "whitened",
     output = "ranking",
     backend = "L0Learn",
-    tuning = list(penalty = "L0L2", nFolds = 10L)
+    tuning = list(penalty = "L0L2", nFolds = 10L, rule = "1se")
   )
 }
 
 
-#' Run L0Learn with lambda and gamma chosen at the minimum CV error
+#' Run L0Learn with lambda and gamma chosen by cross-validation
 #'
 #' L0Learn.cvfit() returns `cvMeans`, a list with one column matrix of
 #' cross-validation errors per gamma (the ith element belongs to
-#' `fit$gamma[i]`, rows follow `fit$lambda[[i]]`). The pair with the least
-#' error is taken, the first in path order on a tie, which is the sparser
-#' lambda. Coefficients are read from `fit$beta[[i]][, j]`, the same
+#' `fit$gamma[i]`, rows follow `fit$lambda[[i]]`), and `cvSDs`, the standard
+#' deviation of the fold errors in the same layout (arma::stddev in L0Learn
+#' 2.1.0, src/Interface.cpp). Under rule "min" the pair with the least error
+#' is taken, the first in path order on a tie, which is the sparser lambda.
+#' Under rule "1se" the threshold is that least error plus its standard
+#' error, `cvSDs / sqrt(nFolds)`; among the pairs within it, the one with the
+#' smallest support (`fit$suppSize`) is taken, a tie going to the lower
+#' error and then to path order. The grid has two dimensions, so the
+#' sparsest model is read from the support size, not from the lambda.
+#' Coefficients are read from `fit$beta[[i]][, j]`, the same
 #' solution coef() returns for that lambda and gamma, and are on the scale
 #' of x because L0Learn does not rescale the columns. The penalty "L0" has
 #' the single gamma 0. The fold assignment uses the backend's own seed
@@ -115,15 +135,24 @@
     stop(call. = FALSE, "`penalty` must be one of \"L0\", \"L0L1\", \"L0L2\".")
   }
   nfolds <- .fs_sparse_nfolds(tuning$nFolds, "nFolds", length(problem$y))
+  rule <- .fs_sparse_rule(tuning$rule)
   loss <- switch(problem$family, gaussian = "SquaredError",
     binomial = "Logistic")
   seed <- sample.int(.Machine$integer.max, 1L)
   cv <- L0Learn::L0Learn.cvfit(problem$x, problem$y, loss = loss,
     penalty = penalty, nFolds = nfolds, seed = seed)
-  best <- vapply(cv$cvMeans, min, numeric(1L), na.rm = TRUE)
-  g <- which.min(best)
-  l <- which.min(as.vector(cv$cvMeans[[g]]))
-  beta <- as.numeric(cv$fit$beta[[g]][, l])
+  err <- lapply(cv$cvMeans, as.vector)
+  owner <- rep(seq_along(err), lengths(err))
+  pos <- sequence(lengths(err))
+  err <- unlist(err)
+  k <- which.min(err)
+  if (rule == "1se") {
+    se <- unlist(lapply(cv$cvSDs, as.vector)) / sqrt(nfolds)
+    size <- unlist(cv$fit$suppSize)
+    ok <- which(err <= err[k] + se[k])
+    k <- ok[order(size[ok], err[ok])][1L]
+  }
+  beta <- as.numeric(cv$fit$beta[[owner[k]]][, pos[k]])
   list(selected = which(beta != 0), scores = abs(beta),
     score_type = "ranking", estimates = beta)
 }
@@ -172,6 +201,17 @@
   beta <- as.numeric(abess::extract(fit)$beta)
   list(selected = which(beta != 0), scores = abs(beta),
     score_type = "ranking", estimates = beta)
+}
+
+
+#' Check the cross-validation rule: "min" or "1se"
+#' @noRd
+#' @keywords internal
+.fs_sparse_rule <- function(rule) {
+  if (!is.character(rule) || length(rule) != 1L || !rule %in% c("min", "1se")) {
+    stop(call. = FALSE, "`rule` must be \"min\" or \"1se\".")
+  }
+  rule
 }
 
 

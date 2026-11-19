@@ -30,7 +30,7 @@
     output = "ranking",
     backend = "ncvreg",
     # gamma = 3 is the ncvreg default for MCP (formals(ncvreg::ncvreg)$gamma)
-    tuning = list(nfolds = 10L, rule = "min", gamma = 3)
+    tuning = list(nfolds = 10L, rule = "1se", gamma = 3)
   )
 }
 
@@ -48,7 +48,7 @@
     output = "ranking",
     backend = "ncvreg",
     # gamma = 3.7 is the ncvreg default for SCAD (Fan and Li, 2001)
-    tuning = list(nfolds = 10L, rule = "min", gamma = 3.7)
+    tuning = list(nfolds = 10L, rule = "1se", gamma = 3.7)
   )
 }
 

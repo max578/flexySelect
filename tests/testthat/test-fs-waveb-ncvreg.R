@@ -49,7 +49,9 @@ test_that("estimates are on the original scale of x", {
   x <- sim$problem$x
   x[, 1L] <- x[, 1L] * 100
   prob <- fs_problem(y = sim$problem$y, x = x, family = "gaussian")
-  res <- fs_select(prob, .fs_method_mcp(), seed = 1L)
+  # Rule "min": the least shrinkage, so the gap to OLS measures the scale
+  # and not the extra shrinkage of the 1se point.
+  res <- fs_select(prob, .fs_method_mcp(), rule = "min", seed = 1L)
   ols <- unname(stats::coef(stats::lm(prob$y ~ prob$x))[-1L])
   keep <- res$selected
   expect_lt(max(abs(res$estimates[keep] - ols[keep])), 0.1)

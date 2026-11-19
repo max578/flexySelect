@@ -32,7 +32,7 @@
     route = "whitened",
     output = "ranking",
     backend = "grpreg",
-    tuning = list(nfolds = 10L, rule = "min")
+    tuning = list(nfolds = 10L, rule = "1se")
   )
 }
 
@@ -51,7 +51,7 @@
     route = "whitened",
     output = "ranking",
     backend = "grpreg",
-    tuning = list(nfolds = 10L, rule = "min")
+    tuning = list(nfolds = 10L, rule = "1se")
   )
 }
 
@@ -69,7 +69,7 @@
     output = "ranking",
     backend = "sparsegl",
     # asparse is the documented default of sparsegl::sparsegl()
-    tuning = list(nfolds = 10L, rule = "min", asparse = 0.05)
+    tuning = list(nfolds = 10L, rule = "1se", asparse = 0.05)
   )
 }
 

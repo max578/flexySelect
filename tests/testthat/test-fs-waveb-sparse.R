@@ -5,10 +5,10 @@ sparse_sim <- function(family = "gaussian", seed = 3L, n = 200L, p = 15L) {
     seed = seed)$problem
 }
 
-test_that("slope matches a direct cvSLOPE() call under one seed", {
+test_that("slope at rule \"min\" matches a direct cvSLOPE() call", {
   skip_if_not_installed("SLOPE")
   prob <- sparse_sim()
-  res <- fs_select(prob, .fs_method_slope(), seed = 7L)
+  res <- fs_select(prob, .fs_method_slope(), rule = "min", seed = 7L)
   set.seed(7L)
   cv <- SLOPE::cvSLOPE(prob$x, prob$y, q = 0.2, n_folds = 10L,
     family = "gaussian")
@@ -20,13 +20,50 @@ test_that("slope matches a direct cvSLOPE() call under one seed", {
   expect_equal(res$scores, abs(beta))
 })
 
+# The one-standard-error point, read from cvSLOPE()'s summary: the largest
+# alpha whose mean error is within one standard error of the minimum, then a
+# SLOPE() fit at that alpha.
+direct_slope_1se <- function(prob, seed, q = 0.2, nfolds = 10L) {
+  set.seed(seed)
+  cv <- SLOPE::cvSLOPE(prob$x, prob$y, q = q, n_folds = nfolds,
+    family = prob$family)
+  sm <- cv$summary
+  k <- which.min(sm$mean)
+  a <- max(sm$alpha[sm$mean <= sm$mean[k] + sm$se[k]])
+  fit <- SLOPE::SLOPE(prob$x, prob$y, q = q, alpha = a, family = prob$family)
+  as.numeric(as.matrix(stats::coef(fit))[-1L, 1L])
+}
+
+test_that("slope at its default rule \"1se\" matches a direct 1se reading", {
+  skip_if_not_installed("SLOPE")
+  for (fam in c("gaussian", "binomial")) {
+    prob <- sparse_sim(fam)
+    res <- fs_select(prob, .fs_method_slope(), seed = 7L)
+    beta <- direct_slope_1se(prob, 7L)
+    expect_identical(res$status, "selected", label = fam)
+    expect_identical(res$selected, which(beta != 0), label = fam)
+    expect_equal(res$estimates, beta, label = fam)
+  }
+})
+
+test_that("slope's 1se point is at least as sparse as its minimum", {
+  skip_if_not_installed("SLOPE")
+  prob <- sparse_sim(seed = 11L)
+  at_min <- fs_select(prob, .fs_method_slope(), rule = "min", seed = 4L)
+  at_1se <- fs_select(prob, .fs_method_slope(), rule = "1se", seed = 4L)
+  expect_lte(length(at_1se$selected), length(at_min$selected))
+  expect_error(fs_select(prob, .fs_method_slope(), rule = "max"), "`rule`")
+})
+
 test_that("slope estimates are on the original scale of x", {
   skip_if_not_installed("SLOPE")
   prob <- sparse_sim(seed = 5L)
   x <- prob$x
   x[, 1L] <- x[, 1L] * 100
   prob2 <- fs_problem(y = prob$y, x = x, family = "gaussian")
-  res <- fs_select(prob2, .fs_method_slope(), seed = 1L)
+  # Rule "min": the least shrinkage, so the gap to OLS measures the scale
+  # and not the extra shrinkage of the 1se point.
+  res <- fs_select(prob2, .fs_method_slope(), rule = "min", seed = 1L)
   ols <- unname(stats::coef(stats::lm(prob2$y ~ prob2$x))[-1L])
   keep <- res$selected
   expect_gt(length(keep), 0L)
@@ -53,11 +90,11 @@ test_that("slope runs on each declared family", {
   }
 })
 
-test_that("l0_learn matches a direct L0Learn.cvfit() call under one seed", {
+test_that("l0_learn at rule \"min\" matches a direct L0Learn.cvfit() call", {
   skip_if_not_installed("L0Learn")
   for (fam in c("gaussian", "binomial")) {
     prob <- sparse_sim(fam)
-    res <- fs_select(prob, .fs_method_l0_learn(), seed = 7L)
+    res <- fs_select(prob, .fs_method_l0_learn(), rule = "min", seed = 7L)
     set.seed(7L)
     sd <- sample.int(.Machine$integer.max, 1L)
     cv <- L0Learn::L0Learn.cvfit(prob$x, prob$y,
@@ -75,6 +112,46 @@ test_that("l0_learn matches a direct L0Learn.cvfit() call under one seed", {
     expect_equal(res$estimates, b, label = fam)
     expect_equal(res$scores, abs(b), label = fam)
   }
+})
+
+# The one-standard-error cell over the lambda-by-gamma grid. cvSDs is the
+# standard deviation of the fold errors (arma::stddev in L0Learn 2.1.0,
+# src/Interface.cpp), so the standard error divides by sqrt(nFolds). Among
+# the cells within one standard error of the least error, the one with the
+# smallest support; a tie goes to the lower error, then to path order.
+direct_l0_1se <- function(prob, seed, nfolds = 10L) {
+  set.seed(seed)
+  sd <- sample.int(.Machine$integer.max, 1L)
+  cv <- L0Learn::L0Learn.cvfit(prob$x, prob$y,
+    loss = if (prob$family == "gaussian") "SquaredError" else "Logistic",
+    penalty = "L0L2", nFolds = nfolds, seed = sd)
+  cells <- do.call(rbind, lapply(seq_along(cv$cvMeans), function(g) {
+    data.frame(g = g, l = seq_along(as.vector(cv$cvMeans[[g]])),
+      err = as.vector(cv$cvMeans[[g]]),
+      se = as.vector(cv$cvSDs[[g]]) / sqrt(nfolds),
+      size = cv$fit$suppSize[[g]])
+  }))
+  k <- which.min(cells$err)
+  ok <- cells[cells$err <= cells$err[k] + cells$se[k], ]
+  ok <- ok[order(ok$size, ok$err), ]
+  b <- as.numeric(stats::coef(cv, lambda = cv$fit$lambda[[ok$g[1L]]][ok$l[1L]],
+    gamma = cv$fit$gamma[ok$g[1L]]))[-1L]
+  list(beta = b, min_size = cells$size[k])
+}
+
+test_that("l0_learn at its default rule \"1se\" matches a direct 1se reading", {
+  skip_if_not_installed("L0Learn")
+  for (fam in c("gaussian", "binomial")) {
+    prob <- sparse_sim(fam)
+    res <- fs_select(prob, .fs_method_l0_learn(), seed = 7L)
+    ref <- direct_l0_1se(prob, 7L)
+    expect_identical(res$status, "selected", label = fam)
+    expect_identical(res$selected, which(ref$beta != 0), label = fam)
+    expect_equal(res$estimates, ref$beta, label = fam)
+    expect_lte(length(res$selected), ref$min_size)
+  }
+  expect_error(fs_select(sparse_sim(n = 60L, p = 5L), .fs_method_l0_learn(),
+    rule = "max"), "`rule`")
 })
 
 test_that("l0_learn validates penalty and nFolds, and takes each penalty", {

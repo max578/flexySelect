@@ -54,12 +54,26 @@ test_that("a strong signal on independent predictors returns the true support", 
   }
 })
 
-# L0Learn at its defaults (L0L2, minimum cross-validation error) selected 4,
-# 0 and 12 of 20 columns on these null designs; its default rule is open.
-waveb_null_open <- "l0_learn"
+test_that("every method tuned by cross-validation defaults to the 1se rule", {
+  # One rule across the registry (Max, 2026-11-19): where the backend gives
+  # a cross-validation error curve, the one-standard-error point. Methods
+  # tuned by an information criterion (best_subset, sis) carry no rule.
+  cv_tuned <- c("adaptive_lasso", "relaxed_lasso", "mcp", "scad", "group_mcp",
+    "group_scad", "sparsegl", "slope", "l0_learn", "glinternet", "hiernet")
+  reg <- .fs_registry()
+  for (id in cv_tuned) {
+    expect_identical(reg[[id]]$tuning$rule, "1se", info = id)
+  }
+  for (id in c("lasso", "elastic_net", "group_lasso", "sparse_group_lasso")) {
+    expect_identical(reg[[id]]$tuning$rule, "one_se", info = id)
+  }
+  for (id in c("best_subset", "sis")) {
+    expect_null(reg[[id]]$tuning$rule, info = id)
+  }
+})
 
 test_that("a null design returns an empty or near-empty set", {
-  for (id in setdiff(waveb_ids, waveb_null_open)) {
+  for (id in waveb_ids) {
     m <- waveb_method(id)
     sizes <- vapply(1:3, function(r) {
       sim <- waveb_sim(id, seed = 200L + r, n_true = 0L, r2 = 0)
