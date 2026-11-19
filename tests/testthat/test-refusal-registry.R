@@ -70,5 +70,7 @@ test_that("the selection vocabulary is registered under flexySelect", {
   expect_true("selection_method_backend_absent" %in% sel)
   expect_true("selection_method_route_unavailable" %in% sel)
   expect_true("selection_method_grouping_absent" %in% sel)
-  expect_equal(length(sel), 76L)
+  expect_true("selection_method_structure_absent" %in% sel)
+  expect_true("selection_method_structures_combined" %in% sel)
+  expect_equal(length(sel), 78L)
 })

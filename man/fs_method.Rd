@@ -14,7 +14,9 @@ fs_method(
   backend = character(0L),
   tuning = list(),
   controls = NA_character_,
-  carries = character(0L)
+  carries = character(0L),
+  requires = character(0L),
+  maturity = c("established", "experimental")
 )
 }
 \arguments{
@@ -43,6 +45,13 @@ none.}
 
 \item{carries}{The random structures the method fits, from \code{"groups"}
 (grouped intercepts), \code{"slopes"} and \code{"relmat"}. Empty for none.}
+
+\item{requires}{The structures, among those in \code{carries}, that a problem
+must have for the method to run. Empty for none.}
+
+\item{maturity}{\code{"established"} for a method with a published or
+maintained source, \code{"experimental"} for one the package proposes. An
+experimental method is never a default.}
 }
 \value{
 An object of class \code{fs_method}.
@@ -62,7 +71,9 @@ returns a list with
 likely to be true;
 \item \code{score_type} (optional): \code{"ranking"} or \code{"probability"};
 \item \code{estimates} (optional): one estimated effect per column on the
-linear-predictor scale.
+linear-predictor scale;
+\item \code{path} (optional): the supports along the method's path, as a list of
+column-index vectors in the order the path visits them.
 }
 
 Routes, as in the package design: \code{"native"} methods fit random effects
@@ -72,7 +83,8 @@ non-Gaussian response; \code{"bayes"} methods fit the joint model through
 'flexyBayes'. On every route, a method runs on a problem with random
 effects only when \code{carries} names every random structure the problem has,
 and declines otherwise. A native method declares in \code{carries} exactly the
-structures its backend fits.
+structures its backend fits, and in \code{requires} those it cannot run
+without: a problem missing one of them is declined.
 }
 \examples{
 top_two <- fs_method("top_two", "Two largest marginal correlations",

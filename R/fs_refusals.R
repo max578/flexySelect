@@ -1,9 +1,11 @@
 # fs_refusals.R -- the refusal codes of the method registry: a method asked
 # for a response family it does not fit, a method whose backend package is
 # not installed, a method whose route cannot carry the problem's random
-# effects, and a grouped penalty on a problem with no column blocks. The
-# first three have triggering tests in test-fs-select.R, the last in
-# test-fs-route2.R.
+# effects, a method that requires a random structure the problem lacks, a
+# method that cannot fit two of the problem's structures together, and a
+# grouped penalty on a problem with no column blocks. The first four have
+# triggering tests in test-fs-select.R, the combined-structures code in
+# test-fs-wavec-plmmr.R, the grouping code in test-fs-route2.R.
 
 .populate_refusal_registry_fs <- function() {
   .register_selection_refusal(
@@ -48,6 +50,38 @@
     message_template = paste0(
       "fs_select(): method `%s` is on the %s route, which does not carry ",
       "the random effects of an fs_problem in this version (%s)."
+    ),
+    registered_in_adr = "selection zoo plan v0.3 section 4",
+    plan_field = "fs_method",
+    since_version = "0.1.0.9000"
+  )
+
+  .register_selection_refusal(
+    reason_code = "selection_method_structure_absent",
+    description = paste0(
+      "fs_select(): the method declares in `requires` a random structure ",
+      "(groups, random slopes or a relationship matrix) it cannot run ",
+      "without, and the problem lacks it. The method is not run."
+    ),
+    message_template = paste0(
+      "fs_select(): method `%s` needs these random effects, which the ",
+      "fs_problem lacks: %s."
+    ),
+    registered_in_adr = "selection zoo plan v0.3 section 4",
+    plan_field = "fs_method",
+    since_version = "0.1.0.9000"
+  )
+
+  .register_selection_refusal(
+    reason_code = "selection_method_structures_combined",
+    description = paste0(
+      "fs_select(): the method fits each of two random structures of the ",
+      "problem on its own, but not both together, and the problem has ",
+      "both. The method raises the refusal before fitting."
+    ),
+    message_template = paste0(
+      "fs_select(): method `%s` fits one of these random effects at a ",
+      "time, and the fs_problem has all of them: %s."
     ),
     registered_in_adr = "selection zoo plan v0.3 section 4",
     plan_field = "fs_method",

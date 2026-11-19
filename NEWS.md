@@ -76,6 +76,36 @@
   `sis` (SIS). They fit fixed effects only and decline problems with
   random effects.
 
+* Five selectors that fit the random effects themselves join the registry,
+  each a wrapper round a maintained package in Suggests: `glmm_lasso`
+  (glmmLasso), `glmm_pen` (glmmPen, tuned by BIC-ICQ), `rpql` (regularised
+  penalised quasi-likelihood), `plmm` (plmmr, a penalised linear mixed
+  model) and `buildmer_step` (buildmer, ordering then backward elimination
+  on lme4). The
+  random structure is fitted and left unpenalised. `plmm` hands plmmr a
+  similarity matrix scaled to trace n with a small ridge, because plmmr's
+  estimate of the variance ratio is a maximum-likelihood one only at that
+  scale and otherwise sits at its upper bound.
+  `fs_method()` gains `requires`, the random structures a method cannot run
+  without, so `rpql` and `glmm_pen` decline a problem with no groups, and
+  `plmm` declines a problem with both groups and a relationship matrix.
+
+* Sixteen selectors from Bayesian, error-controlling and tree-based
+  packages join the registry, each a wrapper round a maintained package in
+  Suggests, fitting fixed effects only: `horseshoe`, `horseshoe_plus` and
+  `bayes_lasso` (bayesreg); `bayes_b` and `bayes_c` (BGLR); `bas_mpm`
+  (BAS); `ss_lasso` (SSLASSO); `susie` (susieR); `spike_slab`
+  (BoomSpikeSlab); `varbvs`; `sparse_vb` (sparsevb); `stability_stabs`
+  (stabs, with its bound on expected false positives); `stability_sharp`
+  (sharp); `knockoff` (model-X knockoffs with false-discovery control);
+  `rf_importance` (ranger permutation importance with Altmann p-values);
+  and `boruta` (Boruta). A Bayesian method turns its posterior into a set
+  by a rule named in its tuning: the median probability model, a credible
+  interval, the Bayesian false-discovery rate or the signal adaptive
+  variable selector.
+  `fs_method()` gains `maturity` (`"established"` or `"experimental"`),
+  listed by `fs_methods()`, and a method may return its `path`.
+
 # flexySelect 0.1.0
 
 * First version. `fb_select()`, `fb_select_path()`, `fb_select_refit()`,

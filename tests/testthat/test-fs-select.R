@@ -169,6 +169,35 @@ test_that("a native method declines a structure it does not carry", {
     "selection_method_route_unavailable")
 })
 
+test_that("a method declines a problem without a structure it requires", {
+  ran <- FALSE
+  needs_groups <- fs_method("needs_groups", "Fits grouped intercepts only",
+    route = "native", carries = "groups", requires = "groups",
+    run = function(problem, tuning) {
+      ran <<- TRUE
+      list(selected = 1L)
+    })
+  flat <- fs_design(n = 100L, p = 6L, n_true = 2L, seed = 1L)
+  res <- fs_select(flat$problem, needs_groups)
+  expect_identical(res$status, "declined")
+  expect_identical(res$reason_code, "selection_method_structure_absent")
+  expect_match(res$message, "groups", fixed = TRUE)
+  expect_false(ran)
+  grouped <- fs_design(n = 120L, p = 8L, n_true = 2L, n_groups = 10L,
+    r2_group = 0.2, seed = 1L)
+  expect_identical(fs_select(grouped$problem, needs_groups)$status, "selected")
+  expect_true(ran)
+})
+
+test_that("`requires` names only structures the method carries", {
+  run <- function(problem, tuning) list(selected = 1L)
+  expect_error(fs_method("m", "M", run = run, route = "native",
+    carries = "groups", requires = "relmat"), "`requires`")
+  expect_error(fs_method("m", "M", run = run, route = "native",
+    carries = "groups", requires = "clusters"), "`requires`")
+  expect_identical(fs_method("m", "M", run = run)$requires, character(0L))
+})
+
 test_that("fs_select() lets a method's error through", {
   expect_error(fs_select(sims_small(1L)[[1L]]$problem, method_stop()),
     "planted failure")
@@ -203,7 +232,7 @@ test_that("fs_methods() lists the registry with availability", {
   expect_s3_class(tab, "data.frame")
   expect_true("marginal_bh" %in% tab$id)
   expect_named(tab, c("id", "name", "route", "families", "output",
-    "backend", "available"))
+    "backend", "maturity", "available"))
   expect_true(all(tab$available[tab$backend == ""]))
   expect_error(fs_select(sims_small(1L)[[1L]]$problem, "no_such_method"),
     "no_such_method")
@@ -236,4 +265,26 @@ test_that("marginal_bh finds strong independent signal and little noise", {
   expect_true(all(strong$truth$support %in% res$selected))
   null <- fs_design(n = 400L, p = 40L, n_true = 1L, r2 = 1e-6, seed = 4L)
   expect_lte(length(fs_select(null$problem, "marginal_bh")$selected), 2L)
+})
+
+test_that("a method may return its path as a list of supports", {
+  sim <- sims_small(1L)[[1L]]$problem
+  p <- ncol(sim$x)
+  with_path <- function(path) {
+    fs_method("pathy", "Returns a path", output = "path",
+      run = function(problem, tuning) list(selected = 1L, path = path))
+  }
+  expect_identical(fs_select(sim, with_path(list(1L, c(1L, 2L))))$status,
+    "selected")
+  expect_error(fs_select(sim, with_path(list(1L, p + 1L))), "`path`")
+  expect_error(fs_select(sim, with_path(c(1L, 2L))), "`path`")
+})
+
+test_that("a method declares its maturity and fs_methods() lists it", {
+  run <- function(problem, tuning) list(selected = 1L)
+  expect_identical(fs_method("m", "M", run = run)$maturity, "established")
+  expect_identical(fs_method("m", "M", run = run,
+    maturity = "experimental")$maturity, "experimental")
+  expect_error(fs_method("m", "M", run = run, maturity = "beta"), "`maturity`")
+  expect_true("maturity" %in% names(fs_methods()))
 })

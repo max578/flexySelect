@@ -34,7 +34,8 @@ typed decline when the method's declarations rule the problem out.
 Before running, the method is declined when the problem's family is not
 among its \code{families}, when a \code{backend} package is not installed, or when
 the problem has a random structure that the method neither fits on the
-native route nor names in \code{carries}. A refusal the method raises while
+native route nor names in \code{carries}, or lacks a structure the method names
+in \code{requires}. A refusal the method raises while
 running (a condition of class \code{flexybayes_refusal}) is a decline as well.
 A decline is returned as an \code{fs_result} with status \code{"declined"}, the
 registered reason code and the refusal condition. Any other error inside

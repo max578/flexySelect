@@ -25,7 +25,9 @@
 #'     likely to be true;
 #'   * `score_type` (optional): `"ranking"` or `"probability"`;
 #'   * `estimates` (optional): one estimated effect per column on the
-#'     linear-predictor scale.
+#'     linear-predictor scale;
+#'   * `path` (optional): the supports along the method's path, as a list of
+#'     column-index vectors in the order the path visits them.
 #'
 #' Routes, as in the package design: `"native"` methods fit random effects
 #' themselves; `"whitened"` methods run on a Gaussian response rotated by a
@@ -34,7 +36,8 @@
 #' 'flexyBayes'. On every route, a method runs on a problem with random
 #' effects only when `carries` names every random structure the problem has,
 #' and declines otherwise. A native method declares in `carries` exactly the
-#' structures its backend fits.
+#' structures its backend fits, and in `requires` those it cannot run
+#' without: a problem missing one of them is declined.
 #'
 #' @param id Short identifier, unique in a benchmark.
 #' @param name Readable name of the method.
@@ -52,6 +55,11 @@
 #'   `"FDR"`), or `NA` for none.
 #' @param carries The random structures the method fits, from `"groups"`
 #'   (grouped intercepts), `"slopes"` and `"relmat"`. Empty for none.
+#' @param requires The structures, among those in `carries`, that a problem
+#'   must have for the method to run. Empty for none.
+#' @param maturity `"established"` for a method with a published or
+#'   maintained source, `"experimental"` for one the package proposes. An
+#'   experimental method is never a default.
 #'
 #' @returns An object of class `fs_method`.
 #'
@@ -79,8 +87,12 @@ fs_method <- function(
   backend = character(0L),
   tuning = list(),
   controls = NA_character_,
-  carries = character(0L)
+  carries = character(0L),
+  requires = character(0L),
+  maturity = c("established", "experimental")
 ) {
+  maturity <- .fs_arg_in(maturity, "maturity",
+    c("established", "experimental"))
   route <- .fs_arg_in(route, "route",
     c("whitened", "native", "working_response", "bayes"))
   output <- .fs_arg_in(output, "output",
@@ -88,7 +100,8 @@ fs_method <- function(
   method <- structure(
     list(id = id, name = name, run = run, families = families,
       route = route, output = output, backend = backend, tuning = tuning,
-      controls = controls, carries = carries),
+      controls = controls, carries = carries, requires = requires,
+      maturity = maturity),
     class = "fs_method"
   )
   .validate_fs_method(method)
@@ -133,6 +146,10 @@ fs_method <- function(
     stop(call. = FALSE, "`carries` must be drawn from ",
       paste0("\"", structures, "\"", collapse = ", "), ".")
   }
+  if (!is.character(method$requires) ||
+      !all(method$requires %in% method$carries)) {
+    stop(call. = FALSE, "`requires` must be drawn from `carries`.")
+  }
   if (!is.character(method$backend)) {
     stop(call. = FALSE, "`backend` must be a character vector of packages.")
   }
@@ -153,8 +170,8 @@ fs_method <- function(
 #'
 #' @returns A data frame with one row per method and columns `id`, `name`,
 #'   `route`, `families` (comma-separated), `output`, `backend`
-#'   (comma-separated, empty for none) and `available` (whether every
-#'   backend package is installed).
+#'   (comma-separated, empty for none), `maturity` and `available`
+#'   (whether every backend package is installed).
 #'
 #' @seealso [fs_method()] to define a method of your own.
 #'
@@ -174,6 +191,7 @@ fs_methods <- function() {
     families = field("families"),
     output = field("output"),
     backend = field("backend"),
+    maturity = field("maturity"),
     available = vapply(registry, function(m) {
       length(.fs_missing_backend(m)) == 0L
     }, logical(1L)),
@@ -206,7 +224,28 @@ fs_methods <- function() {
     .fs_method_best_subset(),
     .fs_method_glinternet(),
     .fs_method_hiernet(),
-    .fs_method_sis()
+    .fs_method_sis(),
+    .fs_method_glmm_lasso(),
+    .fs_method_glmm_pen(),
+    .fs_method_rpql(),
+    .fs_method_plmm(),
+    .fs_method_buildmer(),
+    .fs_method_horseshoe(),
+    .fs_method_horseshoe_plus(),
+    .fs_method_bayes_lasso(),
+    .fs_method_bayes_b(),
+    .fs_method_bayes_c(),
+    .fs_method_bas_mpm(),
+    .fs_method_ss_lasso(),
+    .fs_method_susie(),
+    .fs_method_spike_slab(),
+    .fs_method_varbvs(),
+    .fs_method_sparse_vb(),
+    .fs_method_stability_stabs(),
+    .fs_method_stability_sharp(),
+    .fs_method_knockoff(),
+    .fs_method_rf_importance(),
+    .fs_method_boruta()
   )
   names(methods) <- vapply(methods, `[[`, character(1L), "id")
   methods

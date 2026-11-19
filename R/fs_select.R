@@ -12,7 +12,8 @@
 #' Before running, the method is declined when the problem's family is not
 #' among its `families`, when a `backend` package is not installed, or when
 #' the problem has a random structure that the method neither fits on the
-#' native route nor names in `carries`. A refusal the method raises while
+#' native route nor names in `carries`, or lacks a structure the method names
+#' in `requires`. A refusal the method raises while
 #' running (a condition of class `flexybayes_refusal`) is a decline as well.
 #' A decline is returned as an `fs_result` with status `"declined"`, the
 #' registered reason code and the refusal condition. Any other error inside
@@ -152,6 +153,15 @@ fs_select <- function(problem, method, ..., seed = NULL) {
         "the fs_problem: ", paste(uncarried, collapse = ", "), ".")
     ))
   }
+  absent <- setdiff(method$requires, names(present)[present])
+  if (length(absent)) {
+    return(.fb_refusal_condition(
+      "selection_method_structure_absent",
+      paste0("fs_select(): method `", method$id, "` needs these random ",
+        "effects, which the fs_problem lacks: ",
+        paste(absent, collapse = ", "), ".")
+    ))
+  }
   NULL
 }
 
@@ -176,6 +186,12 @@ fs_select <- function(problem, method, ..., seed = NULL) {
     if (!is.null(v) && (!is.numeric(v) || length(v) != p)) {
       bad(paste0("`", f, "` without one number per column"))
     }
+  }
+  path <- out$path
+  if (!is.null(path) && (!is.list(path) || !all(vapply(path, function(s) {
+    is.numeric(s) && !anyNA(s) && all(s == round(s)) && all(s >= 1 & s <= p)
+  }, logical(1L))))) {
+    bad(paste0("a `path` that is not a list of column sets within 1 to ", p))
   }
   st <- out$score_type
   if (!is.null(st) && !identical(st, "ranking") &&
