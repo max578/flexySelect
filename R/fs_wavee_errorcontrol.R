@@ -182,8 +182,8 @@
 #' meaning more likely true, a ranking. There are no estimates: W is a
 #' difference of absolute coefficients, not an effect.
 #'
-#' With n <= p the sample covariance is singular and create.second_order()
-#' shrinks it with corpcor, so that package is required there.
+#' With n <= p, create.second_order() shrinks the singular sample covariance
+#' with corpcor, which must then be installed.
 #' @noRd
 #' @keywords internal
 .fs_method_knockoff <- function() {
