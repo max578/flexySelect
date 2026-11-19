@@ -13,7 +13,8 @@ fs_score(
   pairs = NULL,
   truth_def = NULL,
   window = 1L,
-  threshold = 0.5
+  threshold = 0.5,
+  proxy_rule = c("causal", "predictive")
 )
 }
 \arguments{
@@ -40,6 +41,9 @@ and \code{"cluster"}, or \code{NULL} for the default described in Details.}
 \item{window}{Distance in columns for \code{"window"}.}
 
 \item{threshold}{Absolute correlation for \code{"correlation"}.}
+
+\item{proxy_rule}{One or more of \code{"causal"}, \code{"predictive"} and
+\code{"excluded"}, used when a simulation holds a hidden confounder.}
 }
 \value{
 An object of class \code{fs_score}: a list with \code{table}, one row per
@@ -69,6 +73,19 @@ with \code{"correlation"} added when the design's predictors are correlated.
 Columns of a weak tail (see \code{\link[=fs_design]{fs_design()}}) are left out of every count:
 selecting one is neither a true nor a false positive.
 
+\strong{A hidden confounder.} When \code{\link[=fs_implant]{fs_implant()}} planted a confounder U, its
+proxies are columns with no effect of their own that are associated
+with the outcome through U. \code{proxy_rule} states how a selected proxy
+counts: under \code{"causal"} it is a false positive; under \code{"predictive"} U
+is one more true predictor, found when any proxy is selected, and every
+selected proxy is a true positive; under \code{"excluded"} the proxies are
+left out of every count, as a weak tail is. The table then has one row
+per definition and rule, with the column \code{proxy_rule}, and \code{proxy_rate},
+the share of selected columns that are proxies (0 when nothing is
+selected). The gap between the causal and the predictive rows is how far
+a selector is right for prediction and wrong for explanation. Without a
+confounder in any simulation, neither column appears.
+
 \strong{Metrics.} The counts are \code{n_selected}, \code{tp}, \code{fp} and \code{fn} (true
 predictors not found). The rates are \code{tpr}, \code{fdp}, \code{precision} (missing
 when nothing is selected) and \code{f1}. The Matthews correlation \code{mcc} is
@@ -77,7 +94,10 @@ the columns. With \code{scores}, the
 average precision \code{auprc} of the ranking against the exact support, and
 with \code{score_type = "probability"} the Brier score \code{brier}. With
 \code{estimates}, \code{l2_error}, the squared distance to the true main effects on
-the linear-predictor scale. With interacting pairs in the truth,
+the linear-predictor scale, over the columns with a linear effect (shaped
+columns have no single coefficient). \code{nonlinear_tpr} is the share of
+shaped true columns found, missing when none was planted. With
+interacting pairs in the truth,
 \code{member_tpr}, the share of true pairs whose two members are both
 selected. With \code{pairs} as well, \code{pair_tpr} and \code{pair_fdp} score the
 selected pairs.

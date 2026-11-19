@@ -44,6 +44,45 @@
 #' With `resample = TRUE`, rows are first drawn with replacement by whole
 #' groups (or by row without groups), and each drawn group is a new group.
 #'
+#' **Further ingredients.** Four more parts of the truth can be planted in
+#' `"simulate"` and `"spike"` (random slopes in `"simulate"` only). Each is
+#' off by default.
+#'
+#'   * *Interacting pairs* on the real columns, as in [fs_design()]:
+#'     `n_pairs` pairs chosen under `heredity`, each adding one standardised
+#'     term of form `pair_form`, with share `r2_pair`.
+#'   * *Non-linear main effects*: `n_nonlinear` of the `n_true` true columns
+#'     enter through `shape` in place of a linear term: the centred square
+#'     (`"quadratic"`), a sine over one period of the column's range
+#'     (`"sine"`), or the indicator above the median (`"threshold"`). Each
+#'     term is standardised over the rows and shares `r2` with the linear
+#'     effects. A shaped column stays in the support, its `beta` is `NA`,
+#'     and `truth$shapes` records its shape and coefficient. A quadratic
+#'     term of a symmetric column has almost no linear correlation with the
+#'     outcome.
+#'   * *A hidden confounder* U with share `r2_confounder`, built from the
+#'     columns in hand and left out of `x`: `n_proxies` columns off the
+#'     support and outside the pairs are its proxies, and it is tied to
+#'     `confound` of the true columns. U is the standardised sum of three
+#'     equal parts: the mean of the standardised confounded columns, the
+#'     mean of the standardised proxies, and independent noise.
+#'     `truth$confounder` holds U, its coefficient, the proxies, the
+#'     confounded columns, the correlation of each column with U, and the
+#'     omitted-variable bias of each column's coefficient when U is left
+#'     out, \eqn{\beta_U (X^\top X)^{-1} X^\top U} with an intercept in the
+#'     fit. [fs_score()] scores a selected proxy under `proxy_rule`.
+#'   * *A random slope* on column `slope` across `groups`, with population
+#'     variance `r2_slope` times the total, as in [fs_design()]. The
+#'     problem's `slopes` names it, so methods that do not carry slopes
+#'     decline.
+#'
+#' The planted parts (main effects with their shapes, pairs and U) are
+#' scaled together, so that their sum has the requested total share. When
+#' two parts are correlated over the rows, as U is with the columns it
+#' confounds, each part's own share moves away from its request and the
+#' total stays exact. In `"spike"`, the shares are of the new outcome's
+#' variance, the planted parts taken as independent of `y`.
+#'
 #' @param x Numeric matrix or data frame of the predictors.
 #' @param y The real outcome, one value per row of `x`. Needed by every mode
 #'   except `"simulate"`, which uses it for calibration when given.
@@ -66,10 +105,26 @@
 #' @param n_decoys Number of decoy columns in `"decoys"`, by default the
 #'   number of columns of `x`.
 #' @param resample Whether to draw the rows by whole groups first.
+#' @param n_pairs Number of interacting pairs.
+#' @param heredity `"strong"`, `"weak"` or `"none"`, as in [fs_design()].
+#' @param pair_form `"product"`, `"threshold"` or `"xor"`, as in
+#'   [fs_design()].
+#' @param r2_pair Share of variance of the pair terms. Above zero exactly
+#'   when `n_pairs` is.
+#' @param n_nonlinear Number of true columns entering through `shape`.
+#' @param shape `"quadratic"`, `"sine"` or `"threshold"`.
+#' @param r2_confounder Share of variance of the hidden confounder.
+#' @param n_proxies Number of proxy columns of the confounder.
+#' @param confound Number of true columns the confounder is tied to.
+#' @param slope Column of `x`, as an index or a name, whose slope varies
+#'   across `groups`.
+#' @param r2_slope Share of variance of the random slope. Above zero exactly
+#'   when `slope` is given.
 #' @param seed Integer seed. The caller's random-number state is put back.
 #'
 #' @returns An object of class `fs_sim`, as from [fs_design()], whose truth
-#'   records the mode in `spec$mode`.
+#'   records the mode in `spec$mode`, and `shapes` and `confounder` when
+#'   those ingredients are planted.
 #'
 #' @references
 #' Schreck, N., Slynko, A., Saadati, M., & Benner, A. (2024). Statistical
@@ -104,6 +159,17 @@ fs_implant <- function(
   r2_group = 0,
   n_decoys = NULL,
   resample = FALSE,
+  n_pairs = 0L,
+  heredity = c("strong", "weak", "none"),
+  pair_form = c("product", "threshold", "xor"),
+  r2_pair = 0,
+  n_nonlinear = 0L,
+  shape = c("quadratic", "sine", "threshold"),
+  r2_confounder = 0,
+  n_proxies = 2L,
+  confound = 1L,
+  slope = NULL,
+  r2_slope = 0,
   seed
 ) {
   mode <- match.arg(mode)
@@ -112,6 +178,9 @@ fs_implant <- function(
   support <- match.arg(support)
   effects <- match.arg(effects)
   signs <- match.arg(signs)
+  heredity <- match.arg(heredity)
+  pair_form <- match.arg(pair_form)
+  shape <- match.arg(shape)
   x <- .check_fs_implant_x(x)
   n <- nrow(x)
   p <- ncol(x)
@@ -120,13 +189,20 @@ fs_implant <- function(
   }
   .check_fs_implant_args(mode, family, y, n, groups, block, p, n_true,
     outcome, r2, r2_group, n_decoys, seed)
+  slope <- .check_fs_implant_extra(mode, outcome, n_true, groups, p,
+    colnames(x), n_pairs, r2_pair, n_nonlinear, r2_confounder, n_proxies,
+    confound, slope, r2_slope, r2, r2_group)
   if (!is.null(groups)) {
     groups <- factor(groups)
   }
-  spec <- list(mode = mode, family = family, outcome = outcome,
+  extra <- list(n_pairs = n_pairs, heredity = heredity,
+    pair_form = pair_form, r2_pair = r2_pair, n_nonlinear = n_nonlinear,
+    shape = shape, r2_confounder = r2_confounder, n_proxies = n_proxies,
+    confound = confound, slope = slope, r2_slope = r2_slope)
+  spec <- c(list(mode = mode, family = family, outcome = outcome,
     n_true = n_true, support = support, effects = effects, signs = signs,
     r2 = r2, r2_group = r2_group, n_decoys = n_decoys, resample = resample,
-    predictors = "user", seed = seed, rng_kind = RNGkind())
+    predictors = "user", seed = seed, rng_kind = RNGkind()), extra)
 
   .fb_sel_with_seed(seed, {
 
@@ -142,9 +218,9 @@ fs_implant <- function(
     # The mode -------------------------------------------------------------------
     built <- switch(mode,
       simulate = .fs_implant_simulate(x, y, family, groups, outcome, n_true,
-        support, block, effects, signs, r2, r2_group),
+        support, block, effects, signs, r2, r2_group, extra),
       spike = .fs_implant_spike(x, y, outcome, n_true, support, block,
-        effects, signs, r2),
+        effects, signs, r2, extra),
       null = .fs_implant_null(x, y, groups),
       decoys = .fs_implant_decoys(x, y, n_decoys)
     )
@@ -155,14 +231,18 @@ fs_implant <- function(
       variance = built$variance,
       spec = spec,
       weak = built$weak %||% integer(0L),
+      pairs = built$pairs %||% data.frame(j = integer(0L), k = integer(0L)),
       random = built$random %||% list(),
-      eta = built$eta
+      eta = built$eta,
+      shapes = built$shapes,
+      confounder = built$confounder
     )
     x_out <- built$x %||% x
     # Each decoy is a block of its own, after the blocks of x.
     block_out <- c(block, max(block) + seq_len(ncol(x_out) - p))
     problem <- fs_problem(as.numeric(built$y), x_out, family = family,
-      groups = groups, block = block_out)
+      groups = groups, block = block_out,
+      slopes = if (is.null(slope)) NULL else colnames(x)[slope])
     .new_fs_sim(problem, truth)
   })
 }
@@ -255,6 +335,96 @@ fs_implant <- function(
 }
 
 
+#' Check the further ingredients and return the slope column as an index
+#' @noRd
+#' @keywords internal
+.check_fs_implant_extra <- function(
+  mode,
+  outcome,
+  n_true,
+  groups,
+  p,
+  names,
+  n_pairs,
+  r2_pair,
+  n_nonlinear,
+  r2_confounder,
+  n_proxies,
+  confound,
+  slope,
+  r2_slope,
+  r2,
+  r2_group
+) {
+  share_ok <- function(v) {
+    is.numeric(v) && length(v) == 1L && !is.na(v) && v >= 0 && v < 1
+  }
+  if (!.fs_is_count(n_pairs, 0L)) {
+    stop(call. = FALSE, "`n_pairs` must be a whole number from 0.")
+  }
+  if (!share_ok(r2_pair) || (n_pairs == 0L) != (r2_pair == 0)) {
+    stop(call. = FALSE, "`r2_pair` must be in [0, 1) and above 0 exactly ",
+      "when `n_pairs` is.")
+  }
+  if (!.fs_is_count(n_nonlinear, 0L)) {
+    stop(call. = FALSE, "`n_nonlinear` must be a whole number from 0.")
+  }
+  if (n_nonlinear > 0L && outcome == "dense") {
+    stop(call. = FALSE, "`n_nonlinear` needs `outcome = \"sparse\"`.")
+  }
+  if (n_nonlinear > 0L && n_nonlinear > n_true) {
+    stop(call. = FALSE, "`n_nonlinear` cannot exceed `n_true` (", n_true,
+      ").")
+  }
+  if (!share_ok(r2_confounder)) {
+    stop(call. = FALSE, "`r2_confounder` must be a number in [0, 1).")
+  }
+  if (r2_confounder > 0) {
+    if (outcome == "dense") {
+      stop(call. = FALSE, "A hidden confounder needs proxy columns off the ",
+        "support, and `outcome = \"dense\"` leaves none.")
+    }
+    if (!.fs_is_count(n_proxies, 1L)) {
+      stop(call. = FALSE, "`n_proxies` must be a positive whole number.")
+    }
+    if (!.fs_is_count(confound, 0L) || confound > n_true) {
+      stop(call. = FALSE, "`confound` must be a whole number from 0 to ",
+        "`n_true` (", n_true, ").")
+    }
+  }
+  if (!share_ok(r2_slope) || is.null(slope) != (r2_slope == 0)) {
+    stop(call. = FALSE, "`r2_slope` must be in [0, 1) and above 0 exactly ",
+      "when `slope` is given.")
+  }
+  if (!is.null(slope)) {
+    if (mode != "simulate") {
+      stop(call. = FALSE, "A random slope is planted in mode \"simulate\" ",
+        "only.")
+    }
+    if (is.null(groups)) {
+      stop(call. = FALSE, "A random `slope` needs `groups`.")
+    }
+    if (is.character(slope) && length(slope) == 1L) {
+      slope <- match(slope, names)
+    }
+    if (!.fs_is_count(slope, 1L) || slope > p) {
+      stop(call. = FALSE, "`slope` must name one column of `x`, as an index ",
+        "or a name.")
+    }
+  }
+  planted <- n_pairs > 0L || n_nonlinear > 0L || r2_confounder > 0
+  if (planted && mode %in% c("null", "decoys")) {
+    stop(call. = FALSE, "Mode \"", mode, "\" plants no signal, so pairs, ",
+      "shapes and a confounder cannot be added to it.")
+  }
+  if (r2 + r2_pair + r2_confounder + r2_slope + r2_group >= 1) {
+    stop(call. = FALSE, "`r2`, `r2_pair`, `r2_confounder`, `r2_slope` and ",
+      "`r2_group` must sum below one, to leave residual variance.")
+  }
+  if (is.null(slope)) NULL else as.integer(slope)
+}
+
+
 #' Rows drawn with replacement by whole units, each draw a new unit
 #' @noRd
 #' @keywords internal
@@ -316,20 +486,22 @@ fs_implant <- function(
 #' @keywords internal
 .fs_implant_simulate <- function(x, y, family, groups, outcome, n_true,
                                  support, block, effects, signs, r2,
-                                 r2_group) {
+                                 r2_group, extra) {
   n <- nrow(x)
   raw <- .fs_implant_raw_beta(ncol(x), outcome, n_true, support, block,
     effects, signs)
+  parts <- .fs_implant_raw_parts(x, raw, signs, extra)
+  shares <- r2 + extra$r2_pair + extra$r2_confounder + extra$r2_slope
 
   # Variance budget ------------------------------------------------------------
   if (family == "gaussian" && !is.null(y)) {
     null_fit <- .fs_oneway_components(y, groups)
     total <- sum(null_fit)
     var_group <- null_fit[["group"]]
-    var_residual <- total - r2 * total - var_group
+    var_residual <- total - shares * total - var_group
     if (!(var_residual > 0)) {
       stop(call. = FALSE, "The group variance of `y` leaves no residual ",
-        "variance once `r2` is planted; lower `r2`.")
+        "variance once the requested shares are planted; lower them.")
     }
     centre <- mean(y)
   } else {
@@ -344,27 +516,33 @@ fs_implant <- function(
         },
         theta = Inf)
     }
-    total <- var_residual / (1 - r2 - r2_group)
+    total <- var_residual / (1 - shares - r2_group)
     var_group <- r2_group * total
     centre <- switch(family,
       gaussian = 0,
       binomial = if (is.null(y)) 0 else stats::qlogis(mean(y)),
       poisson = log(if (is.null(y)) 5 else mean(y)) -
-        (r2 + r2_group) * total / 2
+        (shares + r2_group) * total / 2
     )
   }
 
   # Signal, group intercepts and response ------------------------------------
-  raw_fixed <- drop(x %*% raw$beta)
-  scale <- .fs_part_scale(raw_fixed, r2 * total,
-    "The planted columns are constant over the rows")
-  beta <- raw$beta * scale
-  fixed <- drop(x %*% beta)
+  targets <- c(fixed = r2, pair = extra$r2_pair,
+    confounder = extra$r2_confounder) * total
+  planted <- .fs_implant_scale_parts(x, raw, parts, targets)
+  fixed <- planted$fixed
   random <- list(group = NULL)
   eta_random <- numeric(n)
   if (!is.null(groups) && var_group > 0) {
     random$group <- sqrt(var_group) * stats::rnorm(nlevels(groups))
     eta_random <- random$group[as.integer(groups)]
+  }
+  var_slope <- extra$r2_slope * total
+  if (!is.null(extra$slope)) {
+    xs <- x[, extra$slope]
+    random$slope <- sqrt(var_slope / mean(xs^2)) *
+      stats::rnorm(nlevels(groups))
+    eta_random <- eta_random + random$slope[as.integer(groups)] * xs
   }
   intercept <- centre - mean(fixed)
   eta <- intercept + fixed + eta_random
@@ -373,11 +551,14 @@ fs_implant <- function(
     binomial = stats::rbinom(n, 1L, stats::plogis(eta)),
     poisson = stats::rpois(n, exp(eta))
   )
-  list(
-    y = y_new, support = raw$support, beta = beta, intercept = intercept,
-    variance = c(fixed = r2 * total, group = var_group,
-      residual = var_residual),
-    random = random, eta = eta
+  variance <- c(fixed = r2 * total, group = var_group,
+    residual = var_residual)
+  extra_var <- c(targets[c("pair", "confounder")], slope = var_slope)
+  variance <- c(variance, extra_var[extra_var > 0])
+  c(
+    list(y = y_new, intercept = intercept, variance = variance,
+      random = random, eta = eta),
+    .fs_implant_truth_parts(x, planted, sum(variance))
   )
 }
 
@@ -386,21 +567,236 @@ fs_implant <- function(
 #' @noRd
 #' @keywords internal
 .fs_implant_spike <- function(x, y, outcome, n_true, support, block, effects,
-                              signs, r2) {
+                              signs, r2, extra) {
   raw <- .fs_implant_raw_beta(ncol(x), outcome, n_true, support, block,
     effects, signs)
+  parts <- .fs_implant_raw_parts(x, raw, signs, extra)
   var_y <- stats::var(y)
-  target <- r2 / (1 - r2) * var_y
-  raw_fixed <- drop(x %*% raw$beta)
-  scale <- .fs_part_scale(raw_fixed, target,
-    "The planted columns are constant over the rows")
-  beta <- raw$beta * scale
-  fixed <- drop(x %*% beta)
-  list(
-    y = y + fixed - mean(fixed), support = raw$support, beta = beta,
-    intercept = 0, variance = c(fixed = target, residual = var_y),
-    eta = NULL
+  shares <- r2 + extra$r2_pair + extra$r2_confounder
+  target <- shares / (1 - shares) * var_y
+  targets <- c(fixed = r2, pair = extra$r2_pair,
+    confounder = extra$r2_confounder) / shares * target
+  planted <- .fs_implant_scale_parts(x, raw, parts, targets)
+  fixed <- planted$fixed
+  variance <- c(fixed = targets[["fixed"]], residual = var_y)
+  extra_var <- targets[c("pair", "confounder")]
+  variance <- c(variance, extra_var[extra_var > 0])
+  c(
+    list(y = y + fixed - mean(fixed), intercept = 0, variance = variance,
+      eta = NULL),
+    .fs_implant_truth_parts(x, planted, target + var_y)
   )
+}
+
+
+#' Raw planted parts beyond the linear main effects, before scaling
+#'
+#' Draws, in this order and only when asked for, the shaped columns, the
+#' interacting pairs and the hidden confounder, so a call without them
+#' makes no draw beyond those it made before they existed.
+#' @noRd
+#' @keywords internal
+.fs_implant_raw_parts <- function(x, raw, signs, extra) {
+  beta_lin <- raw$beta
+  shapes <- .fs_empty_shapes()
+  if (extra$n_nonlinear > 0L) {
+    pick <- raw$support[sample.int(length(raw$support), extra$n_nonlinear)]
+    shapes <- .fs_shape_cuts(x, sort(pick), extra$shape)
+    shapes$coef <- raw$beta[shapes$j]
+    beta_lin[shapes$j] <- 0
+  }
+  pairs <- data.frame(j = integer(0L), k = integer(0L))
+  if (extra$n_pairs > 0L) {
+    pairs <- .fs_draw_pairs(ncol(x), raw$support, integer(0L),
+      extra$n_pairs, extra$heredity)
+    pairs <- .fs_pair_cuts(x, pairs, extra$pair_form)
+    pairs$coef <- .fs_draw_signs(nrow(pairs), signs)
+  }
+  confounder <- NULL
+  if (extra$r2_confounder > 0) {
+    confounder <- .fs_draw_confounder(x, raw$support, pairs,
+      extra$n_proxies, extra$confound)
+  }
+  list(beta_lin = beta_lin, shapes = shapes, pairs = pairs,
+    confounder = confounder)
+}
+
+
+#' Scale the planted parts to their target variances over the rows
+#'
+#' Each part is scaled to its own target. When two or more parts are
+#' planted, all are then scaled by one factor so that their sum has the
+#' total target, as [fs_design()] does for main effects and pairs. With one
+#' part no joint factor is applied, which keeps the result of a call that
+#' plants linear main effects only exactly as it was.
+#' @noRd
+#' @keywords internal
+.fs_implant_scale_parts <- function(x, raw, parts, targets) {
+  raw_main <- drop(x %*% parts$beta_lin) + .fs_shape_part(x, parts$shapes)
+  raw_pair <- .fs_pair_part(x, parts$pairs)
+  raw_u <- if (is.null(parts$confounder)) {
+    numeric(nrow(x))
+  } else {
+    parts$confounder$u
+  }
+  s_main <- .fs_part_scale(raw_main, targets[["fixed"]],
+    "The planted columns are constant over the rows")
+  s_pair <- .fs_part_scale(raw_pair, targets[["pair"]],
+    "The pair terms cancel over the rows")
+  s_u <- .fs_part_scale(raw_u, targets[["confounder"]],
+    "The confounder is constant over the rows")
+  joint <- 1
+  if (sum(targets > 0) > 1L) {
+    sum_scaled <- s_main * raw_main + s_pair * raw_pair + s_u * raw_u
+    joint <- sqrt(sum(targets) / stats::var(sum_scaled))
+  }
+  beta <- raw$beta * s_main * joint
+  beta[parts$shapes$j] <- 0
+  shapes <- parts$shapes
+  shapes$coef <- shapes$coef * s_main * joint
+  pairs <- parts$pairs
+  if (nrow(pairs)) {
+    pairs$coef <- pairs$coef * s_pair * joint
+  }
+  confounder <- parts$confounder
+  u_part <- numeric(nrow(x))
+  if (!is.null(confounder)) {
+    confounder$coef <- s_u * joint
+    u_part <- confounder$coef * confounder$u
+  }
+  main <- drop(x %*% beta) + .fs_shape_part(x, shapes) +
+    .fs_pair_part(x, pairs)
+  list(beta = beta, shapes = shapes, pairs = pairs, confounder = confounder,
+    main = main, fixed = main + u_part, support = raw$support)
+}
+
+
+#' The truth's record of the planted parts
+#' @noRd
+#' @keywords internal
+.fs_implant_truth_parts <- function(x, planted, var_total) {
+  beta <- planted$beta
+  beta[planted$shapes$j] <- NA_real_
+  pairs <- planted$pairs
+  if (nrow(pairs)) {
+    pairs <- .fs_pair_shares(x, pairs, planted$beta, planted$main,
+      var_total)
+  }
+  confounder <- planted$confounder
+  if (!is.null(confounder)) {
+    fit <- stats::lm.fit(cbind(1, x), confounder$u)
+    confounder$bias <- confounder$coef * unname(fit$coefficients[-1L])
+  }
+  list(
+    support = planted$support, beta = beta, pairs = pairs,
+    shapes = if (nrow(planted$shapes)) planted$shapes else NULL,
+    confounder = confounder
+  )
+}
+
+
+#' Shaped-column table with no rows
+#' @noRd
+#' @keywords internal
+.fs_empty_shapes <- function() {
+  data.frame(j = integer(0L), shape = character(0L), cut = numeric(0L),
+    width = numeric(0L), centre = numeric(0L), scale = numeric(0L),
+    coef = numeric(0L), stringsAsFactors = FALSE)
+}
+
+
+#' Fix the cut point, width, centre and scale of each shaped column
+#' @noRd
+#' @keywords internal
+.fs_shape_cuts <- function(x, j, shape) {
+  cols <- x[, j, drop = FALSE]
+  shapes <- data.frame(j = as.integer(j), shape = rep(shape, length(j)),
+    cut = switch(shape,
+      quadratic = colMeans(cols),
+      sine = apply(cols, 2L, min),
+      threshold = apply(cols, 2L, stats::median)
+    ),
+    width = if (shape == "sine") {
+      apply(cols, 2L, function(v) diff(range(v)))
+    } else {
+      rep(NA_real_, length(j))
+    },
+    centre = 0, scale = 1, coef = 0, stringsAsFactors = FALSE)
+  rownames(shapes) <- NULL
+  raw <- .fs_shape_raw(x, shapes)
+  shapes$centre <- colMeans(raw)
+  shapes$scale <- apply(raw, 2L, stats::sd)
+  flat <- which(!(shapes$scale > 0))
+  if (length(flat)) {
+    stop(call. = FALSE, "The ", shape, " term of column ", j[flat[1L]],
+      " is constant over the rows.")
+  }
+  shapes
+}
+
+
+#' Raw shaped terms, one column per shaped column
+#' @noRd
+#' @keywords internal
+.fs_shape_raw <- function(x, shapes) {
+  out <- matrix(0, nrow = nrow(x), ncol = nrow(shapes))
+  for (i in seq_len(nrow(shapes))) {
+    v <- x[, shapes$j[i]] - shapes$cut[i]
+    out[, i] <- switch(shapes$shape[i],
+      quadratic = v^2,
+      sine = sin(2 * pi * v / shapes$width[i]),
+      threshold = (v > 0) * 1
+    )
+  }
+  out
+}
+
+
+#' The shaped columns' contribution to the linear predictor
+#' @noRd
+#' @keywords internal
+.fs_shape_part <- function(x, shapes) {
+  if (is.null(shapes) || nrow(shapes) == 0L) {
+    return(numeric(nrow(x)))
+  }
+  raw <- .fs_shape_raw(x, shapes)
+  std <- sweep(sweep(raw, 2L, shapes$centre), 2L, shapes$scale, `/`)
+  drop(std %*% shapes$coef)
+}
+
+
+#' A hidden confounder built from the columns in hand
+#'
+#' U is the standardised sum of three standardised parts: the mean of the
+#' standardised confounded true columns, the mean of the standardised
+#' proxies, and independent normal noise. Without confounded columns it is
+#' the proxies and the noise.
+#' @noRd
+#' @keywords internal
+.fs_draw_confounder <- function(x, support, pairs, n_proxies, confound) {
+  pool <- setdiff(seq_len(ncol(x)), c(support, pairs$j, pairs$k))
+  if (length(pool) < n_proxies) {
+    stop(call. = FALSE, "A hidden confounder needs `n_proxies` (",
+      n_proxies, ") columns off the support and outside the pairs; ",
+      length(pool), " are available.")
+  }
+  proxies <- sort(pool[sample.int(length(pool), n_proxies)])
+  confounded <- if (confound > 0L) {
+    sort(support[sample.int(length(support), confound)])
+  } else {
+    integer(0L)
+  }
+  standard <- function(v) (v - mean(v)) / stats::sd(v)
+  block_mean <- function(cols) {
+    standard(rowMeans(apply(x[, cols, drop = FALSE], 2L, standard)))
+  }
+  u <- block_mean(proxies) + stats::rnorm(nrow(x))
+  if (length(confounded)) {
+    u <- u + block_mean(confounded)
+  }
+  u <- standard(u)
+  list(u = u, coef = 1, proxies = proxies, confounded = confounded,
+    cor = drop(stats::cor(x, u)))
 }
 
 

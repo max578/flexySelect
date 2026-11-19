@@ -20,6 +20,17 @@ fs_implant(
   r2_group = 0,
   n_decoys = NULL,
   resample = FALSE,
+  n_pairs = 0L,
+  heredity = c("strong", "weak", "none"),
+  pair_form = c("product", "threshold", "xor"),
+  r2_pair = 0,
+  n_nonlinear = 0L,
+  shape = c("quadratic", "sine", "threshold"),
+  r2_confounder = 0,
+  n_proxies = 2L,
+  confound = 1L,
+  slope = NULL,
+  r2_slope = 0,
   seed
 )
 }
@@ -61,11 +72,38 @@ number of columns of \code{x}.}
 
 \item{resample}{Whether to draw the rows by whole groups first.}
 
+\item{n_pairs}{Number of interacting pairs.}
+
+\item{heredity}{\code{"strong"}, \code{"weak"} or \code{"none"}, as in \code{\link[=fs_design]{fs_design()}}.}
+
+\item{pair_form}{\code{"product"}, \code{"threshold"} or \code{"xor"}, as in
+\code{\link[=fs_design]{fs_design()}}.}
+
+\item{r2_pair}{Share of variance of the pair terms. Above zero exactly
+when \code{n_pairs} is.}
+
+\item{n_nonlinear}{Number of true columns entering through \code{shape}.}
+
+\item{shape}{\code{"quadratic"}, \code{"sine"} or \code{"threshold"}.}
+
+\item{r2_confounder}{Share of variance of the hidden confounder.}
+
+\item{n_proxies}{Number of proxy columns of the confounder.}
+
+\item{confound}{Number of true columns the confounder is tied to.}
+
+\item{slope}{Column of \code{x}, as an index or a name, whose slope varies
+across \code{groups}.}
+
+\item{r2_slope}{Share of variance of the random slope. Above zero exactly
+when \code{slope} is given.}
+
 \item{seed}{Integer seed. The caller's random-number state is put back.}
 }
 \value{
 An object of class \code{fs_sim}, as from \code{\link[=fs_design]{fs_design()}}, whose truth
-records the mode in \code{spec$mode}.
+records the mode in \code{spec$mode}, and \code{shapes} and \code{confounder} when
+those ingredients are planted.
 }
 \description{
 Builds a selection problem with a known truth from a table of predictors,
@@ -104,6 +142,46 @@ benchmark that runs both gives each kind of selector its own case.
 
 With \code{resample = TRUE}, rows are first drawn with replacement by whole
 groups (or by row without groups), and each drawn group is a new group.
+
+\strong{Further ingredients.} Four more parts of the truth can be planted in
+\code{"simulate"} and \code{"spike"} (random slopes in \code{"simulate"} only). Each is
+off by default.
+\itemize{
+\item \emph{Interacting pairs} on the real columns, as in \code{\link[=fs_design]{fs_design()}}:
+\code{n_pairs} pairs chosen under \code{heredity}, each adding one standardised
+term of form \code{pair_form}, with share \code{r2_pair}.
+\item \emph{Non-linear main effects}: \code{n_nonlinear} of the \code{n_true} true columns
+enter through \code{shape} in place of a linear term: the centred square
+(\code{"quadratic"}), a sine over one period of the column's range
+(\code{"sine"}), or the indicator above the median (\code{"threshold"}). Each
+term is standardised over the rows and shares \code{r2} with the linear
+effects. A shaped column stays in the support, its \code{beta} is \code{NA},
+and \code{truth$shapes} records its shape and coefficient. A quadratic
+term of a symmetric column has almost no linear correlation with the
+outcome.
+\item \emph{A hidden confounder} U with share \code{r2_confounder}, built from the
+columns in hand and left out of \code{x}: \code{n_proxies} columns off the
+support and outside the pairs are its proxies, and it is tied to
+\code{confound} of the true columns. U is the standardised sum of three
+equal parts: the mean of the standardised confounded columns, the
+mean of the standardised proxies, and independent noise.
+\code{truth$confounder} holds U, its coefficient, the proxies, the
+confounded columns, the correlation of each column with U, and the
+omitted-variable bias of each column's coefficient when U is left
+out, \eqn{\beta_U (X^\top X)^{-1} X^\top U} with an intercept in the
+fit. \code{\link[=fs_score]{fs_score()}} scores a selected proxy under \code{proxy_rule}.
+\item \emph{A random slope} on column \code{slope} across \code{groups}, with population
+variance \code{r2_slope} times the total, as in \code{\link[=fs_design]{fs_design()}}. The
+problem's \code{slopes} names it, so methods that do not carry slopes
+decline.
+}
+
+The planted parts (main effects with their shapes, pairs and U) are
+scaled together, so that their sum has the requested total share. When
+two parts are correlated over the rows, as U is with the columns it
+confounds, each part's own share moves away from its request and the
+total stays exact. In \code{"spike"}, the shares are of the new outcome's
+variance, the planted parts taken as independent of \code{y}.
 }
 \examples{
 real <- fs_design(n = 150L, p = 12L, n_true = 0L, n_groups = 10L,

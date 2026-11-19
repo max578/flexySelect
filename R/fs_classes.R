@@ -188,23 +188,30 @@ fs_problem <- function(
   pairs = data.frame(j = integer(0L), k = integer(0L)),
   random = list(),
   eta = NULL,
-  law = list()
+  law = list(),
+  shapes = NULL,
+  confounder = NULL
 ) {
-  structure(
-    list(
-      support = support,
-      weak = weak,
-      beta = beta,
-      pairs = pairs,
-      intercept = intercept,
-      eta = eta,
-      variance = variance,
-      random = random,
-      law = law,
-      spec = spec
-    ),
-    class = "fs_truth"
+  truth <- list(
+    support = support,
+    weak = weak,
+    beta = beta,
+    pairs = pairs,
+    intercept = intercept,
+    eta = eta,
+    variance = variance,
+    random = random,
+    law = law,
+    spec = spec
   )
+  # Recorded only when planted, so truths without them keep their shape.
+  if (!is.null(shapes) && nrow(shapes)) {
+    truth$shapes <- shapes
+  }
+  if (!is.null(confounder)) {
+    truth$confounder <- confounder
+  }
+  structure(truth, class = "fs_truth")
 }
 
 
@@ -223,6 +230,14 @@ fs_problem <- function(
   members <- c(truth$pairs$j, truth$pairs$k)
   if (any(!members %in% seq_len(p))) {
     stop(call. = FALSE, "The truth's pairs must name columns of `x`.")
+  }
+  if (any(!truth$shapes$j %in% truth$support)) {
+    stop(call. = FALSE, "The truth's shaped columns must be in its support.")
+  }
+  proxies <- truth$confounder$proxies
+  if (any(!proxies %in% seq_len(p)) || any(proxies %in% truth$support)) {
+    stop(call. = FALSE, "The confounder's proxies must be columns of `x` ",
+      "off the support.")
   }
   truth
 }

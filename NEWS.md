@@ -52,6 +52,14 @@
   is sparse or dense, and rows can be drawn by whole groups first. The
   result is an `fs_sim`, scored as a draw from `fs_design()` is.
 
+* `fs_implant()` can also plant interacting pairs on the real columns,
+  non-linear main effects (quadratic, sine or threshold), a hidden
+  confounder built from the real columns and left out of the data, and a
+  random slope. Each is off by default, and a call without them returns
+  the same object as before. `fs_score()` scores a selected proxy of the
+  confounder under a causal rule, a predictive rule or both
+  (`proxy_rule`), and reports `proxy_rate` and `nonlinear_tpr`.
+
 * `fs_accept()` decides whether a clone is close enough to the real data:
   margins, moments, correlation and its spectrum for the predictors, and
   the outcome's margin, moments, linear fit, residual shape and group

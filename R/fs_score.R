@@ -31,6 +31,19 @@
 #' Columns of a weak tail (see [fs_design()]) are left out of every count:
 #' selecting one is neither a true nor a false positive.
 #'
+#' **A hidden confounder.** When [fs_implant()] planted a confounder U, its
+#' proxies are columns with no effect of their own that are associated
+#' with the outcome through U. `proxy_rule` states how a selected proxy
+#' counts: under `"causal"` it is a false positive; under `"predictive"` U
+#' is one more true predictor, found when any proxy is selected, and every
+#' selected proxy is a true positive; under `"excluded"` the proxies are
+#' left out of every count, as a weak tail is. The table then has one row
+#' per definition and rule, with the column `proxy_rule`, and `proxy_rate`,
+#' the share of selected columns that are proxies (0 when nothing is
+#' selected). The gap between the causal and the predictive rows is how far
+#' a selector is right for prediction and wrong for explanation. Without a
+#' confounder in any simulation, neither column appears.
+#'
 #' **Metrics.** The counts are `n_selected`, `tp`, `fp` and `fn` (true
 #' predictors not found). The rates are `tpr`, `fdp`, `precision` (missing
 #' when nothing is selected) and `f1`. The Matthews correlation `mcc` is
@@ -39,7 +52,10 @@
 #' average precision `auprc` of the ranking against the exact support, and
 #' with `score_type = "probability"` the Brier score `brier`. With
 #' `estimates`, `l2_error`, the squared distance to the true main effects on
-#' the linear-predictor scale. With interacting pairs in the truth,
+#' the linear-predictor scale, over the columns with a linear effect (shaped
+#' columns have no single coefficient). `nonlinear_tpr` is the share of
+#' shaped true columns found, missing when none was planted. With
+#' interacting pairs in the truth,
 #' `member_tpr`, the share of true pairs whose two members are both
 #' selected. With `pairs` as well, `pair_tpr` and `pair_fdp` score the
 #' selected pairs.
@@ -67,6 +83,8 @@
 #'   and `"cluster"`, or `NULL` for the default described in Details.
 #' @param window Distance in columns for `"window"`.
 #' @param threshold Absolute correlation for `"correlation"`.
+#' @param proxy_rule One or more of `"causal"`, `"predictive"` and
+#'   `"excluded"`, used when a simulation holds a hidden confounder.
 #'
 #' @returns An object of class `fs_score`: a list with `table`, one row per
 #'   replicate and definition with the metrics as columns, and `summary`,
@@ -97,7 +115,8 @@ fs_score <- function(
   pairs = NULL,
   truth_def = NULL,
   window = 1L,
-  threshold = 0.5
+  threshold = 0.5,
+  proxy_rule = c("causal", "predictive")
 ) {
   score_type <- match.arg(score_type)
   if (inherits(sim, "fs_sim")) {
@@ -109,10 +128,20 @@ fs_score <- function(
   }
   .check_fs_score_inputs(sim, selected, scores, estimates, pairs)
   .check_fs_score_def(truth_def, window, threshold)
+  rules_known <- c("causal", "predictive", "excluded")
+  if (!is.character(proxy_rule) || !length(proxy_rule) ||
+      anyNA(proxy_rule) || !all(proxy_rule %in% rules_known)) {
+    stop(call. = FALSE, "`proxy_rule` must hold values from \"causal\", ",
+      "\"predictive\" and \"excluded\".")
+  }
+  any_confounder <- any(vapply(sim, function(s) {
+    !is.null(s$truth$confounder)
+  }, logical(1L)))
   rows <- lapply(seq_along(sim), function(r) {
     defs <- truth_def %||% .fs_default_defs(sim[[r]])
     one <- .fs_score_one(sim[[r]], selected[[r]], scores[[r]], score_type,
-      estimates[[r]], pairs[[r]], defs, window, threshold)
+      estimates[[r]], pairs[[r]], defs, window, threshold,
+      if (any_confounder) unique(proxy_rule) else NULL)
     cbind(replicate = r, one)
   })
   table <- do.call(rbind, rows)
@@ -294,23 +323,58 @@ print.fs_score <- function(x, ...) {
   pairs,
   defs,
   window,
-  threshold
+  threshold,
+  rules = NULL
 ) {
   problem <- sim$problem
   truth <- sim$truth
   names <- colnames(problem$x)
   p <- length(names)
   keep <- setdiff(seq_len(p), truth$weak)
-  chosen <- intersect(.fs_as_columns(selected, names), keep)
+  picked <- intersect(.fs_as_columns(selected, names), keep)
   true_set <- truth$support
+  shaped <- truth$shapes$j
+  proxies <- truth$confounder$proxies
 
   rows <- lapply(defs, function(def) {
     near <- .fs_neighbourhood(problem, true_set, def, window, threshold)
-    counts <- .fs_counts(near, chosen, length(true_set), length(keep),
-      def == "exact")
-    data.frame(truth_def = def, counts, stringsAsFactors = FALSE)
+    nonlinear_tpr <- if (length(shaped)) {
+      mean(colSums(near[picked, match(shaped, true_set), drop = FALSE]) > 0)
+    } else {
+      NA_real_
+    }
+    if (is.null(rules)) {
+      counts <- .fs_counts(near, picked, length(true_set), length(keep),
+        def == "exact")
+      return(data.frame(truth_def = def, counts,
+        nonlinear_tpr = nonlinear_tpr, stringsAsFactors = FALSE))
+    }
+    proxy_rate <- if (is.null(proxies)) {
+      NA_real_
+    } else {
+      sum(picked %in% proxies) / max(length(picked), 1L)
+    }
+    by_rule <- lapply(rules, function(rule) {
+      if (is.null(proxies) || rule == "causal") {
+        counts <- .fs_counts(near, picked, length(true_set), length(keep),
+          def == "exact")
+      } else if (rule == "predictive") {
+        # U is one more true predictor whose neighbourhood is its proxies.
+        near_u <- cbind(near, seq_len(p) %in% proxies)
+        counts <- .fs_counts(near_u, picked, length(true_set) + 1L,
+          length(keep), FALSE)
+      } else {
+        counts <- .fs_counts(near, setdiff(picked, proxies),
+          length(true_set), length(setdiff(keep, proxies)), def == "exact")
+      }
+      data.frame(truth_def = def, proxy_rule = rule, counts,
+        nonlinear_tpr = nonlinear_tpr, proxy_rate = proxy_rate,
+        stringsAsFactors = FALSE)
+    })
+    do.call(rbind, by_rule)
   })
   out <- do.call(rbind, rows)
+  chosen <- picked
 
   exact_row <- out$truth_def == "exact"
   out$auprc <- NA_real_
@@ -329,7 +393,8 @@ print.fs_score <- function(x, ...) {
         anyNA(estimates)) {
       stop(call. = FALSE, "`estimates` must hold one number per column.")
     }
-    out$l2_error[exact_row] <- sum((estimates - truth$beta)^2)
+    linear <- setdiff(seq_len(p), shaped)
+    out$l2_error[exact_row] <- sum((estimates[linear] - truth$beta[linear])^2)
   }
   cbind(out, .fs_pair_scores(truth$pairs, chosen, pairs, names))
 }
@@ -475,17 +540,22 @@ print.fs_score <- function(x, ...) {
 #' @noRd
 #' @keywords internal
 .fs_score_summary <- function(table) {
-  metrics <- setdiff(names(table), c("replicate", "truth_def"))
-  rows <- lapply(unique(table$truth_def), function(def) {
-    sub <- table[table$truth_def == def, , drop = FALSE]
+  keys <- intersect(c("truth_def", "proxy_rule"), names(table))
+  metrics <- setdiff(names(table), c("replicate", keys))
+  blocks <- unique(table[, keys, drop = FALSE])
+  rows <- lapply(seq_len(nrow(blocks)), function(b) {
+    in_block <- Reduce(`&`, lapply(keys, function(k) {
+      table[[k]] == blocks[[k]][b]
+    }))
+    sub <- table[in_block, , drop = FALSE]
     do.call(rbind, lapply(metrics, function(m) {
       v <- sub[[m]][!is.na(sub[[m]])]
       k <- length(v)
       data.frame(
-        truth_def = def, metric = m,
+        blocks[b, , drop = FALSE], metric = m,
         mean = if (k) mean(v) else NA_real_,
         mcse = if (k > 1L) stats::sd(v) / sqrt(k) else NA_real_,
-        n = k, stringsAsFactors = FALSE
+        n = k, stringsAsFactors = FALSE, row.names = NULL
       )
     }))
   })
