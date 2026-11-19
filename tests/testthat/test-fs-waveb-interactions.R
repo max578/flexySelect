@@ -53,6 +53,9 @@ test_that("hierNet matches a direct hierNet.path and hierNet.cv call", {
 
 test_that("SIS matches a direct SIS call under the seed the runner draws", {
   skip_if_not_installed("SIS")
+  # SIS::SIS() switches the generator to L'Ecuyer-CMRG; hand the caller's
+  # generator and stream back when this test ends.
+  withr::local_preserve_seed()
   pr <- wbi_sim()
   res <- fs_select(pr, .fs_method_sis(), seed = 7L)
   set.seed(7L)
