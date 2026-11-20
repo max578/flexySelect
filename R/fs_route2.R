@@ -108,8 +108,12 @@
 #' @noRd
 #' @keywords internal
 .fs_run_route2 <- function(problem, tuning, family, hyper, grouped = FALSE) {
+  # Positional names inside the route: the user's names reach a formula, where
+  # `age:sex` would be read as an interaction and `y` would meet the response.
+  # Results leave by column index, so the user's names are not needed here.
   x <- problem$x
-  columns <- colnames(x)
+  columns <- paste0(".x", seq_len(ncol(x)))
+  colnames(x) <- columns
   block <- problem$meta$block
 
   # A grouping must group something --------------------------------------------

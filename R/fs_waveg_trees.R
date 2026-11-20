@@ -128,9 +128,11 @@
 
   # The altmann method refits from a formula and data, so the forest is
   # grown the same way. The response column is named so as not to meet a
-  # column of x.
-  dat <- data.frame(.fs_y = .fs_trees_response(problem),
-    as.data.frame(problem$x), check.names = FALSE)
+  # column of x, and the columns take positional names because ranger's
+  # formula interface refuses names such as `age:sex`.
+  x <- problem$x
+  colnames(x) <- paste0(".x", seq_len(ncol(x)))
+  dat <- data.frame(.fs_y = .fs_trees_response(problem), as.data.frame(x))
   rf <- ranger::ranger(.fs_y ~ ., data = dat, num.trees = num_trees,
     importance = "permutation", verbose = FALSE)
   pv <- ranger::importance_pvalues(rf, method = "altmann",
