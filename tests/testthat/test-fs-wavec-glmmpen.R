@@ -38,6 +38,14 @@ test_that("glmm_pen equals a direct glmmPen call under the same seed", {
   expect_equal(unname(res$scores), abs(b))
 })
 
+test_that("glmm_pen builds its formula with and without random slopes", {
+  # Needs no glmmPen fit, so it runs where the fitting tests skip.
+  f0 <- .fs_glmm_pen_formula(gp_sim()$problem)
+  expect_identical(deparse(f0), "v0 ~ v1 + v2 + v3 + v4 + (1 | g)")
+  f1 <- .fs_glmm_pen_formula(gp_sim(slope = 1L)$problem)
+  expect_identical(deparse(f1), "v0 ~ v1 + v2 + v3 + v4 + (1 + v1 | g)")
+})
+
 test_that("glmm_pen validates each tuning argument", {
   sim <- gp_sim()
   m <- .fs_method_glmm_pen()

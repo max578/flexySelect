@@ -126,7 +126,9 @@
 #' @keywords internal
 .fs_glmm_pen_formula <- function(problem) {
   fixed <- paste0("v", seq_len(ncol(problem$x)))
-  slope_cols <- paste0("v", match(problem$slopes, colnames(problem$x)))
-  random <- paste0("(1", paste0(" + ", slope_cols, collapse = ""), " | g)")
+  # Index a name vector rather than paste a prefix: paste0("v", integer(0))
+  # is "v", which put a column that does not exist into the random part.
+  slope_cols <- fixed[match(problem$slopes, colnames(problem$x))]
+  random <- paste0("(", paste(c("1", slope_cols), collapse = " + "), " | g)")
   stats::as.formula(paste("v0 ~", paste(fixed, collapse = " + "), "+", random))
 }
