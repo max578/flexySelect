@@ -65,6 +65,38 @@ test_that("a failing cell does not stop the cells after it", {
     c("error", "selected", "error", "selected"))
 })
 
+test_that("a fit that did not converge keeps its set and is flagged", {
+  unconverged <- fs_method("planted_unconverged", "Selects without converging",
+    run = function(problem, tuning) list(selected = 1:2, converged = FALSE))
+  converged <- fs_method("planted_converged", "Selects and converges",
+    run = function(problem, tuning) list(selected = 1:2, converged = TRUE))
+  sims <- sims_small(2L)
+  res <- fs_select(sims[[1L]], unconverged)
+  expect_identical(res$status, "selected")
+  expect_identical(res$selected, 1:2)
+  expect_false(res$converged)
+  expect_true(fs_select(sims[[1L]], converged)$converged)
+  # A method that does not report convergence carries NA.
+  expect_identical(fs_select(sims[[1L]], method_first_two())$converged, NA)
+
+  bm <- fs_benchmark(sims, list(unconverged, converged, method_first_two(),
+    method_stop()), seed = 1L)
+  st <- bm$status
+  expect_type(st$converged, "logical")
+  expect_identical(st$converged,
+    rep(c(FALSE, TRUE, NA, NA), times = 2L))
+  expect_true(all(st$status[st$method == "planted_unconverged"] == "selected"))
+  expect_true("planted_unconverged" %in% bm$score$method)
+})
+
+test_that("a method must report convergence as a single TRUE or FALSE", {
+  for (bad in list("yes", NA, c(TRUE, FALSE))) {
+    m <- fs_method("planted_bad_flag", "Bad convergence flag",
+      run = function(problem, tuning) list(selected = 1L, converged = bad))
+    expect_error(fs_select(sims_small(1L)[[1L]], m), "`converged`")
+  }
+})
+
 test_that("declines are rows with their reason code", {
   sims <- sims_small(2L, family = "negbin")
   bm <- fs_benchmark(sims, "marginal_bh", seed = 1L)

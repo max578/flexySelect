@@ -23,6 +23,9 @@ ademp_decline <- fs_method("binomial_only", "Fits binomial responses only",
   run = function(problem, tuning) list(selected = 1L),
   families = "binomial")
 
+ademp_unconverged <- fs_method("never_converges", "Selects without converging",
+  run = function(problem, tuning) list(selected = 1:3, converged = FALSE))
+
 test_that("the Monte Carlo SE of a mean is Morris's formula by hand", {
   v <- c(0.2, 0.5, 0.9, 0.4, 0.7)
   k <- length(v)
@@ -56,6 +59,19 @@ test_that("failures and declines are counted, never dropped", {
   expect_true(nrow(none) > 0L)
   expect_true(all(is.na(none$estimate)))
   expect_true(all(none$n == 0L))
+})
+
+test_that("cells that did not converge are counted and still scored", {
+  sims <- ademp_sims(4L)
+  bm <- fs_benchmark(sims, list(ademp_unconverged, "forward_stepwise",
+    ademp_error), seed = 1L)
+  cells <- fs_ademp(bm, "Non-convergence counted.", sims)$cells
+  expect_identical(cells$n_not_converged, c(4L, 0L, 0L))
+  expect_identical(cells$n_selected[cells$method == "never_converges"], 4L)
+  perf <- fs_ademp(bm, "Non-convergence counted.", sims)$performance
+  tpr <- perf[perf$method == "never_converges" & perf$measure == "tpr", ]
+  expect_equal(tpr$n, 4)
+  expect_equal(tpr$estimate, 1)
 })
 
 test_that("the measures and their SEs follow from the cells by hand", {

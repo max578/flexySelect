@@ -19,7 +19,8 @@ or a character vector of identifiers.}
 \value{
 An object of class \code{fs_benchmark}: a list with \code{status}, a data
 frame with one row per cell (\code{replicate}, \code{method}, \code{status},
-\code{reason_code}, \code{message}, \code{n_selected}, \code{n_warnings}, \code{runtime});
+\code{reason_code}, \code{message}, \code{n_selected}, \code{n_warnings}, \code{converged},
+\code{runtime});
 \code{results}, the cells' \code{fs_result} objects in the same order, each with
 its \code{warnings}; and \code{score}, the summary of \code{\link[=fs_score]{fs_score()}} for each method
 over the replicates where it selected, with a \code{method} column.
@@ -35,7 +36,9 @@ Each cell runs under its own seed, drawn from \code{seed}, so a benchmark
 repeats exactly and the caller's random-number state is left as it was.
 A cell's status is \code{"selected"}, \code{"declined"} (with the reason code) or
 \code{"error"} (with the error's message). Warnings raised in a cell are
-counted in its row and kept with its result.
+counted in its row and kept with its result. A cell whose backend
+reports a fit that did not converge keeps the status \code{"selected"} and is
+flagged in the \code{converged} column, so it is scored and counted.
 }
 \examples{
 sims <- lapply(1:3, function(r) {

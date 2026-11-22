@@ -71,7 +71,9 @@
 #'   mechanism and definition of a true positive, with the mean and range
 #'   of the support size), `methods` (one row per method: its backend
 #'   versions and its tuning), `cells` (one row per method and mechanism:
-#'   the counts of cells run, selected, declined and failed) and
+#'   the counts of cells run, selected, declined and failed, and of cells
+#'   whose backend reported a fit that did not converge, which are also
+#'   counted as selected and scored) and
 #'   `performance` (one row per method, mechanism, definition and measure:
 #'   `estimate`, `mcse` and `n`, the number of cells behind it).
 #'
@@ -133,6 +135,9 @@ fs_ademp <- function(bench, aims, sims, mechanism = NULL) {
       n_selected = sum(here & status$status == "selected"),
       n_declined = sum(here & status$status == "declined"),
       n_error = sum(here & status$status == "error"),
+      n_not_converged = sum(vapply(bench$results[here], function(x) {
+        isFALSE(x$converged)
+      }, logical(1L))),
       stringsAsFactors = FALSE
     )
   }))

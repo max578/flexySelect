@@ -21,7 +21,10 @@ and the caller's random-number state is put back afterwards.}
 \value{
 An object of class \code{fs_result}: a list with \code{method} (its id),
 \code{status} (\code{"selected"} or \code{"declined"}), \code{selected} (column indices),
-\code{scores}, \code{score_type}, \code{estimates}, \code{reason_code}, \code{message},
+\code{scores}, \code{score_type}, \code{estimates}, \code{converged} (\code{FALSE} when the
+method's backend reports that its fit did not converge, which leaves
+the status \code{"selected"}; \code{NA} when the backend does not report it),
+\code{reason_code}, \code{message},
 \code{condition} (the refusal condition of a decline), \code{runtime} in seconds
 \code{provenance} (the tuning in force, the seed and the versions of the
 backend packages), \code{path} (the method's ordered candidate sets, \code{NULL}

@@ -23,7 +23,9 @@ given), \code{data} (one row per mechanism), \code{estimands} (one row per
 mechanism and definition of a true positive, with the mean and range
 of the support size), \code{methods} (one row per method: its backend
 versions and its tuning), \code{cells} (one row per method and mechanism:
-the counts of cells run, selected, declined and failed) and
+the counts of cells run, selected, declined and failed, and of cells
+whose backend reported a fit that did not converge, which are also
+counted as selected and scored) and
 \code{performance} (one row per method, mechanism, definition and measure:
 \code{estimate}, \code{mcse} and \code{n}, the number of cells behind it).
 }

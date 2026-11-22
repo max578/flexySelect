@@ -30,7 +30,10 @@
 #'
 #' @returns An object of class `fs_result`: a list with `method` (its id),
 #'   `status` (`"selected"` or `"declined"`), `selected` (column indices),
-#'   `scores`, `score_type`, `estimates`, `reason_code`, `message`,
+#'   `scores`, `score_type`, `estimates`, `converged` (`FALSE` when the
+#'   method's backend reports that its fit did not converge, which leaves
+#'   the status `"selected"`; `NA` when the backend does not report it),
+#'   `reason_code`, `message`,
 #'   `condition` (the refusal condition of a decline), `runtime` in seconds
 #'   `provenance` (the tuning in force, the seed and the versions of the
 #'   backend packages), `path` (the method's ordered candidate sets, `NULL`
@@ -98,6 +101,7 @@ fs_select <- function(problem, method, ..., seed = NULL) {
     scores = out$scores,
     score_type = out$score_type %||% "ranking",
     estimates = out$estimates,
+    converged = out$converged %||% NA,
     runtime = runtime,
     provenance = provenance,
     path = out$path,
@@ -202,6 +206,10 @@ fs_select <- function(problem, method, ..., seed = NULL) {
       !identical(st, "probability")) {
     bad("a `score_type` other than \"ranking\" or \"probability\"")
   }
+  cv <- out$converged
+  if (!is.null(cv) && !(is.logical(cv) && length(cv) == 1L && !is.na(cv))) {
+    bad("a `converged` other than a single TRUE or FALSE")
+  }
   invisible(TRUE)
 }
 
@@ -216,6 +224,7 @@ fs_select <- function(problem, method, ..., seed = NULL) {
   scores = NULL,
   score_type = NA_character_,
   estimates = NULL,
+  converged = NA,
   runtime = NA_real_,
   provenance = list(),
   condition = NULL,
@@ -230,6 +239,7 @@ fs_select <- function(problem, method, ..., seed = NULL) {
       scores = scores,
       score_type = score_type,
       estimates = estimates,
+      converged = converged,
       reason_code = if (inherits(condition, "flexybayes_refusal")) {
         condition$reason_code
       } else {
@@ -264,7 +274,9 @@ fs_select <- function(problem, method, ..., seed = NULL) {
 #' repeats exactly and the caller's random-number state is left as it was.
 #' A cell's status is `"selected"`, `"declined"` (with the reason code) or
 #' `"error"` (with the error's message). Warnings raised in a cell are
-#' counted in its row and kept with its result.
+#' counted in its row and kept with its result. A cell whose backend
+#' reports a fit that did not converge keeps the status `"selected"` and is
+#' flagged in the `converged` column, so it is scored and counted.
 #'
 #' @param sims An `fs_sim` from [fs_design()], or a list of them.
 #' @param methods A list of [fs_method()] objects or registry identifiers,
@@ -274,7 +286,8 @@ fs_select <- function(problem, method, ..., seed = NULL) {
 #'
 #' @returns An object of class `fs_benchmark`: a list with `status`, a data
 #'   frame with one row per cell (`replicate`, `method`, `status`,
-#'   `reason_code`, `message`, `n_selected`, `n_warnings`, `runtime`);
+#'   `reason_code`, `message`, `n_selected`, `n_warnings`, `converged`,
+#'   `runtime`);
 #'   `results`, the cells' `fs_result` objects in the same order, each with
 #'   its `warnings`; and `score`, the summary of [fs_score()] for each method
 #'   over the replicates where it selected, with a `method` column.
@@ -325,6 +338,7 @@ fs_benchmark <- function(sims, methods, seed, truth_def = NULL) {
     message = vapply(results, `[[`, character(1L), "message"),
     n_selected = vapply(results, function(x) length(x$selected), integer(1L)),
     n_warnings = vapply(results, function(x) length(x$warnings), integer(1L)),
+    converged = vapply(results, `[[`, logical(1L), "converged"),
     runtime = vapply(results, `[[`, numeric(1L), "runtime"),
     stringsAsFactors = FALSE
   )

@@ -38,6 +38,15 @@ test_that("glmm_pen equals a direct glmmPen call under the same seed", {
   expect_equal(unname(res$scores), abs(b))
 })
 
+test_that("glmm_pen reads non-convergence from the returned fit", {
+  # Needs no glmmPen fit. The message is the one glmmPen 1.5.4.8's fit_dat()
+  # stores in the fit when its EM loop ends without convergence.
+  msg <- paste("glmmPen algorithm did not converge within maxit_EM",
+    "iterations, consider increasing maxitEM or nMC_max in optimControl()")
+  expect_false(.fs_glmm_pen_converged(list(optinfo = list(warnings = msg))))
+  expect_true(.fs_glmm_pen_converged(list(optinfo = list(warnings = NULL))))
+})
+
 test_that("glmm_pen builds its formula with and without random slopes", {
   # Needs no glmmPen fit, so it runs where the fitting tests skip.
   f0 <- .fs_glmm_pen_formula(gp_sim()$problem)

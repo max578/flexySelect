@@ -1,5 +1,11 @@
 # flexySelect (development version)
 
+* A method whose backend reports a fit that did not converge still returns
+  its selection, now flagged: `fs_result` carries `converged`,
+  `fs_benchmark()` a `converged` column and `fs_ademp()` an
+  `n_not_converged` count per cell. `glmm_pen` is the first method to
+  report it. Methods whose backend does not report convergence give `NA`.
+
 * `fs_ademp()` reports a benchmark in the ADEMP structure of Morris, White
   and Crowther (2019): aims, data-generating mechanisms, estimands, methods,
   and performance (true- and false-positive rates, exact-support rate,
