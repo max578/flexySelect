@@ -136,4 +136,47 @@
     plan_field = "fs_nested",
     since_version = "0.1.0.9000"
   )
+
+  .register_selection_refusal(
+    reason_code = "causal_clone_mode_not_null",
+    description = paste0(
+      "fs_from_clone(): the masque clone was made in a mode other than ",
+      "\"null\", so values of the real table may survive in it and a ",
+      "truth planted on it is not the whole truth. The clone is not read."
+    ),
+    message_template = paste0(
+      "fs_from_clone(): the clone was made in \"%s\" mode. Only a \"null\" ",
+      "clone keeps no value of the real table."
+    ),
+    registered_in_adr = "plan/causal_regimes_plan_v0.1_2026-11-26.md section 3",
+    plan_field = "fs_from_clone",
+    since_version = "0.2.0.9000"
+  )
+
+  .register_selection_refusal(
+    reason_code = "causal_treatment_not_found",
+    description = paste0(
+      "fs_from_clone(): the column named as the treatment is not in the ",
+      "clone."
+    ),
+    message_template = "fs_from_clone(): the clone has no column `%s`.",
+    registered_in_adr = "plan/causal_regimes_plan_v0.1_2026-11-26.md section 3",
+    plan_field = "fs_from_clone",
+    since_version = "0.2.0.9000"
+  )
+
+  .register_selection_refusal(
+    reason_code = "causal_treatment_levels_unsupported",
+    description = paste0(
+      "fs_from_clone(): the treatment takes fewer than two distinct values ",
+      "on the rows kept, so no effect of it can be planted or estimated."
+    ),
+    message_template = paste0(
+      "fs_from_clone(): the treatment `%s` takes %s distinct value(s) on ",
+      "the rows kept, and an effect needs at least two."
+    ),
+    registered_in_adr = "plan/causal_regimes_plan_v0.2_2026-11-27.md section 0",
+    plan_field = "fs_from_clone",
+    since_version = "0.2.0.9000"
+  )
 }

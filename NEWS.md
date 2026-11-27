@@ -1,3 +1,13 @@
+# flexySelect (development version)
+
+* `fs_from_clone()` reads a 'masque' null clone into the predictors,
+  treatment and groups on which a causal truth is planted. A missing
+  predictor value is imputed by its column median, and `complete` marks
+  the rows with nothing imputed, so an effect can be reported on all rows
+  and on the complete cases. New refusal codes:
+  `causal_clone_mode_not_null`, `causal_treatment_not_found` and
+  `causal_treatment_levels_unsupported`.
+
 # flexySelect 0.2.0
 
 * `as_orchestra_manifest()` emits an `fs_select()` result as an
