@@ -203,8 +203,13 @@ test_that("same seed gives the same object and the caller's state is kept", {
   do.call(fs_implant, args)
   expect_identical(.Random.seed, before)
   # A fresh session: no seed, default kind, and both are left as found.
+  # Under R CMD check there is no source tree, so the installed package is used.
   out <- callr::r(function(path) {
-    pkgload::load_all(path, quiet = TRUE)
+    if (file.exists(file.path(path, "DESCRIPTION"))) {
+      pkgload::load_all(path, quiet = TRUE)
+    } else {
+      library(flexySelect)
+    }
     real <- fs_design(n = 100L, p = 6L, n_true = 0L, r2 = 0, n_groups = 5L,
       r2_group = 0.2, seed = 1L)$problem
     rm(".Random.seed", envir = globalenv())

@@ -28,8 +28,9 @@ the status \code{"selected"}; \code{NA} when the backend does not report it),
 \code{condition} (the refusal condition of a decline), \code{runtime} in seconds
 \code{provenance} (the tuning in force, the seed and the versions of the
 backend packages), \code{path} (the method's ordered candidate sets, \code{NULL}
-when it returns none) and \code{nested} (the criterion curve and its counts
-for a method wrapped by \code{\link[=fs_nested]{fs_nested()}}, \code{NULL} otherwise).
+when it returns none), \code{nested} (the criterion curve and its counts
+for a method wrapped by \code{\link[=fs_nested]{fs_nested()}}, \code{NULL} otherwise) and \code{terms}
+(the column names of the problem's \code{x}, which \code{selected} indexes).
 }
 \description{
 Runs one method on one \code{\link[=fs_problem]{fs_problem()}} and returns what it selected, or a

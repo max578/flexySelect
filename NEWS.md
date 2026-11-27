@@ -1,4 +1,13 @@
-# flexySelect (development version)
+# flexySelect 0.2.0
+
+* `as_orchestra_manifest()` emits an `fs_select()` result as an
+  'orchestraManifest' `orchestra_manifest` with target `"parameters"`: one
+  row per candidate term, the selected term names in the summary, and the
+  tuning, seed and backend versions in the metadata. A declined or failed
+  selection is emitted as an abstention carrying its reason code. The new
+  vignette *Handing a selection to the orchestra* runs it on the Las Rosas
+  nitrogen trial from 'agridat'. `fs_result` gains `terms`, the column
+  names that `selected` indexes.
 
 * A method whose backend reports a fit that did not converge still returns
   its selection, now flagged: `fs_result` carries `converged`,

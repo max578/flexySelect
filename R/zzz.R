@@ -11,6 +11,7 @@
     )
   )
   .populate_refusal_registry_flexyselect()
+  S7::methods_register()
 }
 
 # .fs_check_extension_api() --- refuse to load against an extension API this

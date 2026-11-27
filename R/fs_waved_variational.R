@@ -111,7 +111,7 @@
 #' inclusion), on the scale of the columns of x.
 #' varbvs can return an inclusion probability a rounding error above 1
 #' (2.2e-16 above, on a column in the tests), which .fs_posterior_set()
-#' rightly refuses, so the probabilities are clamped to [0, 1].
+#' rightly refuses, so the probabilities are clamped to `[0, 1]`.
 #' @noRd
 #' @keywords internal
 .fs_vb_result <- function(problem, tuning, pip, beta) {

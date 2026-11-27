@@ -258,7 +258,7 @@
 
 #' Fit a BGLR spike-and-slab regression and select by a posterior rule
 #'
-#' Scores are the posterior inclusion probabilities, ETA[[1]]$d.
+#' Scores are the posterior inclusion probabilities, `ETA[[1]]$d`.
 #' @noRd
 #' @keywords internal
 .fs_run_bglr <- function(problem, tuning, model) {

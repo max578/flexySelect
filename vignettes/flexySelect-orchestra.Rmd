@@ -1,0 +1,179 @@
+---
+title: "Handing a selection to the orchestra"
+output:
+  rmarkdown::html_vignette:
+    toc: true
+    toc_depth: 2
+vignette: >
+  %\VignetteIndexEntry{Handing a selection to the orchestra}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+run <- requireNamespace("agridat", quietly = TRUE)
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", eval = run)
+library(flexySelect)
+```
+
+Selected terms usually go on to another package, to be refitted, used for
+prediction or priced in a decision. This page shows how to export a result
+of `fs_select()` as an `orchestra_manifest`. That is a standard result object,
+defined in the 'orchestraManifest' package and read by several crop-analytics
+packages. It records the method, its tuning and its seed, and carries a hash
+of its contents, so that the package reading it can check that nothing has
+changed since it was written.
+
+# Data
+
+The Las Rosas trial is a corn field in Córdoba, Argentina. It has six
+nitrogen rates laid out in strips, three replicates, and 3,443 yield-monitor
+records from the 1999 and 2001 harvests (Anselin, Bongiovanni and
+Lowenberg-DeBoer, 2004). It ships with the 'agridat' package. The data were
+collected to ask whether the yield response to nitrogen changes with
+landscape position and with soil brightness, which is higher on soils low in
+organic matter. Here the question only gives the selectors something to
+work on.
+
+```{r data}
+d <- agridat::lasrosas.corn
+dim(d)
+table(d$year, d$topo)
+```
+
+The landscape positions are the west slope (W), the hilltop (HT), the east
+slope (E) and the low east (LO). The candidate terms are:
+
+* the nitrogen rate and its square
+* soil brightness (`bv`)
+* indicators for HT, LO and W, with the east slope as the reference
+* an indicator for the 2001 season
+* nitrogen by LO, nitrogen by HT, and nitrogen by brightness
+
+Nitrogen is centred and expressed in hundreds of kg/ha. Brightness is
+centred and divided by ten, and the nitrogen-by-brightness term is the
+product of the two centred variables. All candidates are fixed effects, so
+the example runs in seconds. Any of them, including the season, may be
+dropped.
+
+```{r candidates}
+n_c <- (d$nitro - mean(d$nitro)) / 100
+bv_c <- (d$bv - mean(d$bv)) / 10
+x <- cbind(
+  nitro = n_c,
+  nitro_sq = n_c^2,
+  bv = bv_c,
+  topo_HT = as.numeric(d$topo == "HT"),
+  topo_LO = as.numeric(d$topo == "LO"),
+  topo_W = as.numeric(d$topo == "W"),
+  year_2001 = as.numeric(d$year == 2001L),
+  nitro_x_LO = n_c * (d$topo == "LO"),
+  nitro_x_HT = n_c * (d$topo == "HT"),
+  nitro_x_bv = n_c * bv_c
+)
+problem <- fs_problem(d$yield, x)
+problem
+```
+
+# Two selectors
+
+`marginal_bh` fits each candidate alone against yield, takes the Wald
+p-value of its slope, and keeps the candidates that pass a Benjamini-Hochberg
+step-up at a false discovery rate `q`. `forward_stepwise` starts from the
+intercept and adds, one at a time, the candidate that lowers the AIC most,
+stopping when none does. The seed is recorded in each result, and later in
+the manifest.
+
+```{r select}
+res_bh <- fs_select(problem, "marginal_bh", q = 0.05, seed = 1L)
+res_step <- fs_select(problem, "forward_stepwise", seed = 1L)
+res_bh$terms[res_bh$selected]
+res_step$terms[res_step$selected]
+```
+
+Marginal screening keeps nine terms, including both nitrogen-by-landscape
+interactions. Stepwise selection keeps seven and drops all three
+interactions. Both drop nitrogen by brightness, but they disagree on whether
+the nitrogen response changes with landscape position. Deciding which to trust on these data is a
+separate step: `fs_implant()` plants effects of known size into the same
+design, and `fs_benchmark()` scores how often each selector recovers them.
+
+# The manifest
+
+`as_orchestra_manifest()` converts a result to a manifest. The stepwise
+result is used here because it carries coefficient estimates. Its target,
+the kind of quantity the manifest reports, is `"parameters"`, and the
+`params` table has one row per candidate term.
+
+```{r manifest}
+m <- as_orchestra_manifest(res_step, run_id = "lasrosas-stepwise")
+m@inferential_target
+m@summary$headline
+m@params
+```
+
+For this method, `score` is the order of entry, with the first term in
+scoring highest and terms never entered scoring 0. `estimate` is the
+coefficient in the final model, and 0 for a term not in it. The summary
+holds the counts and the selected terms, and the metadata holds the tuning,
+here the AIC criterion. Stepwise selection on a linear model reports no
+convergence, so `converged` is `NA`.
+
+```{r summary}
+str(m@summary$metrics)
+m@metadata$tuning
+```
+
+The package reading a manifest checks its hash first, then reads it with
+`consume_manifest()`, which also refuses a contract version it does not
+accept.
+
+```{r verify}
+orchestraManifest::verify_manifest(m)$ok
+invisible(orchestraManifest::consume_manifest(m))
+```
+
+If the payload is edited after the manifest is written, the hash no longer
+matches.
+
+```{r tamper}
+tampered <- m
+p <- tampered@params
+p$selected[p$term == "nitro_x_bv"] <- TRUE
+S7::prop(tampered, "params") <- p
+orchestraManifest::verify_manifest(tampered)$ok
+```
+
+Every manifest from flexySelect is marked `"ungrounded"`, because a
+selection made on the data in hand is an estimate from those data, not a
+result checked against a known truth.
+
+```{r grounding}
+m@metadata$grounding
+```
+
+# Declines are exported too
+
+When a method cannot run on a problem, it declines with a reason code
+instead of returning an empty selection. The manifest records the decline as
+an abstention, so the package reading it stops and can report why. Here the
+replicate strips of each season are supplied as a grouping factor with a
+random intercept, which `marginal_bh` does not support. The grouping alone
+causes the decline.
+
+```{r decline}
+strip <- interaction(d$year, d$rep, drop = TRUE)
+grouped <- fs_problem(d$yield, x, groups = strip)
+res_grouped <- fs_select(grouped, "marginal_bh")
+res_grouped$message
+md <- as_orchestra_manifest(res_grouped)
+md@summary$abstained
+md@summary$abstain_reason
+```
+
+# References
+
+Anselin, L., Bongiovanni, R., & Lowenberg-DeBoer, J. (2004). A spatial
+econometric approach to the economics of site-specific nitrogen management in
+corn production. *American Journal of Agricultural Economics, 86*(3),
+675--687. https://doi.org/10.1111/j.0002-9092.2004.00610.x

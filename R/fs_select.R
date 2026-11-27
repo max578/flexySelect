@@ -37,8 +37,9 @@
 #'   `condition` (the refusal condition of a decline), `runtime` in seconds
 #'   `provenance` (the tuning in force, the seed and the versions of the
 #'   backend packages), `path` (the method's ordered candidate sets, `NULL`
-#'   when it returns none) and `nested` (the criterion curve and its counts
-#'   for a method wrapped by [fs_nested()], `NULL` otherwise).
+#'   when it returns none), `nested` (the criterion curve and its counts
+#'   for a method wrapped by [fs_nested()], `NULL` otherwise) and `terms`
+#'   (the column names of the problem's `x`, which `selected` indexes).
 #'
 #' @seealso [fs_benchmark()] runs methods over many simulations.
 #'
@@ -75,7 +76,8 @@ fs_select <- function(problem, method, ..., seed = NULL) {
   decline <- .fs_decline(problem, method)
   if (!is.null(decline)) {
     return(.new_fs_result(method$id, "declined", runtime = 0,
-      provenance = provenance, condition = decline))
+      provenance = provenance, condition = decline,
+      terms = colnames(problem$x)))
   }
 
   # Run and check the output ----------------------------------------------------
@@ -91,7 +93,8 @@ fs_select <- function(problem, method, ..., seed = NULL) {
   runtime <- proc.time()[["elapsed"]] - started
   if (inherits(out, "flexybayes_refusal")) {
     return(.new_fs_result(method$id, "declined", runtime = runtime,
-      provenance = provenance, condition = out))
+      provenance = provenance, condition = out,
+      terms = colnames(problem$x)))
   }
   .check_fs_method_output(out, ncol(problem$x), method$id)
   .new_fs_result(
@@ -105,7 +108,8 @@ fs_select <- function(problem, method, ..., seed = NULL) {
     runtime = runtime,
     provenance = provenance,
     path = out$path,
-    nested = out$nested
+    nested = out$nested,
+    terms = colnames(problem$x)
   )
 }
 
@@ -229,7 +233,8 @@ fs_select <- function(problem, method, ..., seed = NULL) {
   provenance = list(),
   condition = NULL,
   path = NULL,
-  nested = NULL
+  nested = NULL,
+  terms = NULL
 ) {
   structure(
     list(
@@ -254,7 +259,8 @@ fs_select <- function(problem, method, ..., seed = NULL) {
       runtime = runtime,
       provenance = provenance,
       path = path,
-      nested = nested
+      nested = nested,
+      terms = terms
     ),
     class = "fs_result"
   )
@@ -386,7 +392,8 @@ fs_benchmark <- function(sims, methods, seed, truth_def = NULL) {
     ),
     error = function(e) {
       .new_fs_result(method$id, "error", runtime = NA_real_,
-        provenance = list(seed = seed), condition = e)
+        provenance = list(seed = seed), condition = e,
+        terms = colnames(problem$x))
     }
   )
   result$warnings <- warnings

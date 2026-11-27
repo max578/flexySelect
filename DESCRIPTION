@@ -1,6 +1,6 @@
 Package: flexySelect
 Title: Penalised Selection over 'flexyBayes' Mixed Models
-Version: 0.1.0
+Version: 0.2.0
 Authors@R: c(
     person("Max", "Moldovan", email = "max.moldovan@adelaide.edu.au",
            role = c("aut", "cre"),
@@ -20,7 +20,8 @@ Description: Selects among candidate fixed effects of a mixed model fitted
     priors of a Bayesian reference model fitted with 'brms', projection with
     'projpred', resampling on whole units, and the decision rule, with a
     certificate of what was scored. It reads the fit through the extension
-    API of 'flexyBayes'.
+    API of 'flexyBayes', and emits a selection as an 'orchestraManifest'
+    result contract for the crop-analytics components that consume it.
 License: MIT + file LICENSE
 Depends:
     R (>= 4.1.0)
@@ -29,8 +30,9 @@ Imports:
     data.table,
     generics,
     graphics,
-    grDevices,
+    orchestraManifest (>= 0.2.0),
     parallel,
+    S7,
     stats,
     tools,
     utils
@@ -49,11 +51,13 @@ Suggests:
     callr,
     cmdstanr,
     corpcor,
+    digest,
     glinternet,
     glmmLasso,
     glmmPen,
     glmmTMB,
     glmnet,
+    grDevices,
     grpreg,
     hierNet,
     INLA,
@@ -63,6 +67,7 @@ Suggests:
     lme4,
     MASS,
     ncvreg,
+    pkgload,
     plmmr,
     plotly,
     posterior,
@@ -75,6 +80,7 @@ Suggests:
     sharp,
     SIS,
     SLOPE,
+    sn,
     sparsegl,
     sparsevb,
     splines,
@@ -85,6 +91,8 @@ Suggests:
     torch,
     varbvs,
     withr
+Remotes:
+    max578/orchestraManifest
 Additional_repositories:
     https://inla.r-inla-download.org/R/stable,
     https://stan-dev.r-universe.dev

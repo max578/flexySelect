@@ -155,8 +155,8 @@
 #'   d <- data.frame(site = factor(rep(1:6, each = 5)), x1 = rnorm(30),
 #'                   x2 = rnorm(30))
 #'   d$y <- 1 + 0.5 * d$x1 + rnorm(6)[d$site] + rnorm(30)
-#'   base <- flexybayes(y ~ 1, random = ~site, data = d, backend = "inla",
-#'                      verbose = FALSE)
+#'   base <- flexyBayes::flexybayes(y ~ 1, random = ~site, data = d,
+#'     backend = "inla", verbose = FALSE)
 #'   sel <- fb_select(base, ~ x1 + x2, workflow = "unpenalized_benchmark",
 #'                    resamples = fb_resamples(unit = ~site, v = 3L),
 #'                    seed = 1L, keep_fold_data = TRUE)
@@ -250,8 +250,8 @@ fb_select_fold_data <- function(x, folds = NULL) {
 #'   d <- data.frame(site = factor(rep(1:6, each = 5)), x1 = rnorm(30),
 #'                   x2 = rnorm(30))
 #'   d$y <- 1 + 0.5 * d$x1 + rnorm(6)[d$site] + rnorm(30)
-#'   base <- flexybayes(y ~ 1, random = ~site, data = d, backend = "inla",
-#'                      verbose = FALSE)
+#'   base <- flexyBayes::flexybayes(y ~ 1, random = ~site, data = d,
+#'     backend = "inla", verbose = FALSE)
 #'   sel <- fb_select(
 #'     base, ~ x1 + x2,
 #'     penalty = fb_penalty(term(everything()) ~
@@ -407,8 +407,8 @@ fb_select_path <- function(x,
 #'   d <- data.frame(site = factor(rep(1:6, each = 5)), x1 = rnorm(30),
 #'                   x2 = rnorm(30))
 #'   d$y <- 1 + 0.5 * d$x1 + rnorm(6)[d$site] + rnorm(30)
-#'   base <- flexybayes(y ~ 1, random = ~site, data = d, backend = "inla",
-#'                      verbose = FALSE)
+#'   base <- flexyBayes::flexybayes(y ~ 1, random = ~site, data = d,
+#'     backend = "inla", verbose = FALSE)
 #'   sel <- fb_select(base, ~ x1 + x2, workflow = "unpenalized_benchmark",
 #'                    resamples = fb_resamples(unit = ~site, v = 3L),
 #'                    seed = 1L, keep_fold_data = TRUE)
