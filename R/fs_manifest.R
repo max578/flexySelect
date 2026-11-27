@@ -5,19 +5,18 @@
 # `inferential_target = "parameters"`: one row per candidate term in
 # `params`, the headline and counts in the typed summary, the method's tuning,
 # seed and backend versions in `metadata`. A declined or failed selection
-# still emits a manifest, marked abstained with its reason code, so the
-# lineage of a refusal survives the hand-over. The payload is integrity-hashed
-# by the contract's own `manifest_data_hash()`.
+# still emits a manifest, marked abstained with its reason code. The payload
+# is integrity-hashed by the contract's own `manifest_data_hash()`.
 
 #' Emit a selection result as an orchestra manifest
 #'
 #' @description
 #' The method of `orchestraManifest::as_orchestra_manifest()` for an
 #' [fs_select()] result. It writes the selection into the shared result
-#' contract of the crop-analytics orchestra, so that a downstream component
-#' reads which candidate terms were chosen, by which method under which
-#' tuning, and can check with `orchestraManifest::verify_manifest()` that the
-#' payload has not changed since it was emitted.
+#' contract of the crop-analytics orchestra: which candidate terms were
+#' chosen, by which method and under which tuning. Whoever reads it can check
+#' with `orchestraManifest::verify_manifest()` that the payload has not
+#' changed since it was written.
 #'
 #' The manifest has `inferential_target = "parameters"`. Its `params` table
 #' holds one row per candidate term: `index` (the column of the problem's

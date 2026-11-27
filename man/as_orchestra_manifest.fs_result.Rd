@@ -18,10 +18,10 @@ An \code{orchestraManifest::orchestra_manifest}.
 \description{
 The method of \code{orchestraManifest::as_orchestra_manifest()} for an
 \code{\link[=fs_select]{fs_select()}} result. It writes the selection into the shared result
-contract of the crop-analytics orchestra, so that a downstream component
-reads which candidate terms were chosen, by which method under which
-tuning, and can check with \code{orchestraManifest::verify_manifest()} that the
-payload has not changed since it was emitted.
+contract of the crop-analytics orchestra: which candidate terms were
+chosen, by which method and under which tuning. Whoever reads it can check
+with \code{orchestraManifest::verify_manifest()} that the payload has not
+changed since it was written.
 
 The manifest has \code{inferential_target = "parameters"}. Its \code{params} table
 holds one row per candidate term: \code{index} (the column of the problem's
