@@ -75,5 +75,6 @@ test_that("the selection vocabulary is registered under flexySelect", {
   expect_true("causal_clone_mode_not_null" %in% sel)
   expect_true("causal_treatment_not_found" %in% sel)
   expect_true("causal_treatment_levels_unsupported" %in% sel)
-  expect_equal(length(sel), 83L)
+  expect_true("causal_effect_grid_invalid" %in% sel)
+  expect_equal(length(sel), 84L)
 })

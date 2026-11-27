@@ -179,4 +179,19 @@
     plan_field = "fs_from_clone",
     since_version = "0.2.0.9000"
   )
+
+  .register_selection_refusal(
+    reason_code = "causal_effect_grid_invalid",
+    description = paste0(
+      "fs_plant(): the planted effect, its shape, the group share or the ",
+      "residual correlation is outside what can be planted: one or two ",
+      "finite effects, a known shape (\"rise\" or \"none\" for a ",
+      "two-valued treatment), r2_group in [0, 1), and rho in (-1, 1) and ",
+      "zero for one outcome."
+    ),
+    message_template = "fs_plant(): %s",
+    registered_in_adr = "plan/causal_regimes_plan_v0.1_2026-11-26.md section 3",
+    plan_field = "fs_plant",
+    since_version = "0.2.0.9000"
+  )
 }

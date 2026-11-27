@@ -7,6 +7,15 @@
   and on the complete cases. New refusal codes:
   `causal_clone_mode_not_null`, `causal_treatment_not_found` and
   `causal_treatment_levels_unsupported`.
+* `fs_plant()` plants a known treatment effect on kept predictors: a
+  shift for a two-valued treatment, or a dose curve (rise, plateau,
+  optimum or none) for a numeric dose with three or more levels, on one
+  outcome or on two outcomes with correlated residuals, such as yield and
+  grain protein. `fs_effect()` estimates the planted contrasts with `lm()`
+  or `lme4::lmer()` under no adjustment, all covariates or a selection, on
+  all rows or the complete cases, and `fs_effect_ademp()` reports bias,
+  empirical SE, MSE, coverage and rejection with their Monte Carlo SEs.
+  New refusal code: `causal_effect_grid_invalid`.
 
 # flexySelect 0.2.0
 
