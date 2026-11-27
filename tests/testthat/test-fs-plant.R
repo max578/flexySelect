@@ -184,6 +184,57 @@ test_that("the Monte Carlo SEs follow Morris et al. (2019) Table 6", {
   expect_equal(a$coverage, 0.5)
   expect_equal(a$coverage_mcse, sqrt(0.25 / 4))
   expect_equal(a$rejection, 0.5)
+  # MSE 0.375 is under twice its SE (0.433), so the RMSE SE is withheld.
+  expect_equal(a$rmse, sqrt(0.375))
+  expect_true(is.na(a$rmse_mcse))
+})
+
+test_that("the RMSE SE is the delta-method value where the MSE is clear of 0", {
+  # Truth 0: squared errors 1, 1, 1, 1.44, MSE 1.11, SE 0.11.
+  e <- data.frame(outcome = "y", level = "b", adjust = "none", rows = "all",
+    truth = 0, estimate = c(1, 1, 1, 1.2), lower = -1, upper = 2,
+    p_global = 0.5)
+  a <- fs_effect_ademp(e)
+  expect_equal(a$mse_mcse, 0.11)
+  expect_equal(a$rmse, sqrt(1.11))
+  expect_equal(a$rmse_mcse, 0.11 / (2 * sqrt(1.11)))
+  # Every estimate on the truth: MSE 0 and no SE to divide by.
+  e$estimate <- 0
+  a <- fs_effect_ademp(e)
+  expect_equal(a$rmse, 0)
+  expect_true(is.na(a$rmse_mcse))
+})
+
+test_that("the RMSE SE matches the spread of the RMSE over repeated cells", {
+  skip_on_cran()
+  # Oracle: the SD of the RMSE across 500 independent cells of 200
+  # least-squares replicates, against the median reported SE. Tolerance set
+  # before the first run: within 10% (the SD of 500 draws has a relative SE
+  # of about 1 / sqrt(2 * 499), 3.2%). The biased cell is the one that
+  # tells this SE from EmpSE / sqrt(2(n - 1)), which agrees with it at no bias.
+  n_obs <- 60L
+  for (bias in c(0, 0.25)) {
+    set.seed(20261128)
+    X <- cbind(1, rep(0:1, each = n_obs / 2L), stats::rnorm(n_obs))
+    truth <- 0.5
+    true_rmse <- sqrt(solve(crossprod(X))[2L, 2L] + bias^2)
+    cells <- vapply(seq_len(500L), function(i) {
+      est <- vapply(seq_len(200L), function(j) {
+        y <- drop(X %*% c(1, truth, 0.3)) + stats::rnorm(n_obs)
+        stats::.lm.fit(X, y)$coefficients[2L]
+      }, numeric(1))
+      a <- fs_effect_ademp(data.frame(outcome = "y", level = "b",
+        adjust = "none", rows = "all", truth = truth - bias, estimate = est,
+        lower = -Inf, upper = Inf, p_global = 1))
+      c(a$rmse, a$rmse_mcse)
+    }, numeric(2))
+    sd_rmse <- stats::sd(cells[1L, ])
+    expect_false(anyNA(cells[2L, ]))
+    expect_lt(abs(stats::median(cells[2L, ]) / sd_rmse - 1), 0.10)
+    # Jensen bias of the square root is about -RMSE / (4 * 200) at no bias,
+    # well inside the Monte Carlo error of the mean RMSE.
+    expect_lt(abs(mean(cells[1L, ]) - true_rmse), 3 * sd_rmse / sqrt(500))
+  }
 })
 
 test_that("adjusting for selected columns fits those columns", {

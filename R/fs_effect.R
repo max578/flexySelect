@@ -227,6 +227,15 @@ fs_effect <- function(
 #' \eqn{\sqrt{\hat p(1 - \hat p) / n_{sim}}}. The rejection rate is of the
 #' global test at `alpha`, so it is the same on every level of an outcome.
 #'
+#' The RMSE is \eqn{\sqrt{\widehat{MSE}}}. Table 6 gives no Monte Carlo SE
+#' for it, so its SE is the first-order delta-method value
+#' \eqn{\widehat{SE}(\widehat{MSE}) / (2\sqrt{\widehat{MSE}})}, reported as
+#' `NA` when \eqn{\widehat{MSE}} is less than twice its own Monte Carlo SE,
+#' where that approximation fails. The square root of a mean underestimates
+#' the true RMSE slightly, by about \eqn{\mathrm{Var}(\widehat{MSE}) /
+#' (8\,MSE^{3/2})}. With normal errors and no bias that is a relative
+#' \eqn{1/(4 n_{sim})}, 0.125% at 200 replicates.
+#'
 #' When `effects` carries residual correlations, rows with `level`
 #' `"residual correlation"` give their mean, bias and empirical SE.
 #'
@@ -235,7 +244,8 @@ fs_effect <- function(
 #'
 #' @returns A data frame with one row per outcome, level, adjustment and row
 #'   set: `outcome`, `level`, `adjust`, `rows`, `n_sim`, `truth`, `bias`,
-#'   `bias_mcse`, `emp_se`, `emp_se_mcse`, `mse`, `mse_mcse`, `coverage`,
+#'   `bias_mcse`, `emp_se`, `emp_se_mcse`, `mse`, `mse_mcse`, `rmse`,
+#'   `rmse_mcse`, `coverage`,
 #'   `coverage_mcse`, `rejection` and `rejection_mcse`.
 #'
 #' @references
@@ -290,7 +300,7 @@ fs_effect_ademp <- function(effects, alpha = 0.05) {
 
 
 #' Bias, empirical SE and MSE with their Monte Carlo SEs (Morris et al.
-#' 2019, Table 6)
+#' 2019, Table 6), and the RMSE with a delta-method SE
 #' @noRd
 #' @keywords internal
 .fs_perf_continuous <- function(th, truth) {
@@ -303,12 +313,22 @@ fs_effect_ademp <- function(effects, alpha = 0.05) {
   emp_se <- sqrt(sum(dev2) / (n - 1))
   sq_err <- (th - truth)^2
   mse <- mean(sq_err)
+  mse_mcse <- sqrt(sum((sq_err - mse)^2) / (n * (n - 1)))
+  rmse <- sqrt(mse)
+  # First-order delta method; not reported where it is not reliable.
+  rmse_mcse <- if (mse > 0 && mse >= 2 * mse_mcse) {
+    mse_mcse / (2 * rmse)
+  } else {
+    NA_real_
+  }
   data.frame(
     bias = mean(th) - truth,
     bias_mcse = sqrt(sum(dev2) / (n * (n - 1))),
     emp_se = emp_se,
     emp_se_mcse = emp_se / sqrt(2 * (n - 1)),
     mse = mse,
-    mse_mcse = sqrt(sum((sq_err - mse)^2) / (n * (n - 1)))
+    mse_mcse = mse_mcse,
+    rmse = rmse,
+    rmse_mcse = rmse_mcse
   )
 }

@@ -14,7 +14,8 @@ fs_effect_ademp(effects, alpha = 0.05)
 \value{
 A data frame with one row per outcome, level, adjustment and row
 set: \code{outcome}, \code{level}, \code{adjust}, \code{rows}, \code{n_sim}, \code{truth}, \code{bias},
-\code{bias_mcse}, \code{emp_se}, \code{emp_se_mcse}, \code{mse}, \code{mse_mcse}, \code{coverage},
+\code{bias_mcse}, \code{emp_se}, \code{emp_se_mcse}, \code{mse}, \code{mse_mcse}, \code{rmse},
+\code{rmse_mcse}, \code{coverage},
 \code{coverage_mcse}, \code{rejection} and \code{rejection_mcse}.
 }
 \description{
@@ -34,6 +35,15 @@ the MSE \eqn{\sqrt{\sum[(\hat\theta_i - \theta)^2 - \widehat{MSE}]^2 /
 (n_{sim}(n_{sim} - 1))}}, and for coverage and rejection
 \eqn{\sqrt{\hat p(1 - \hat p) / n_{sim}}}. The rejection rate is of the
 global test at \code{alpha}, so it is the same on every level of an outcome.
+
+The RMSE is \eqn{\sqrt{\widehat{MSE}}}. Table 6 gives no Monte Carlo SE
+for it, so its SE is the first-order delta-method value
+\eqn{\widehat{SE}(\widehat{MSE}) / (2\sqrt{\widehat{MSE}})}, reported as
+\code{NA} when \eqn{\widehat{MSE}} is less than twice its own Monte Carlo SE,
+where that approximation fails. The square root of a mean underestimates
+the true RMSE slightly, by about \eqn{\mathrm{Var}(\widehat{MSE}) /
+(8\,MSE^{3/2})}. With normal errors and no bias that is a relative
+\eqn{1/(4 n_{sim})}, 0.125\% at 200 replicates.
 
 When \code{effects} carries residual correlations, rows with \code{level}
 \code{"residual correlation"} give their mean, bias and empirical SE.

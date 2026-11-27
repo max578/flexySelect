@@ -14,7 +14,9 @@
   grain protein. `fs_effect()` estimates the planted contrasts with `lm()`
   or `lme4::lmer()` under no adjustment, all covariates or a selection, on
   all rows or the complete cases, and `fs_effect_ademp()` reports bias,
-  empirical SE, MSE, coverage and rejection with their Monte Carlo SEs.
+  empirical SE, MSE, RMSE, coverage and rejection with their Monte Carlo
+  SEs. The RMSE's SE is a delta-method value and is `NA` where the MSE is
+  under twice its own SE.
   New refusal code: `causal_effect_grid_invalid`.
 
 # flexySelect 0.2.0
