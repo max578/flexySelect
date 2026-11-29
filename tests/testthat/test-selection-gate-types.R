@@ -121,7 +121,7 @@ test_that("a base carrying us(env):site refuses before any fold runs", {
 
 test_that("a base carrying fa(env, k):site refuses before any fold runs", {
   d <- fb_sel_gate_types_data()
-  base <- fb_sel_gate_asreml_base(~ fa(env, 2):id(site), d)
+  base <- fb_sel_gate_asreml_base(~ fa(env, 1):id(site), d)
   expect_error(
     .fb_select_gate(base),
     class = "flexybayes_refusal_selection_base_not_allowlisted"
