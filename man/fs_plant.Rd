@@ -5,20 +5,22 @@
 \title{Plant a known treatment effect on kept predictors}
 \usage{
 fs_plant(
-  x,
+  x = NULL,
   treatment = NULL,
   effect = 0,
   shape = c("rise", "plateau", "optimum", "none"),
   groups = NULL,
   r2_group = 0,
   rho = 0,
-  seed
+  seed,
+  regime = NULL,
+  n = NULL
 )
 }
 \arguments{
 \item{x}{A numeric matrix of predictors, or an \code{fs_clone_data} from
 \code{\link[=fs_from_clone]{fs_from_clone()}}, which also supplies the treatment, the groups and
-the complete-case set.}
+the complete-case set. \code{NULL} with \code{regime}.}
 
 \item{treatment}{The treatment, one value per row of \code{x}. Taken from \code{x}
 when it is an \code{fs_clone_data}.}
@@ -40,6 +42,12 @@ takes \code{"rise"} or \code{"none"}.}
 outcome.}
 
 \item{seed}{Integer seed. The caller's random-number state is put back.}
+
+\item{regime}{An \code{fs_regime}, or the name of a preset of \code{\link[=fs_regimes]{fs_regimes()}},
+to draw every node of. The other arguments except \code{n} and \code{seed} are
+then left at their defaults.}
+
+\item{n}{Number of rows to draw from \code{regime}.}
 }
 \value{
 An object of class \code{fs_sim} whose problem holds the first
@@ -82,6 +90,20 @@ no order.
 \strong{Truth.} \code{truth$causal} holds the treatment, its levels, the planted
 contrast of every level against the lowest for each outcome, the shapes,
 \code{rho}, the outcome matrix and the clone's complete-case set.
+
+\strong{A generated regime.} With \code{regime}, from \code{\link[=fs_regime]{fs_regime()}} or a preset
+name, and \code{x} and \code{treatment} left \code{NULL}, every node of the regime is
+drawn in causal order: the treatment is a generated node here, the one
+case in which it is drawn. The observed nodes other than the treatment
+and the outcome become the columns of \code{x}, the candidate controls. The
+truth's support is the controls with an edge into the outcome, with
+their coefficients as \code{beta}, so selectors and \code{\link[=fs_score]{fs_score()}} run as on
+any draw. \code{truth$causal} holds the continuous treatment, the estimand
+and its value as the planted \code{"slope"}, the regime, the role table, the
+first valid adjustment set (or \code{NULL}) and any node on which the sample
+is selected. With a selection, rows are drawn until \code{n} of them have the
+node within the band the regime states, and that node is always
+adjusted for by \code{\link[=fs_effect]{fs_effect()}}.
 }
 \examples{
 x <- matrix(stats::rnorm(400L), ncol = 2L)

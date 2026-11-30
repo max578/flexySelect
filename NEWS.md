@@ -18,6 +18,32 @@
   SEs. The RMSE's SE is a delta-method value and is `NA` where the MSE is
   under twice its own SE.
   New refusal code: `causal_effect_grid_invalid`.
+* `fs_regime()` reads a dagitty graph with standardised path coefficients
+  as a linear Gaussian model, and returns its estimand (total or direct
+  effect), whether adjustment identifies it, the population coefficient of
+  the treatment under any set of controls, and the causal role of each
+  observed node under two label sets. `fs_regimes()` lists 26 presets:
+  the 18 models and two variations of Cinelli, Forney and Pearl (2024),
+  Pearl's (2010) bias amplifier, the M- and butterfly structures of Ding
+  and Miratrix (2015), VanderWeele's (2010) mediator-outcome confounder,
+  and the regularisation-induced confounding cell of Hahn et al. (2018).
+  `fs_plant(regime =)` draws every node of a regime, `fs_effect()` gains a
+  continuous treatment and `adjust = "valid"`, and `fs_score(by = "role")`
+  reports how often a selection keeps each role, its nominal
+  false-discovery proportion and its harmful selections. 'dagitty' is
+  suggested. New refusal codes: `causal_regime_invalid`,
+  `causal_regime_infeasible` and `causal_effect_not_identified`.
+* `fs_adjustment()` gives the population cost of adjusting for each set of
+  controls in a regime: the treatment's coefficient and its bias, whether
+  the set is valid, and the variance of the least-squares estimate,
+  asymptotic and exact at a stated sample size, with the RMSE. It marks
+  the optimal valid set of Henckel, Perkovic and Maathuis (2022). The
+  preset `near_instrument` is a confounder with a strong effect on the
+  treatment and a weak one on the outcome, the linear form of Brookhart et
+  al. (2006, experiment 2). `fs_score(by = "role")` adds the exact cost of
+  each replicate's choice, its bias and its variance relative to the
+  optimal set, so a kept instrument shows as lost precision, or as bias
+  when a confounder is hidden.
 
 # flexySelect 0.2.0
 

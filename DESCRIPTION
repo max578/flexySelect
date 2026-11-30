@@ -51,6 +51,7 @@ Suggests:
     callr,
     cmdstanr,
     corpcor,
+    dagitty,
     digest,
     glinternet,
     glmmLasso,

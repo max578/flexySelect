@@ -194,4 +194,48 @@
     plan_field = "fs_plant",
     since_version = "0.2.0.9000"
   )
+
+  .register_selection_refusal(
+    reason_code = "causal_regime_invalid",
+    description = paste0(
+      "fs_regime(): the graph cannot be read as a causal regime: it does ",
+      "not parse, has an undirected edge or a cycle, lacks the treatment or ",
+      "outcome as observed nodes, or its coefficients are missing, extra or ",
+      "not finite."
+    ),
+    message_template = "fs_regime(): %s",
+    registered_in_adr = "plan/causal_m2m3_plan_v0.1_2026-11-28.md section 2",
+    plan_field = "fs_regime",
+    since_version = "0.2.0.9000"
+  )
+
+  .register_selection_refusal(
+    reason_code = "causal_regime_infeasible",
+    description = paste0(
+      "fs_regime(): the parents of a node would explain a variance of 1 or ",
+      "more, so the node cannot be scaled to unit variance and the ",
+      "coefficients are not standardised path coefficients."
+    ),
+    message_template = paste0(
+      "fs_regime(): the parents of %s explain a variance of 1 or more."
+    ),
+    registered_in_adr = "plan/causal_m2m3_plan_v0.1_2026-11-28.md section 2",
+    plan_field = "fs_regime",
+    since_version = "0.2.0.9000"
+  )
+
+  .register_selection_refusal(
+    reason_code = "causal_effect_not_identified",
+    description = paste0(
+      "fs_effect(): `adjust = \"valid\"` asks for an adjustment set, and ",
+      "the regime's estimand has none, so no adjusted fit estimates it. ",
+      "Such a cell is generated and scored but never ranked."
+    ),
+    message_template = paste0(
+      "fs_effect(): the %s effect in regime `%s` has no valid adjustment set."
+    ),
+    registered_in_adr = "plan/causal_m2m3_plan_v0.1_2026-11-28.md section 2",
+    plan_field = "fs_effect",
+    since_version = "0.2.0.9000"
+  )
 }

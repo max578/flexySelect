@@ -14,7 +14,8 @@ fs_score(
   truth_def = NULL,
   window = 1L,
   threshold = 0.5,
-  proxy_rule = c("causal", "predictive")
+  proxy_rule = c("causal", "predictive"),
+  by = c("truth", "role")
 )
 }
 \arguments{
@@ -44,11 +45,15 @@ and \code{"cluster"}, or \code{NULL} for the default described in Details.}
 
 \item{proxy_rule}{One or more of \code{"causal"}, \code{"predictive"} and
 \code{"excluded"}, used when a simulation holds a hidden confounder.}
+
+\item{by}{\code{"truth"} to score against the truth's support, or \code{"role"} to
+score against the causal roles of a regime.}
 }
 \value{
 An object of class \code{fs_score}: a list with \code{table}, one row per
 replicate and definition with the metrics as columns, and \code{summary},
-one row per definition and metric with \code{mean}, \code{mcse} and \code{n}.
+one row per definition and metric with \code{mean}, \code{mcse} and \code{n}. With
+\code{by = "role"}, an \code{fs_role_score} as described in Details.
 }
 \description{
 Counts true and false positives of a selection under a stated definition
@@ -103,6 +108,28 @@ selected. With \code{pairs} as well, \code{pair_tpr} and \code{pair_fdp} score t
 selected pairs.
 \code{auprc}, \code{brier} and \code{l2_error} do not depend on \code{truth_def} and are
 reported under \code{"exact"} only.
+
+\strong{By causal role.} With \code{by = "role"}, each simulation must be drawn
+from a regime (see \code{\link[=fs_regime]{fs_regime()}} and \code{\link[=fs_plant]{fs_plant()}}), and the selection is
+scored against the causal role of each candidate control instead of the
+truth's support. For each label set (\code{"disjunctive"} and \code{"hahn"}) and
+role, \code{kept} is the share of that role's columns the selection holds.
+Beside it, for each replicate, \code{fdp} is the nominal false-discovery
+proportion against \code{truth$support} (the controls with an edge into the
+outcome), and \code{harmful} is the number of selected columns whose role is
+dropped under the label set. A knockoff or stability selection can
+control the first while scoring badly on the second, since a collider or
+mediator depends on the outcome given the others. The cost of each
+replicate's choice is exact: \code{bias} is the population bias of the
+treatment's coefficient when the selected set is adjusted for, and
+\code{var_ratio} its asymptotic variance over that of the optimal valid set
+(see \code{\link[=fs_adjustment]{fs_adjustment()}}), \code{NA} when the regime has none. A selected
+instrument shows as a \code{var_ratio} above 1 with no bias when every
+confounder is observed, and as bias when one is hidden. The result is an
+\code{fs_role_score}: \code{table} holds one row per replicate, label set and role,
+\code{errors} one row per replicate and label set, \code{cost} one row per
+replicate, and \code{summary} the mean, Monte Carlo SE and count of each, as
+below.
 
 \strong{Replicates.} Given lists, each simulation is scored with its own
 selection. The summary holds, for every definition and metric, the mean

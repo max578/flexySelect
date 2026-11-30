@@ -6,7 +6,7 @@
 \usage{
 fs_effect(
   sims,
-  adjust = c("none", "all", "selected"),
+  adjust = c("none", "all", "selected", "valid"),
   selections = NULL,
   rows = c("all", "complete"),
   level = 0.95
@@ -15,7 +15,7 @@ fs_effect(
 \arguments{
 \item{sims}{An \code{fs_sim} from \code{\link[=fs_plant]{fs_plant()}}, or a list of them.}
 
-\item{adjust}{\code{"none"}, \code{"all"} or \code{"selected"}.}
+\item{adjust}{\code{"none"}, \code{"all"}, \code{"selected"} or \code{"valid"}.}
 
 \item{selections}{With \code{adjust = "selected"}, a list with one element per
 simulation: the selected columns.}
@@ -39,15 +39,22 @@ level against the lowest beside its planted value.
 }
 \details{
 The treatment enters as a factor, so every level has its own contrast
-whatever the planted shape. The reference fit is \code{\link[stats:lm]{stats::lm()}}, or
+whatever the planted shape. The continuous treatment of a generated
+regime (see \code{\link[=fs_regime]{fs_regime()}}) enters as a number, and its one estimate is
+the slope, at level \code{"slope"}, against the regime's estimand. The
+reference fit is \code{\link[stats:lm]{stats::lm()}}, or
 \code{lme4::lmer()} (REML) with a random intercept for the groups. Intervals
 are \eqn{t} intervals for \code{lm()} and Wald intervals for \code{lmer()}. The
 global test of no treatment effect is the Wald test on all contrasts
 together: an \eqn{F} test for \code{lm()}, \eqn{\chi^2} for \code{lmer()}.
 
 \code{adjust} chooses the covariates: \code{"none"}, \code{"all"} the columns of \code{x},
-or \code{"selected"} those in \code{selections}, one element per simulation, as
-column indices or names (for example the \code{selected} of \code{\link[=fs_select]{fs_select()}}).
+\code{"selected"} those in \code{selections}, one element per simulation, as
+column indices or names (for example the \code{selected} of \code{\link[=fs_select]{fs_select()}}),
+or, for a generated regime, \code{"valid"}, the first adjustment set of
+\code{dagitty::adjustmentSets()}. A regime whose estimand has no valid set is
+declined under \code{"valid"}. A node on which a regime's sample is selected
+is adjusted for under every choice.
 \code{rows = "complete"} fits on the clone's complete cases only, for the
 sensitivity analysis of imputed covariates.
 

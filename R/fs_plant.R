@@ -43,9 +43,23 @@
 #' contrast of every level against the lowest for each outcome, the shapes,
 #' `rho`, the outcome matrix and the clone's complete-case set.
 #'
+#' **A generated regime.** With `regime`, from [fs_regime()] or a preset
+#' name, and `x` and `treatment` left `NULL`, every node of the regime is
+#' drawn in causal order: the treatment is a generated node here, the one
+#' case in which it is drawn. The observed nodes other than the treatment
+#' and the outcome become the columns of `x`, the candidate controls. The
+#' truth's support is the controls with an edge into the outcome, with
+#' their coefficients as `beta`, so selectors and [fs_score()] run as on
+#' any draw. `truth$causal` holds the continuous treatment, the estimand
+#' and its value as the planted `"slope"`, the regime, the role table, the
+#' first valid adjustment set (or `NULL`) and any node on which the sample
+#' is selected. With a selection, rows are drawn until `n` of them have the
+#' node within the band the regime states, and that node is always
+#' adjusted for by [fs_effect()].
+#'
 #' @param x A numeric matrix of predictors, or an `fs_clone_data` from
 #'   [fs_from_clone()], which also supplies the treatment, the groups and
-#'   the complete-case set.
+#'   the complete-case set. `NULL` with `regime`.
 #' @param treatment The treatment, one value per row of `x`. Taken from `x`
 #'   when it is an `fs_clone_data`.
 #' @param effect Planted effect in outcome standard deviations: one value
@@ -60,6 +74,10 @@
 #' @param rho Correlation of the two outcomes' residuals. Zero for one
 #'   outcome.
 #' @param seed Integer seed. The caller's random-number state is put back.
+#' @param regime An `fs_regime`, or the name of a preset of [fs_regimes()],
+#'   to draw every node of. The other arguments except `n` and `seed` are
+#'   then left at their defaults.
+#' @param n Number of rows to draw from `regime`.
 #'
 #' @returns An object of class `fs_sim` whose problem holds the first
 #'   outcome, and whose truth carries `causal` as described in Details.
@@ -76,15 +94,44 @@
 #'
 #' @export
 fs_plant <- function(
-  x,
+  x = NULL,
   treatment = NULL,
   effect = 0,
   shape = c("rise", "plateau", "optimum", "none"),
   groups = NULL,
   r2_group = 0,
   rho = 0,
-  seed
+  seed,
+  regime = NULL,
+  n = NULL
 ) {
+  if (missing(seed) || !is.numeric(seed) || length(seed) != 1L ||
+      is.na(seed)) {
+    stop(call. = FALSE, "fs_plant(): `seed` must be one whole number.")
+  }
+  if (!is.null(regime)) {
+    if (!is.null(x) || !is.null(treatment) || !is.null(groups) ||
+        !missing(effect) || !missing(shape) || !missing(r2_group) ||
+        !missing(rho)) {
+      stop(call. = FALSE, "fs_plant(): a generated regime takes only ",
+        "`regime`, `n` and `seed`.")
+    }
+    if (is.character(regime)) {
+      regime <- fs_regime(regime)
+    }
+    if (!inherits(regime, "fs_regime")) {
+      stop(call. = FALSE, "fs_plant(): `regime` must be an fs_regime or the ",
+        "name of a preset.")
+    }
+    if (!.fs_is_count(n, 2L)) {
+      stop(call. = FALSE, "fs_plant(): `n` must be a whole number of at ",
+        "least 2.")
+    }
+    return(.fs_plant_regime(regime, as.integer(n), seed))
+  }
+  if (!is.null(n)) {
+    stop(call. = FALSE, "fs_plant(): `n` belongs to a generated regime.")
+  }
   complete <- NULL
   if (inherits(x, "fs_clone_data")) {
     if (!is.null(treatment) || !is.null(groups)) {
@@ -108,10 +155,6 @@ fs_plant <- function(
   if (!is.null(groups) && (length(groups) != n || anyNA(groups))) {
     stop(call. = FALSE, "fs_plant(): `groups` must have one non-missing ",
       "value per row of `x`.")
-  }
-  if (missing(seed) || !is.numeric(seed) || length(seed) != 1L ||
-      is.na(seed)) {
-    stop(call. = FALSE, "fs_plant(): `seed` must be one whole number.")
   }
   shape <- if (missing(shape)) "rise" else shape
   plan <- .fs_plant_plan(treatment, effect, shape, r2_group, rho)
@@ -175,7 +218,7 @@ fs_plant <- function(
 }
 
 
-#' The dose-response shapes, on the dose rescaled to [0, 1]
+#' The dose-response shapes, on the dose rescaled to the unit interval
 #' @noRd
 #' @keywords internal
 .fs_dose_shape <- function(u, shape) {
@@ -246,4 +289,81 @@ fs_plant <- function(
   }
   list(effect = unname(effect), outcomes = outcomes, shape = shape,
     levels = as.character(values), level_u = level_u, u = u, dose = dose)
+}
+
+
+#' Draw every node of a regime; keep rows in a selection band if it has one
+#' @noRd
+#' @keywords internal
+.fs_plant_regime <- function(r, n, seed) {
+  nodes <- r$nodes
+  B <- r$B
+  noise_sd <- sqrt(r$resid)
+  sel <- r$select
+  draw <- function(m) {
+    z <- matrix(stats::rnorm(m * length(nodes)), nrow = m,
+      dimnames = list(NULL, nodes))
+    for (v in nodes) {
+      pa <- which(B[, v] != 0)
+      z[, v] <- noise_sd[[v]] * z[, v]
+      if (length(pa)) {
+        z[, v] <- z[, v] + drop(z[, pa, drop = FALSE] %*% B[pa, v])
+      }
+    }
+    z
+  }
+  data <- .fb_sel_with_seed(seed, {
+    if (is.null(sel)) {
+      draw(n)
+    } else {
+      # Every node has variance 1, so the share of rows in the band is known.
+      p_keep <- stats::pnorm(sel$value + sel$width) -
+        stats::pnorm(sel$value - sel$width)
+      kept <- NULL
+      while (is.null(kept) || nrow(kept) < n) {
+        z <- draw(ceiling(1.2 * (n - NROW(kept)) / p_keep) + 100L)
+        z <- z[abs(z[, sel$node] - sel$value) < sel$width, , drop = FALSE]
+        kept <- rbind(kept, z)
+      }
+      kept[seq_len(n), , drop = FALSE]
+    }
+  })
+
+  cand <- r$roles$node
+  y <- unname(data[, r$outcome])
+  beta <- unname(B[cand, r$outcome])
+  pa_y <- which(B[, r$outcome] != 0)
+  eta <- if (length(pa_y)) {
+    drop(data[, pa_y, drop = FALSE] %*% B[pa_y, r$outcome])
+  } else {
+    rep(0, n)
+  }
+  truth <- .new_fs_truth(
+    support = which(beta != 0),
+    beta = beta,
+    intercept = 0,
+    variance = list(residual = r$resid[[r$outcome]]),
+    spec = list(mode = "regime", regime = r$name %||% "graph", n = n,
+      seed = seed),
+    eta = unname(eta)
+  )
+  truth$causal <- list(
+    treatment = unname(data[, r$treatment]),
+    levels = character(0L),
+    dose = FALSE,
+    continuous = TRUE,
+    contrast = data.frame(outcome = r$outcome, level = "slope",
+      truth = r$effect, stringsAsFactors = FALSE),
+    shape = NULL,
+    rho = 0,
+    y = matrix(y, ncol = 1L, dimnames = list(NULL, r$outcome)),
+    complete = NULL,
+    regime = r,
+    roles = r$roles,
+    estimand = r$estimand,
+    valid = if (r$identified) r$sets[[1L]] else NULL,
+    always = sel$node
+  )
+  x <- data[, cand, drop = FALSE]
+  .new_fs_sim(fs_problem(y = y, x = x), truth)
 }

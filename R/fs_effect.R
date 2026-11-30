@@ -14,15 +14,22 @@
 #'
 #' @details
 #' The treatment enters as a factor, so every level has its own contrast
-#' whatever the planted shape. The reference fit is [stats::lm()], or
+#' whatever the planted shape. The continuous treatment of a generated
+#' regime (see [fs_regime()]) enters as a number, and its one estimate is
+#' the slope, at level `"slope"`, against the regime's estimand. The
+#' reference fit is [stats::lm()], or
 #' `lme4::lmer()` (REML) with a random intercept for the groups. Intervals
 #' are \eqn{t} intervals for `lm()` and Wald intervals for `lmer()`. The
 #' global test of no treatment effect is the Wald test on all contrasts
 #' together: an \eqn{F} test for `lm()`, \eqn{\chi^2} for `lmer()`.
 #'
 #' `adjust` chooses the covariates: `"none"`, `"all"` the columns of `x`,
-#' or `"selected"` those in `selections`, one element per simulation, as
-#' column indices or names (for example the `selected` of [fs_select()]).
+#' `"selected"` those in `selections`, one element per simulation, as
+#' column indices or names (for example the `selected` of [fs_select()]),
+#' or, for a generated regime, `"valid"`, the first adjustment set of
+#' `dagitty::adjustmentSets()`. A regime whose estimand has no valid set is
+#' declined under `"valid"`. A node on which a regime's sample is selected
+#' is adjusted for under every choice.
 #' `rows = "complete"` fits on the clone's complete cases only, for the
 #' sensitivity analysis of imputed covariates.
 #'
@@ -30,7 +37,7 @@
 #' simulation is returned in the attribute `"resid_cor"`.
 #'
 #' @param sims An `fs_sim` from [fs_plant()], or a list of them.
-#' @param adjust `"none"`, `"all"` or `"selected"`.
+#' @param adjust `"none"`, `"all"`, `"selected"` or `"valid"`.
 #' @param selections With `adjust = "selected"`, a list with one element per
 #'   simulation: the selected columns.
 #' @param rows `"all"`, or `"complete"` for the complete cases recorded by
@@ -57,7 +64,7 @@
 #' @export
 fs_effect <- function(
   sims,
-  adjust = c("none", "all", "selected"),
+  adjust = c("none", "all", "selected", "valid"),
   selections = NULL,
   rows = c("all", "complete"),
   level = 0.95
@@ -111,15 +118,34 @@ fs_effect <- function(
     }
     keep <- causal$complete
   }
+  continuous <- isTRUE(causal$continuous)
+  if (adjust == "valid") {
+    r <- causal$regime
+    if (is.null(r)) {
+      stop(call. = FALSE, "fs_effect(): `adjust = \"valid\"` needs a ",
+        "simulation drawn from a regime.")
+    }
+    if (!r$identified) {
+      stop(.fb_refusal_condition("causal_effect_not_identified",
+        paste0("fs_effect(): the ", r$estimand, " effect in regime `",
+          r$name %||% "graph", "` has no valid adjustment set.")))
+    }
+  }
   cols <- switch(adjust,
     none = character(0L),
     all = colnames(x),
-    selected = .fs_effect_columns(selected, colnames(x))
+    selected = .fs_effect_columns(selected, colnames(x)),
+    valid = causal$valid
   )
+  cols <- union(causal$always, cols)
   d <- data.frame(x[keep, cols, drop = FALSE], check.names = FALSE)
   names(d) <- make.names(names(d), unique = TRUE)
-  d$.trt <- factor(as.character(causal$treatment[keep]),
-    levels = causal$levels)
+  d$.trt <- if (continuous) {
+    as.numeric(causal$treatment[keep])
+  } else {
+    factor(as.character(causal$treatment[keep]), levels = causal$levels)
+  }
+  levs <- if (continuous) "slope" else causal$levels[-1L]
   groups <- sim$problem$groups
   rhs <- paste(c(".trt", names(d)[seq_along(cols)]), collapse = " + ")
   if (!is.null(groups)) {
@@ -147,7 +173,7 @@ fs_effect <- function(
       v <- as.matrix(stats::vcov(fit))
       df <- Inf
     }
-    terms <- paste0(".trt", causal$levels[-1L])
+    terms <- if (continuous) ".trt" else paste0(".trt", levs)
     if (!all(terms %in% names(b)) || anyNA(b[terms])) {
       stop(call. = FALSE, "fs_effect(): simulation ", i, ", outcome `", o,
         "`: a treatment contrast is not estimable on the rows used.")
@@ -166,8 +192,8 @@ fs_effect <- function(
     }
     tr <- causal$contrast[causal$contrast$outcome == o, ]
     est[[o]] <- data.frame(
-      sim = i, outcome = o, level = causal$levels[-1L],
-      truth = tr$truth[match(causal$levels[-1L], tr$level)],
+      sim = i, outcome = o, level = levs,
+      truth = tr$truth[match(levs, tr$level)],
       estimate = unname(bt), se = unname(se),
       lower = unname(bt - q * se), upper = unname(bt + q * se),
       p_global = p_global, n = sum(keep), adjust = adjust, rows = rows,

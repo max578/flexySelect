@@ -62,6 +62,28 @@
 #' `auprc`, `brier` and `l2_error` do not depend on `truth_def` and are
 #' reported under `"exact"` only.
 #'
+#' **By causal role.** With `by = "role"`, each simulation must be drawn
+#' from a regime (see [fs_regime()] and [fs_plant()]), and the selection is
+#' scored against the causal role of each candidate control instead of the
+#' truth's support. For each label set (`"disjunctive"` and `"hahn"`) and
+#' role, `kept` is the share of that role's columns the selection holds.
+#' Beside it, for each replicate, `fdp` is the nominal false-discovery
+#' proportion against `truth$support` (the controls with an edge into the
+#' outcome), and `harmful` is the number of selected columns whose role is
+#' dropped under the label set. A knockoff or stability selection can
+#' control the first while scoring badly on the second, since a collider or
+#' mediator depends on the outcome given the others. The cost of each
+#' replicate's choice is exact: `bias` is the population bias of the
+#' treatment's coefficient when the selected set is adjusted for, and
+#' `var_ratio` its asymptotic variance over that of the optimal valid set
+#' (see [fs_adjustment()]), `NA` when the regime has none. A selected
+#' instrument shows as a `var_ratio` above 1 with no bias when every
+#' confounder is observed, and as bias when one is hidden. The result is an
+#' `fs_role_score`: `table` holds one row per replicate, label set and role,
+#' `errors` one row per replicate and label set, `cost` one row per
+#' replicate, and `summary` the mean, Monte Carlo SE and count of each, as
+#' below.
+#'
 #' **Replicates.** Given lists, each simulation is scored with its own
 #' selection. The summary holds, for every definition and metric, the mean
 #' over the replicates where it is defined, its Monte Carlo standard error
@@ -85,10 +107,13 @@
 #' @param threshold Absolute correlation for `"correlation"`.
 #' @param proxy_rule One or more of `"causal"`, `"predictive"` and
 #'   `"excluded"`, used when a simulation holds a hidden confounder.
+#' @param by `"truth"` to score against the truth's support, or `"role"` to
+#'   score against the causal roles of a regime.
 #'
 #' @returns An object of class `fs_score`: a list with `table`, one row per
 #'   replicate and definition with the metrics as columns, and `summary`,
-#'   one row per definition and metric with `mean`, `mcse` and `n`.
+#'   one row per definition and metric with `mean`, `mcse` and `n`. With
+#'   `by = "role"`, an `fs_role_score` as described in Details.
 #'
 #' @references
 #' Morris, T. P., White, I. R. and Crowther, M. J. (2019). Using simulation
@@ -116,9 +141,11 @@ fs_score <- function(
   truth_def = NULL,
   window = 1L,
   threshold = 0.5,
-  proxy_rule = c("causal", "predictive")
+  proxy_rule = c("causal", "predictive"),
+  by = c("truth", "role")
 ) {
   score_type <- match.arg(score_type)
+  by <- match.arg(by)
   if (inherits(sim, "fs_sim")) {
     sim <- list(sim)
     selected <- list(selected)
@@ -127,6 +154,9 @@ fs_score <- function(
     pairs <- list(pairs)
   }
   .check_fs_score_inputs(sim, selected, scores, estimates, pairs)
+  if (by == "role") {
+    return(.fs_score_roles(sim, selected))
+  }
   .check_fs_score_def(truth_def, window, threshold)
   rules_known <- c("causal", "predictive", "excluded")
   if (!is.character(proxy_rule) || !length(proxy_rule) ||
@@ -562,4 +592,139 @@ print.fs_score <- function(x, ...) {
   out <- do.call(rbind, rows)
   rownames(out) <- NULL
   out
+}
+
+
+# Scoring by causal role -----------------------------------------------------
+
+#' Score selections against the causal roles of regime draws
+#' @noRd
+#' @keywords internal
+.fs_score_roles <- function(sim, selected) {
+  from_regime <- vapply(sim, function(s) {
+    !is.null(s$truth$causal$roles)
+  }, logical(1L))
+  if (!all(from_regime)) {
+    stop(call. = FALSE, "fs_score(): `by = \"role\"` needs simulations ",
+      "drawn from a regime with fs_plant(regime = ).")
+  }
+  label_sets <- c("disjunctive", "hahn")
+  table <- list()
+  errors <- list()
+  for (r in seq_along(sim)) {
+    s <- sim[[r]]
+    names_x <- colnames(s$problem$x)
+    picked <- names_x[.fs_as_columns(selected[[r]], names_x)]
+    roles <- s$truth$causal$roles
+    support <- names_x[s$truth$support]
+    fdp <- if (length(picked)) mean(!picked %in% support) else 0
+    by_role <- split(roles$node, roles$role)
+    for (ls in label_sets) {
+      verdict <- vapply(names(by_role), function(rl) {
+        roles[[ls]][roles$role == rl][[1L]]
+      }, character(1L))
+      table[[length(table) + 1L]] <- data.frame(
+        replicate = r, label_set = ls, role = names(by_role),
+        verdict = unname(verdict),
+        kept = vapply(by_role, function(nd) mean(nd %in% picked),
+          numeric(1L), USE.NAMES = FALSE),
+        stringsAsFactors = FALSE
+      )
+      dropped <- roles$node[roles[[ls]] %in% "drop"]
+      errors[[length(errors) + 1L]] <- data.frame(
+        replicate = r, label_set = ls, fdp = fdp,
+        harmful = sum(picked %in% dropped), stringsAsFactors = FALSE
+      )
+    }
+  }
+  table <- do.call(rbind, table)
+  errors <- do.call(rbind, errors)
+  rownames(table) <- rownames(errors) <- NULL
+
+  mc <- function(v) {
+    k <- length(v)
+    c(mean = mean(v), mcse = if (k > 1L) stats::sd(v) / sqrt(k) else NA_real_,
+      n = k)
+  }
+  cells <- unique(table[, c("label_set", "role", "verdict")])
+  kept <- do.call(rbind, lapply(seq_len(nrow(cells)), function(i) {
+    in_cell <- table$label_set == cells$label_set[i] &
+      table$role == cells$role[i]
+    m <- mc(table$kept[in_cell])
+    data.frame(cells[i, , drop = FALSE], metric = "kept", mean = m[["mean"]],
+      mcse = m[["mcse"]], n = m[["n"]], stringsAsFactors = FALSE,
+      row.names = NULL)
+  }))
+  errs <- do.call(rbind, lapply(label_sets, function(ls) {
+    e <- errors[errors$label_set == ls, , drop = FALSE]
+    do.call(rbind, lapply(c("fdp", "harmful"), function(metric) {
+      m <- mc(e[[metric]])
+      data.frame(label_set = ls, role = NA_character_, verdict = NA_character_,
+        metric = metric, mean = m[["mean"]], mcse = m[["mcse"]],
+        n = m[["n"]], stringsAsFactors = FALSE)
+    }))
+  }))
+  cost <- .fs_role_cost(sim, selected)
+  costs <- do.call(rbind, lapply(c("bias", "var_ratio"), function(metric) {
+    m <- mc(cost[[metric]][!is.na(cost[[metric]])])
+    data.frame(label_set = NA_character_, role = NA_character_,
+      verdict = NA_character_, metric = metric, mean = m[["mean"]],
+      mcse = m[["mcse"]], n = m[["n"]], stringsAsFactors = FALSE)
+  }))
+  summary <- rbind(kept, errs, costs)
+  rownames(summary) <- NULL
+  structure(
+    list(table = table, errors = errors, cost = cost, summary = summary),
+    class = "fs_role_score"
+  )
+}
+
+
+#' Exact cost of each replicate's selected set: bias and variance ratio
+#'
+#' The optimal valid set is found once per distinct regime.
+#' @noRd
+#' @keywords internal
+.fs_role_cost <- function(sim, selected) {
+  regimes <- list()
+  ref <- numeric(0L)
+  rows <- vector("list", length(sim))
+  for (r in seq_along(sim)) {
+    s <- sim[[r]]
+    reg <- s$truth$causal$regime
+    k <- Position(function(x) identical(x, reg), regimes)
+    if (is.na(k)) {
+      o <- .fs_adjustment_optimal(reg, 10L)
+      regimes[[length(regimes) + 1L]] <- reg
+      ref[[length(regimes)]] <- if (is.null(o)) {
+        NA_real_
+      } else {
+        .fs_regime_avar(reg, union(o, reg$select$node))
+      }
+      k <- length(regimes)
+    }
+    names_x <- colnames(s$problem$x)
+    picked <- names_x[.fs_as_columns(selected[[r]], names_x)]
+    fit <- union(picked, reg$select$node)
+    rows[[r]] <- data.frame(
+      replicate = r,
+      bias = .fs_regime_slope(reg, fit) - reg$effect,
+      var_ratio = .fs_regime_avar(reg, fit) / ref[[k]],
+      stringsAsFactors = FALSE
+    )
+  }
+  do.call(rbind, rows)
+}
+
+
+#' @export
+print.fs_role_score <- function(x, ...) {
+  n_rep <- length(unique(x$table$replicate))
+  cat("<fs_role_score> ", n_rep, if (n_rep == 1L) " replicate" else
+    " replicates", "\n", sep = "")
+  shown <- x$summary
+  shown$mean <- signif(shown$mean, 3L)
+  shown$mcse <- signif(shown$mcse, 2L)
+  print(shown, row.names = FALSE)
+  invisible(x)
 }
