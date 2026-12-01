@@ -487,7 +487,7 @@ test_that("vm() and ped() precision carriers run end to end, with V = s^2 Z K Z'
     hand <- fbcm_second_moments(fbcm_hand_refit(
       d, split, y ~ 1, random = carriers[[nm]], known_matrices = list(q = q)
     ))
-    expect_lt(fbcm_rel(record$terms[["gen"]], hand[["sd_gen_id"]]), 1e-4)
+    expect_lt(fbcm_rel(record$terms[["gen"]], hand[["sd_vm_gen"]]), 1e-4)
 
     v <- diag(record$residual, nrow(d)) +
       record$terms[["gen"]] * fixture$k[as.character(d$gen), as.character(d$gen)]
