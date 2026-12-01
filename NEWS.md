@@ -1,8 +1,8 @@
 # flexySelect (development version)
 
 * `fs_grid()` crosses the arguments of a regime preset or a generator
-  (`fs_design`, `fs_implant`, `fs_plant`) into mechanisms, with edge
-  arguments such as `"Z->Y"` setting regime coefficients. `fs_study()`
+  (`fs_design`, `fs_implant`, `fs_plant`) into mechanisms, and an
+  argument named by an edge (`"Z->Y"`) sets that regime coefficient. `fs_study()`
   states a study before it runs: aims, mechanisms, estimand, methods and
   reference sets, measures, replicates and seed, printed as a plan with a
   hash of its content. For regimes it holds the exact bias and SE of each

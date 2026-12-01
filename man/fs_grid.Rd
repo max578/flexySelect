@@ -29,8 +29,7 @@ is crossed with every other crossed argument. The result is read by
 \strong{Sources.} A regime source is the name of a preset of \code{\link[=fs_regimes]{fs_regimes()}}, a
 vector of such names (crossed like any other factor), or an \code{fs_regime}.
 Its mechanisms are drawn by \code{\link[=fs_plant]{fs_plant()}} and need the sample size \code{n}. An
-argument named like an edge, such as \code{"Z->Y"}, sets that coefficient of
-the regime; other arguments go to \code{\link[=fs_regime]{fs_regime()}} as the parameters of the
+argument named by an edge (\code{"Z->Y"}) sets that coefficient of the regime; other arguments go to \code{\link[=fs_regime]{fs_regime()}} as the parameters of the
 preset \code{"hahn_ric"}. A regime given as an object takes edge arguments
 only when it was built from a preset other than \code{"hahn_ric"}.
 

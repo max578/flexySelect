@@ -21,8 +21,7 @@
 #' **Sources.** A regime source is the name of a preset of [fs_regimes()], a
 #' vector of such names (crossed like any other factor), or an `fs_regime`.
 #' Its mechanisms are drawn by [fs_plant()] and need the sample size `n`. An
-#' argument named like an edge, such as `"Z->Y"`, sets that coefficient of
-#' the regime; other arguments go to [fs_regime()] as the parameters of the
+#' argument named by an edge (`"Z->Y"`) sets that coefficient of the regime; other arguments go to [fs_regime()] as the parameters of the
 #' preset `"hahn_ric"`. A regime given as an object takes edge arguments
 #' only when it was built from a preset other than `"hahn_ric"`.
 #'
