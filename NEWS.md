@@ -1,5 +1,14 @@
 # flexySelect (development version)
 
+* `fs_grid()` crosses the arguments of a regime preset or a generator
+  (`fs_design`, `fs_implant`, `fs_plant`) into mechanisms, with edge
+  arguments such as `"Z->Y"` setting regime coefficients. `fs_study()`
+  states a study before it runs: aims, mechanisms, estimand, methods and
+  reference sets, measures, replicates and seed, printed as a plan with a
+  hash of its content. For regimes it holds the exact bias and SE of each
+  reference set, and `mcse =` sets the replicates from the largest exact
+  variance. Each mechanism draws from its own L'Ecuyer-CMRG stream, so
+  adding a method changes no simulated data.
 * `fs_from_clone()` reads a 'masque' null clone into the predictors,
   treatment and groups on which a causal truth is planted. A missing
   predictor value is imputed by its column median, and `complete` marks

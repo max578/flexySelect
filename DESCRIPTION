@@ -69,6 +69,7 @@ Suggests:
     masque (>= 0.18.0),
     MASS,
     ncvreg,
+    pcalg,
     pkgload,
     plmmr,
     plotly,
