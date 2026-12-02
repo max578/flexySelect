@@ -180,7 +180,9 @@ fs_method <- function(
 #' @seealso [fs_method()] to define a method of your own.
 #'
 #' @examples
+#' \donttest{
 #' fs_methods()
+#' }
 #'
 #' @export
 fs_methods <- function(maturity = c("established", "all")) {

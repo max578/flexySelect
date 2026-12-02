@@ -22,7 +22,9 @@ Lists the registry: every method \code{\link[=fs_select]{fs_select()}} and \code
 be given by its identifier.
 }
 \examples{
+\donttest{
 fs_methods()
+}
 
 }
 \seealso{

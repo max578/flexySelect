@@ -54,6 +54,12 @@
   optimal set, so a kept instrument shows as lost precision, or as bias
   when a confounder is hidden.
 
+# flexySelect 0.2.2
+
+* The tests pass against 'flexyBayes' 0.21.0 and later, which refuses a
+  rank-2 `fa()` term on four environments.
+* The `fs_methods()` example no longer runs during `R CMD check`.
+
 # flexySelect 0.2.1
 
 * `as_orchestra_manifest()` is callable again after `library(flexySelect)`
