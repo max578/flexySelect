@@ -54,6 +54,12 @@
   optimal set, so a kept instrument shows as lost precision, or as bias
   when a confounder is hidden.
 
+# flexySelect 0.2.1
+
+* `as_orchestra_manifest()` is callable again after `library(flexySelect)`
+  under 'S7' 1.0.0, which left a placeholder in place of the re-exported
+  generic. 'S7' (>= 1.0.0) is now required.
+
 # flexySelect 0.2.0
 
 * `as_orchestra_manifest()` emits an `fs_select()` result as an

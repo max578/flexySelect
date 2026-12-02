@@ -1,6 +1,6 @@
 Package: flexySelect
 Title: Penalised Selection over 'flexyBayes' Mixed Models
-Version: 0.2.0.9000
+Version: 0.2.1.9000
 Authors@R: c(
     person("Max", "Moldovan", email = "max.moldovan@adelaide.edu.au",
            role = c("aut", "cre"),
@@ -32,7 +32,7 @@ Imports:
     graphics,
     orchestraManifest (>= 0.2.0),
     parallel,
-    S7,
+    S7 (>= 1.0.0),
     stats,
     tools,
     utils
