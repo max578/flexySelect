@@ -6,3 +6,4 @@
 ^\.claude$
 ^\.positai$
 ^\.cursor$
+^README\.Rmd$
