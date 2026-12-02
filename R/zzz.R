@@ -14,6 +14,11 @@
   S7::methods_register()
 }
 
+# S7 (>= 1.0.0) leaves a placeholder under the name of each external generic
+# given a method here. The re-exported as_orchestra_manifest() would be that
+# placeholder, so the placeholders are removed once every method is registered.
+S7::S7_on_build()
+
 # .fs_check_extension_api() --- refuse to load against an extension API this
 # package was not written for.
 .fs_check_extension_api <- function(api) {

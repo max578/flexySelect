@@ -30,6 +30,12 @@ manifest_sim <- function() {
   fs_design(n = 60L, p = 6L, n_true = 2L, r2 = 0.5, seed = 3L)
 }
 
+test_that("the exported as_orchestra_manifest() is the contract's generic", {
+  exported <- getExportedValue("flexySelect", "as_orchestra_manifest")
+  expect_true(is.function(exported))
+  expect_identical(exported, orchestraManifest::as_orchestra_manifest)
+})
+
 test_that("a selection emits a manifest that verifies and is consumed", {
   res <- fs_select(manifest_sim(), manifest_fixed, seed = 7L)
   m <- as_orchestra_manifest(res)
