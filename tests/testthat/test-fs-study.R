@@ -322,3 +322,17 @@ test_that("the plan prints its five headings, cell count and hash", {
   expect_match(out, paste0("plan hash ", substr(s$hash, 1L, 8L)),
     fixed = TRUE)
 })
+
+test_that("fs_grid() takes data arguments as one value each", {
+  x <- matrix(stats::rnorm(60L), 20L, 3L, dimnames = list(NULL, c("a", "b", "c")))
+  y <- stats::rnorm(20L)
+  g <- fs_grid(fs_implant, x = x, y = y, n_true = 1L, r2 = c(0.1, 0.3))
+  expect_identical(nrow(g), 2L)
+  expect_identical(g$r2, c(0.1, 0.3))
+  expect_identical(attr(g, "mechanisms")[[1L]]$args$x, x)
+  expect_identical(nrow(fs_grid(fs_implant, x = as.data.frame(x), r2 = 0.2)), 1L)
+  expect_identical(nrow(fs_grid(fs_design, n = 50L, p = 5L,
+    maf = c(0.1, 0.4), markers = TRUE)), 1L)
+  expect_identical(nrow(fs_grid(fs_implant, x = list(x, x[, 1:2]),
+    r2 = 0.2)), 2L)
+})

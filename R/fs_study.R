@@ -35,7 +35,10 @@
 #'
 #' **Fixed and crossed.** `I()` keeps a vector as one value. A list of
 #' length above one is crossed element by element, so a factor whose levels
-#' are vectors is written `list(c(1, 2), c(3, 4))`.
+#' are vectors is written `list(c(1, 2), c(3, 4))`. Data are always one
+#' value: a matrix, a data frame or another classed object, and the vectors
+#' given as `y`, `groups`, `block` or `treatment`, or as `maf`. Several
+#' data sets are crossed by giving them as a list.
 #'
 #' The grid is a data frame with one row per mechanism. Its rows and the
 #' mechanisms [fs_study()] reads are built together, so [fs_study()]
@@ -66,8 +69,16 @@ fs_grid <- function(source, ...) {
   .check_fs_grid_args(src, args)
 
   # Fixed and crossed arguments ---------------------------------------------
-  crossed <- vapply(args, function(v) {
-    length(v) > 1L && !inherits(v, "AsIs")
+  data_args <- .fs_grid_data_args(src)
+  crossed <- vapply(names(args), function(nm) {
+    v <- args[[nm]]
+    if (length(v) < 2L || inherits(v, "AsIs")) {
+      return(FALSE)
+    }
+    if (is.list(v)) {
+      return(identical(class(v), "list"))
+    }
+    is.null(dim(v)) && !nm %in% data_args
   }, logical(1L))
   args <- lapply(args, .fs_drop_asis)
   factors <- c(
@@ -373,6 +384,22 @@ print.fs_study <- function(x, ...) {
       paste(bad, collapse = ", "), ".")
   }
   invisible(TRUE)
+}
+
+
+#' Arguments of a generator source that hold data, never crossed as vectors
+#' @noRd
+#' @keywords internal
+.fs_grid_data_args <- function(src) {
+  if (!identical(src$kind, "generator")) {
+    return(character(0L))
+  }
+  switch(src$source,
+    fs_design = c("sigma", "relmat", "maf"),
+    fs_implant = c("x", "y", "groups", "block"),
+    fs_plant = c("x", "treatment", "groups"),
+    character(0L)
+  )
 }
 
 

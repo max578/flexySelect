@@ -43,7 +43,10 @@ from a regime source.
 
 \strong{Fixed and crossed.} \code{I()} keeps a vector as one value. A list of
 length above one is crossed element by element, so a factor whose levels
-are vectors is written \code{list(c(1, 2), c(3, 4))}.
+are vectors is written \code{list(c(1, 2), c(3, 4))}. Data are always one
+value: a matrix, a data frame or another classed object, and the vectors
+given as \code{y}, \code{groups}, \code{block} or \code{treatment}, or as \code{maf}. Several
+data sets are crossed by giving them as a list.
 
 The grid is a data frame with one row per mechanism. Its rows and the
 mechanisms \code{\link[=fs_study]{fs_study()}} reads are built together, so \code{\link[=fs_study]{fs_study()}}
