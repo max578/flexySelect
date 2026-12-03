@@ -59,7 +59,21 @@
 #' advance, the simulated RMSE would equal it; `rmse - rmse_known` is what
 #' estimating after selecting on the same data costs.
 #'
+#' **Checkpoints.** With `dir`, the run writes the study to `plan.rds`
+#' and each finished mechanism to `mechanism_<k>.rds` in that directory,
+#' each file written under a temporary name and then renamed, so a file
+#' present is a whole one. Run again with the same study and directory, it
+#' reads the mechanisms already written and runs only the rest; every
+#' mechanism draws from its own stream, so the result equals that of an
+#' uninterrupted run except for `runtime`. A directory holding the files of
+#' another plan (another hash), or files of its own that are not those of a
+#' run, is refused. For a method of your own, values its `run` function
+#' finds in its enclosing environment are not in the hash: change them and
+#' resume, and the mechanisms already written keep the old values.
+#'
 #' @param study An `fs_study`.
+#' @param dir `NULL` (the default) to keep the run in memory only, or the
+#'   path of a directory for the checkpoints, created if absent.
 #'
 #' @returns An object of class `fs_run`: a list with `hash` (the plan's),
 #'   `study`, `status` (one row per mechanism, arm and replicate:
@@ -91,14 +105,35 @@
 #'   run <- fs_run(study)
 #'   run
 #'   summary(run)
+#'
+#'   # With checkpoints: a second call reads the finished mechanisms.
+#'   dir <- file.path(tempdir(), "near_instrument_run")
+#'   run <- fs_run(study, dir = dir)
+#'   identical(run$status, fs_run(study, dir = dir)$status)
+#'   unlink(dir, recursive = TRUE)
 #' }
 #'
 #' @export
-fs_run <- function(study) {
-  .check_fs_run_args(study)
+fs_run <- function(study, dir = NULL) {
+  .check_fs_run_args(study, dir)
   start <- proc.time()[["elapsed"]]
+  done <- if (is.null(dir)) list() else .fs_run_dir_open(study, dir)
+  if (length(done)) {
+    message("fs_run(): ", length(done), " of ", length(study$mechanisms),
+      " mechanisms read from `", dir, "`; running the rest.")
+  }
   parts <- lapply(seq_along(study$mechanisms), function(k) {
-    .fs_run_mechanism(study, k)
+    key <- as.character(k)
+    if (!is.null(done[[key]])) {
+      return(done[[key]])
+    }
+    part <- .fs_run_mechanism(study, k)
+    if (!is.null(dir)) {
+      .fs_run_dir_write(list(hash = study$hash, k = k,
+        label = study$mechanisms[[k]]$label, part = part),
+        .fs_run_dir_file(dir, k, length(study$mechanisms)))
+    }
+    part
   })
   pick <- function(nm) {
     out <- do.call(rbind, lapply(parts, `[[`, nm))
@@ -187,12 +222,87 @@ print.summary.fs_run <- function(x, ...) {
 #' Validate the argument of fs_run()
 #' @noRd
 #' @keywords internal
-.check_fs_run_args <- function(study) {
+.check_fs_run_args <- function(study, dir) {
   if (!inherits(study, "fs_study")) {
     stop(call. = FALSE, "fs_run(): `study` must be an fs_study, as ",
       "fs_study() returns it.")
   }
+  if (!is.null(dir) && !(is.character(dir) && length(dir) == 1L &&
+      !is.na(dir) && nzchar(dir))) {
+    stop(call. = FALSE, "fs_run(): `dir` must be NULL or one path.")
+  }
   invisible(TRUE)
+}
+
+
+#' The checkpoint file of mechanism k, numbered to sort in run order
+#' @noRd
+#' @keywords internal
+.fs_run_dir_file <- function(dir, k, n) {
+  file.path(dir, sprintf(paste0("mechanism_%0", nchar(n), "d.rds"), k))
+}
+
+
+#' Write an object under a temporary name, then rename it into place
+#' @noRd
+#' @keywords internal
+.fs_run_dir_write <- function(object, path) {
+  tmp <- paste0(path, ".tmp")
+  saveRDS(object, tmp)
+  if (!file.rename(tmp, path)) {
+    unlink(tmp)
+    stop(call. = FALSE, "fs_run(): could not write `", path, "`.")
+  }
+  invisible(path)
+}
+
+
+#' Open a checkpoint directory: create it and its plan, or check that its
+#' plan is this study's; return the mechanisms already written, keyed by k
+#' @noRd
+#' @keywords internal
+.fs_run_dir_open <- function(study, dir) {
+  n <- length(study$mechanisms)
+  plan_path <- file.path(dir, "plan.rds")
+  if (!dir.exists(dir) && !dir.create(dir, recursive = TRUE)) {
+    stop(call. = FALSE, "fs_run(): could not create `", dir, "`.")
+  }
+  # Temporary files of an interrupted write are not results.
+  present <- setdiff(list.files(dir, all.files = TRUE, no.. = TRUE),
+    list.files(dir, pattern = "\\.tmp$", all.files = TRUE))
+  if (!file.exists(plan_path)) {
+    if (length(present)) {
+      stop(call. = FALSE, "fs_run(): `", dir, "` holds files but no ",
+        "plan.rds, so it is not a checkpoint directory; give an empty or ",
+        "new directory.")
+    }
+    .fs_run_dir_write(study, plan_path)
+    return(list())
+  }
+  plan <- readRDS(plan_path)
+  if (!identical(plan$hash, study$hash)) {
+    stop(call. = FALSE, "fs_run(): `", dir, "` holds the run of another ",
+      "plan (hash ", substr(plan$hash %||% "none", 1L, 8L), "; this ",
+      "study's is ", substr(study$hash, 1L, 8L), "); give another ",
+      "directory.")
+  }
+  expected <- basename(vapply(seq_len(n), .fs_run_dir_file, character(1L),
+    dir = dir, n = n))
+  stray <- setdiff(present, c("plan.rds", expected))
+  if (length(stray)) {
+    stop(call. = FALSE, "fs_run(): `", dir, "` holds files that are not ",
+      "this run's: ", paste(stray, collapse = ", "), ".")
+  }
+  done <- list()
+  for (k in which(expected %in% present)) {
+    rec <- readRDS(file.path(dir, expected[k]))
+    if (!identical(rec$hash, study$hash) || !identical(rec$k, k)) {
+      stop(call. = FALSE, "fs_run(): `", expected[k], "` in `", dir,
+        "` is not mechanism ", k, " of this plan.")
+    }
+    done[[as.character(k)]] <- rec$part
+  }
+  done
 }
 
 
@@ -207,7 +317,8 @@ print.summary.fs_run <- function(x, ...) {
 
   # Selectors, one benchmark per method --------------------------------------
   benches <- lapply(study$methods, function(id) {
-    fs_benchmark(sims, id, seed = .fs_run_method_seed(seeds$bench, id))
+    fs_benchmark(sims, .fs_study_method(study, id),
+      seed = .fs_run_method_seed(seeds$bench, id))
   })
   names(benches) <- study$methods
 

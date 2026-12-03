@@ -21,7 +21,8 @@ fs_study(
 \item{data}{An \code{fs_grid}, or a list of them. Mechanism labels must be
 unique across the grids.}
 
-\item{methods}{Ids of registered methods, from \code{fs_methods()$id}.}
+\item{methods}{Ids of registered methods, from \code{fs_methods()$id}, an
+\code{\link[=fs_method]{fs_method()}}, or a list mixing the two.}
 
 \item{references}{\code{NULL} for the default, or a subset of \code{"none"},
 \code{"valid"}, \code{"all"} and \code{"optimal"}.}
@@ -36,7 +37,9 @@ unique across the grids.}
 }
 \value{
 An object of class \code{fs_study}: a list with \code{aims},
-\code{mechanisms}, \code{methods}, \code{references}, \code{target}, \code{n_sim} (one count per
+\code{mechanisms}, \code{methods} (the method ids), \code{user_methods} (the
+\code{\link[=fs_method]{fs_method()}} objects given, by id, or \code{NULL}), \code{references}, \code{target},
+\code{n_sim} (one count per
 mechanism), \code{mcse}, \code{seed}, \code{streams} (one generator state per
 mechanism), \code{variance} (the largest exact variance of a fixed set per
 mechanism, \code{NA} where none is known), \code{known} (a data frame, or \code{NULL}),
@@ -79,6 +82,13 @@ takes the \eqn{k}-th stream (\code{parallel::nextRNGStream()}), and replicate
 \eqn{r} its \eqn{r}-th sub-stream, so a replicate's data do not depend on
 the methods or on the other mechanisms' replicate counts. The caller's
 generator and its state are left as they were.
+
+\strong{Your own methods.} \code{methods} takes \code{\link[=fs_method]{fs_method()}} objects beside the
+ids of registered methods, so a selector from another package, wrapped
+in one call, runs in a study like the registered ones. Its id must
+differ from every registered id. Its declarations and the code of its
+\code{run} function enter the plan hash; values its function finds in its
+enclosing environment do not.
 
 \strong{Hash.} The md5 of a canonical text form of the plan (its fields
 sorted, every number written to 17 significant digits). The same plan

@@ -10,7 +10,7 @@ fs_benchmark(sims, methods, seed, truth_def = NULL)
 \item{sims}{An \code{fs_sim} from \code{\link[=fs_design]{fs_design()}}, or a list of them.}
 
 \item{methods}{A list of \code{\link[=fs_method]{fs_method()}} objects or registry identifiers,
-or a character vector of identifiers.}
+one \code{\link[=fs_method]{fs_method()}}, or a character vector of identifiers.}
 
 \item{seed}{Integer seed for the cells.}
 

@@ -32,6 +32,18 @@
   RMSE of the sets it chose is reported beside its simulated RMSE.
   `summary()` gives the cell counts and the measures with their Monte
   Carlo SEs.
+* `fs_run(dir =)` writes the plan and each finished mechanism to a
+  directory, so an interrupted run picks up where it stopped: run again
+  with the same study and directory, and only the unfinished mechanisms
+  run. The result equals that of an uninterrupted run except for
+  `runtime`. A directory holding another plan's run is refused.
+* `fs_study(methods =)` takes your own `fs_method()` objects beside
+  registered ids, so a selector from another package, wrapped in one
+  call, runs in a study. Its declarations and the code of its `run`
+  function enter the plan hash. Registered experimental methods are now
+  taken by id too; before, they were refused as not registered.
+* `fs_benchmark()` takes a single `fs_method()` as well as a list of
+  them. Before, a lone method object failed with a misleading message.
 * A selection problem can carry protected columns,
   `fs_problem(protect =)`: columns every fit keeps, unpenalised, beside
   the candidates. A regime draw from `fs_plant()` now carries its treatment

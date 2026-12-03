@@ -306,3 +306,42 @@ test_that("print and summary show the plan hash and the counts", {
 test_that("fs_run() refuses anything but an fs_study", {
   expect_error(fs_run(list()), "must be an fs_study")
 })
+
+
+test_that("a user's fs_method runs as fs_benchmark() runs it by hand", {
+  mine <- fs_method("top_two", "Two largest marginal correlations",
+    run = function(problem, tuning) {
+      r <- abs(stats::cor(problem$x, problem$y))[, 1L]
+      list(selected = order(r, decreasing = TRUE)[1:2], scores = r)
+    },
+    output = "ranking")
+  study <- fs_study(aims = "Mine.",
+    data = fs_grid(fs_design, n = 100L, p = 10L, n_true = 3L,
+      r2 = c(0.3, 0.6)),
+    methods = list("marginal_bh", mine), n_sim = 5L, seed = 14L)
+  run <- fs_run(study)
+  expect_true(all(run$status$status[run$status$arm == "top_two"] ==
+    "selected"))
+  for (k in 1:2) {
+    m <- study$mechanisms[[k]]
+    seeds <- .fs_study_seeds(study, k)
+    sims <- lapply(seeds$replicates, function(s) {
+      do.call(fs_design, c(m$args, list(seed = s)))
+    })
+    bm <- fs_benchmark(sims, mine, seed = .fs_run_method_seed(seeds$bench,
+      "top_two"))
+    hand <- fs_ademp(bm, "Mine.", sims,
+      mechanism = rep(m$label, length(sims)))$performance
+    got <- run$performance[run$performance$mechanism == m$label &
+      run$performance$method == "top_two", ]
+    expect_equal(got$estimate, hand$estimate, tolerance = 1e-12)
+  }
+  # The registered arm is as it was without the user's method.
+  alone <- fs_run(fs_study(aims = "Mine.",
+    data = fs_grid(fs_design, n = 100L, p = 10L, n_true = 3L,
+      r2 = c(0.3, 0.6)),
+    methods = "marginal_bh", n_sim = 5L, seed = 14L))
+  keep <- run$performance$method == "marginal_bh"
+  expect_equal(run$performance$estimate[keep], alone$performance$estimate,
+    tolerance = 1e-12)
+})

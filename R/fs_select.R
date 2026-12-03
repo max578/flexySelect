@@ -294,7 +294,7 @@ fs_select <- function(problem, method, ..., seed = NULL) {
 #'
 #' @param sims An `fs_sim` from [fs_design()], or a list of them.
 #' @param methods A list of [fs_method()] objects or registry identifiers,
-#'   or a character vector of identifiers.
+#'   one [fs_method()], or a character vector of identifiers.
 #' @param seed Integer seed for the cells.
 #' @param truth_def Passed to [fs_score()].
 #'
@@ -319,6 +319,9 @@ fs_select <- function(problem, method, ..., seed = NULL) {
 fs_benchmark <- function(sims, methods, seed, truth_def = NULL) {
   if (inherits(sims, "fs_sim")) {
     sims <- list(sims)
+  }
+  if (inherits(methods, "fs_method")) {
+    methods <- list(methods)
   }
   .check_fs_benchmark_inputs(sims, methods, seed)
   if (is.character(methods)) {

@@ -155,6 +155,13 @@ fs_grid <- function(source, ...) {
 #' the methods or on the other mechanisms' replicate counts. The caller's
 #' generator and its state are left as they were.
 #'
+#' **Your own methods.** `methods` takes [fs_method()] objects beside the
+#' ids of registered methods, so a selector from another package, wrapped
+#' in one call, runs in a study like the registered ones. Its id must
+#' differ from every registered id. Its declarations and the code of its
+#' `run` function enter the plan hash; values its function finds in its
+#' enclosing environment do not.
+#'
 #' **Hash.** The md5 of a canonical text form of the plan (its fields
 #' sorted, every number written to 17 significant digits). The same plan
 #' gives the same hash in any session.
@@ -162,7 +169,8 @@ fs_grid <- function(source, ...) {
 #' @param aims One sentence: the question the study answers.
 #' @param data An `fs_grid`, or a list of them. Mechanism labels must be
 #'   unique across the grids.
-#' @param methods Ids of registered methods, from `fs_methods()$id`.
+#' @param methods Ids of registered methods, from `fs_methods()$id`, an
+#'   [fs_method()], or a list mixing the two.
 #' @param references `NULL` for the default, or a subset of `"none"`,
 #'   `"valid"`, `"all"` and `"optimal"`.
 #' @param target `"support"` or `"effect"`.
@@ -171,7 +179,9 @@ fs_grid <- function(source, ...) {
 #' @param seed One whole number.
 #'
 #' @returns An object of class `fs_study`: a list with `aims`,
-#'   `mechanisms`, `methods`, `references`, `target`, `n_sim` (one count per
+#'   `mechanisms`, `methods` (the method ids), `user_methods` (the
+#'   [fs_method()] objects given, by id, or `NULL`), `references`, `target`,
+#'   `n_sim` (one count per
 #'   mechanism), `mcse`, `seed`, `streams` (one generator state per
 #'   mechanism), `variance` (the largest exact variance of a fixed set per
 #'   mechanism, `NA` where none is known), `known` (a data frame, or `NULL`),
@@ -220,8 +230,14 @@ fs_study <- function(
   if (inherits(data, "fs_grid")) {
     data <- list(data)
   }
-  .check_fs_study_args(aims, data, methods, n_sim, mcse, seed)
-  mechs <- unlist(lapply(data, attr, "mechanisms"), recursive = FALSE)
+  .check_fs_study_args(aims, data, n_sim, mcse, seed)
+  user_methods <- .fs_study_methods(methods)
+  methods <- names(user_methods)
+  user_methods <- Filter(Negate(is.null), user_methods)
+  if (!length(user_methods)) {
+    user_methods <- NULL
+  }
+  mechs <-unlist(lapply(data, attr, "mechanisms"), recursive = FALSE)
   labels <- vapply(mechs, `[[`, character(1L), "label")
   if (anyDuplicated(labels)) {
     stop(call. = FALSE, "fs_study(): mechanism labels must be unique across ",
@@ -261,6 +277,10 @@ fs_study <- function(
     mcse = mcse,
     seed = seed
   )
+  # Only when given, so plans of registered methods keep their hashes.
+  if (!is.null(user_methods)) {
+    plan$user_methods <- lapply(user_methods, .fs_study_method_record)
+  }
   out <- c(plan, list(
     streams = .fs_study_streams(seed, length(mechs)),
     variance = variance,
@@ -269,6 +289,7 @@ fs_study <- function(
     version = as.character(utils::packageVersion("flexySelect"))
   ))
   out$mechanisms <- mechs
+  out$user_methods <- user_methods
   out$summary <- vapply(data, attr, character(1L), "summary")
   class(out) <- "fs_study"
   out
@@ -505,7 +526,7 @@ print.fs_study <- function(x, ...) {
 #' Validate the arguments of fs_study()
 #' @noRd
 #' @keywords internal
-.check_fs_study_args <- function(aims, data, methods, n_sim, mcse, seed) {
+.check_fs_study_args <- function(aims, data, n_sim, mcse, seed) {
   if (!is.character(aims) || length(aims) != 1L || is.na(aims) ||
       !nzchar(aims)) {
     stop(call. = FALSE, "fs_study(): `aims` must be one sentence.")
@@ -518,14 +539,6 @@ print.fs_study <- function(x, ...) {
     stop(call. = FALSE, "fs_study(): `data` must be an fs_grid or a list of ",
       "them, as fs_grid() returns them; a subsetted grid no longer ",
       "matches its mechanisms, so build a new grid instead.")
-  }
-  if (!is.character(methods) || anyNA(methods) || anyDuplicated(methods)) {
-    stop(call. = FALSE, "fs_study(): `methods` must be distinct method ids.")
-  }
-  bad <- setdiff(methods, fs_methods()$id)
-  if (length(bad)) {
-    stop(call. = FALSE, "fs_study(): not registered methods: ",
-      paste(bad, collapse = ", "), ". See fs_methods().")
   }
   if (is.null(n_sim) == is.null(mcse)) {
     stop(call. = FALSE, "fs_study(): give exactly one of `n_sim` and `mcse`.")
@@ -542,6 +555,83 @@ print.fs_study <- function(x, ...) {
     stop(call. = FALSE, "fs_study(): `seed` must be one whole number.")
   }
   invisible(TRUE)
+}
+
+
+#' The methods of a study, by id: NULL for a registered one, the object for
+#' one of the user's
+#' @noRd
+#' @keywords internal
+.fs_study_methods <- function(methods) {
+  if (inherits(methods, "fs_method")) {
+    methods <- list(methods)
+  }
+  if (is.character(methods)) {
+    methods <- as.list(methods)
+  }
+  ok <- is.list(methods) && all(vapply(methods, function(m) {
+    inherits(m, "fs_method") ||
+      (is.character(m) && length(m) == 1L && !is.na(m))
+  }, logical(1L)))
+  if (!ok) {
+    stop(call. = FALSE, "fs_study(): `methods` must be method ids, ",
+      "fs_method objects, or a list mixing the two.")
+  }
+  user <- vapply(methods, inherits, logical(1L), "fs_method")
+  ids <- vapply(methods, function(m) if (inherits(m, "fs_method")) m$id else
+    m, character(1L))
+  if (anyDuplicated(ids)) {
+    stop(call. = FALSE, "fs_study(): `methods` must have distinct ids; ",
+      "repeated: ", paste(unique(ids[duplicated(ids)]), collapse = ", "), ".")
+  }
+  registered <- fs_methods("all")$id
+  bad <- setdiff(ids[!user], registered)
+  if (length(bad)) {
+    stop(call. = FALSE, "fs_study(): not registered methods: ",
+      paste(bad, collapse = ", "), ". See fs_methods(), or give your own ",
+      "as an fs_method().")
+  }
+  taken <- ids[user & ids %in% registered]
+  if (length(taken)) {
+    stop(call. = FALSE, "fs_study(): your fs_method ids must differ from ",
+      "the registered ones; taken: ", paste(taken, collapse = ", "), ".")
+  }
+  out <- lapply(seq_along(methods), function(i) {
+    if (user[i]) .validate_fs_method(methods[[i]])
+  })
+  names(out) <- ids
+  out
+}
+
+
+#' The part of a user's fs_method that enters the plan hash: its
+#' declarations and the code of its run function
+#' @noRd
+#' @keywords internal
+.fs_study_method_record <- function(m) {
+  rec <- unclass(m)
+  rec$run <- deparse(rec$run)
+  rec[order(names(rec))]
+}
+
+
+#' A study's method, as fs_benchmark() takes it: the user's object, or the id
+#' @noRd
+#' @keywords internal
+.fs_study_method <- function(study, id) {
+  study$user_methods[[id]] %||% id
+}
+
+
+#' Whether each method of a study keeps the protected columns, by id
+#' @noRd
+#' @keywords internal
+.fs_study_protects <- function(x) {
+  reg <- fs_methods("all")
+  vapply(x$methods, function(id) {
+    m <- x$user_methods[[id]]
+    if (is.null(m)) reg$protects[match(id, reg$id)] else isTRUE(m$protects)
+  }, logical(1L))
 }
 
 
@@ -770,8 +860,7 @@ print.fs_study <- function(x, ...) {
   if (!any(protected) || !length(x$methods)) {
     return(NULL)
   }
-  reg <- fs_methods("all")
-  cannot <- x$methods[!reg$protects[match(x$methods, reg$id)]]
+  cannot <- x$methods[!.fs_study_protects(x)]
   if (!length(cannot)) {
     return(NULL)
   }

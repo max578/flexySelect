@@ -4,10 +4,13 @@
 \alias{fs_run}
 \title{Run a simulation study}
 \usage{
-fs_run(study)
+fs_run(study, dir = NULL)
 }
 \arguments{
 \item{study}{An \code{fs_study}.}
+
+\item{dir}{\code{NULL} (the default) to keep the run in memory only, or the
+path of a directory for the checkpoints, created if absent.}
 }
 \value{
 An object of class \code{fs_run}: a list with \code{hash} (the plan's),
@@ -64,6 +67,18 @@ with \eqn{b_r} and \eqn{v_r} the exact bias and finite-sample variance
 of the set chosen in replicate \eqn{r}. Were each chosen set fixed in
 advance, the simulated RMSE would equal it; \code{rmse - rmse_known} is what
 estimating after selecting on the same data costs.
+
+\strong{Checkpoints.} With \code{dir}, the run writes the study to \code{plan.rds}
+and each finished mechanism to \verb{mechanism_<k>.rds} in that directory,
+each file written under a temporary name and then renamed, so a file
+present is a whole one. Run again with the same study and directory, it
+reads the mechanisms already written and runs only the rest; every
+mechanism draws from its own stream, so the result equals that of an
+uninterrupted run except for \code{runtime}. A directory holding the files of
+another plan (another hash), or files of its own that are not those of a
+run, is refused. For a method of your own, values its \code{run} function
+finds in its enclosing environment are not in the hash: change them and
+resume, and the mechanisms already written keep the old values.
 }
 \examples{
 if (requireNamespace("dagitty", quietly = TRUE)) {
@@ -79,6 +94,12 @@ if (requireNamespace("dagitty", quietly = TRUE)) {
   run <- fs_run(study)
   run
   summary(run)
+
+  # With checkpoints: a second call reads the finished mechanisms.
+  dir <- file.path(tempdir(), "near_instrument_run")
+  run <- fs_run(study, dir = dir)
+  identical(run$status, fs_run(study, dir = dir)$status)
+  unlink(dir, recursive = TRUE)
 }
 
 }

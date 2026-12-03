@@ -336,3 +336,86 @@ test_that("fs_grid() takes data arguments as one value each", {
   expect_identical(nrow(fs_grid(fs_implant, x = list(x, x[, 1:2]),
     r2 = 0.2)), 2L)
 })
+
+
+# fs_study(): methods of the user's own ------------------------------------------
+
+top_two_method <- function(id = "top_two", protects = FALSE, k = 2L) {
+  fs_method(id, "Largest marginal correlations",
+    run = function(problem, tuning) {
+      r <- abs(stats::cor(problem$x, problem$y))[, 1L]
+      list(selected = order(r, decreasing = TRUE)[seq_len(k)], scores = r)
+    },
+    output = "ranking", protects = protects)
+}
+
+test_that("methods take fs_method objects beside registered ids", {
+  g <- fs_grid(fs_design, n = 60L, p = 6L)
+  mine <- top_two_method()
+  s <- fs_study("x", g, methods = list("marginal_bh", mine), n_sim = 3L,
+    seed = 1L)
+  expect_identical(s$methods, c("marginal_bh", "top_two"))
+  expect_identical(names(s$user_methods), "top_two")
+  expect_s3_class(s$user_methods$top_two, "fs_method")
+  one <- fs_study("x", g, methods = mine, n_sim = 3L, seed = 1L)
+  expect_identical(one$methods, "top_two")
+  expect_output(print(s), "marginal_bh, top_two")
+})
+
+test_that("a plan of registered methods has no user methods and keeps its hash", {
+  g <- fs_grid(fs_design, n = 60L, p = 6L)
+  a <- fs_study("x", g, methods = "marginal_bh", n_sim = 3L, seed = 1L)
+  b <- fs_study("x", g, methods = list("marginal_bh"), n_sim = 3L, seed = 1L)
+  expect_null(a$user_methods)
+  expect_identical(a$hash, b$hash)
+})
+
+test_that("a user method's code and declarations enter the hash", {
+  g <- fs_grid(fs_design, n = 60L, p = 6L)
+  hash <- function(m) fs_study("x", g, methods = m, n_sim = 3L,
+    seed = 1L)$hash
+  base <- hash(top_two_method())
+  expect_identical(base, hash(top_two_method()))
+  changed_code <- top_two_method()
+  changed_code$run <- function(problem, tuning) list(selected = 1L)
+  expect_false(identical(base, hash(changed_code)))
+  expect_false(identical(base, hash(top_two_method(protects = TRUE))))
+  expect_false(identical(base, hash(top_two_method(id = "top_two_b"))))
+  # A registered id and a user object are different plans.
+  expect_false(identical(base, fs_study("x", g, methods = "marginal_bh",
+    n_sim = 3L, seed = 1L)$hash))
+})
+
+test_that("user methods are refused on a taken id, a repeat or a wrong type", {
+  g <- fs_grid(fs_design, n = 60L, p = 6L)
+  expect_error(fs_study("x", g, methods = top_two_method(id = "lasso"),
+    n_sim = 3L, seed = 1L), "differ from the registered ones; taken: lasso")
+  expect_error(fs_study("x", g,
+    methods = list(top_two_method(), top_two_method()), n_sim = 3L,
+    seed = 1L), "distinct ids; repeated: top_two")
+  expect_error(fs_study("x", g, methods = list("lasso", "lasso"), n_sim = 3L,
+    seed = 1L), "distinct ids")
+  expect_error(fs_study("x", g, methods = list(1), n_sim = 3L, seed = 1L),
+    "method ids, fs_method objects")
+  expect_error(fs_study("x", g, methods = NA_character_, n_sim = 3L,
+    seed = 1L), "method ids, fs_method objects")
+  broken <- top_two_method()
+  broken$protects <- NA
+  expect_error(fs_study("x", g, methods = broken, n_sim = 3L, seed = 1L),
+    "`protects` must be TRUE or FALSE")
+})
+
+test_that("registered experimental methods are taken by id", {
+  g <- fs_grid(fs_design, n = 60L, p = 6L)
+  s <- fs_study("x", g, methods = "vgate", n_sim = 3L, seed = 1L)
+  expect_identical(s$methods, "vgate")
+})
+
+test_that("the declines line reads a user method's own `protects`", {
+  skip_if_not_installed("dagitty")
+  g <- fs_grid("cinelli_1", n = 60L)
+  s <- fs_study("x", g, methods = list(top_two_method(),
+    top_two_method("keeps", protects = TRUE)), target = "effect",
+    n_sim = 3L, seed = 1L)
+  expect_output(print(s), "Declines    1 of 2 selectors .*\\(top_two\\)")
+})
