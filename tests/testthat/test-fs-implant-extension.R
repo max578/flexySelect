@@ -36,7 +36,12 @@ test_that("defaults give the objects of commit 75ed4ad", {
   kept <- c("support", "weak", "beta", "pairs", "intercept", "eta",
     "variance", "random", "law")
   for (case in names(base)) {
-    expect_identical(now[[case]]$problem, base[[case]]$problem, label = case)
+    # Problems gained the `protect` field after 75ed4ad; an implant leaves
+    # it empty, and the rest must be as it was.
+    prob <- now[[case]]$problem
+    expect_null(prob$protect, label = case)
+    prob$protect <- NULL
+    expect_identical(prob, base[[case]]$problem, label = case)
     expect_identical(now[[case]]$truth[kept], base[[case]]$truth[kept],
       label = case)
   }

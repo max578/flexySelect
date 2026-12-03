@@ -8,7 +8,8 @@ test_that("the selection layer registers in the flexySelect partition", {
   expect_true("penalty_block_overlap" %in% sel)
   expect_true("loss_surface_requires_plotly" %in% sel)
   expect_true("selection_loss_surface_undefined" %in% sel)
-  expect_equal(length(sel), 87L)
+  expect_true("selection_method_cannot_protect" %in% sel)
+  expect_equal(length(sel), 88L)
   expect_false(any(sel %in% tab$reason_code[tab$package == "flexyBayes"]))
 
   cnd <- tryCatch(
