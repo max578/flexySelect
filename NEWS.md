@@ -9,6 +9,17 @@
   reference set, and `mcse =` sets the replicates from the largest exact
   variance. Each mechanism draws from its own L'Ecuyer-CMRG stream, so
   adding a method changes no simulated data.
+* `fs_run()` runs an `fs_study()`: every selector and reference
+  adjustment set (`"none"`, `"valid"`, `"all"`, `"optimal"`) on the same
+  replicates, with one status row per mechanism, arm and replicate.
+  Declined and failed cells stay in the table. Each method runs under
+  a seed of its own, so adding a method leaves the others' numbers as
+  they were. In a regime, each reference's simulated bias and SE are
+  checked against their exact values (a gap of more than four Monte Carlo
+  SEs marks its rows `"generator_flag"`), and each selector's population
+  RMSE of the sets it chose is reported beside its simulated RMSE.
+  `summary()` gives the cell counts and the measures with their Monte
+  Carlo SEs.
 * `fs_from_clone()` reads a 'masque' null clone into the predictors,
   treatment and groups on which a causal truth is planted. A missing
   predictor value is imputed by its column median, and `complete` marks
