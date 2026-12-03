@@ -10,14 +10,11 @@ decision rule behind each selection.
 The package also compares selection methods. `fs_select()` runs any
 method listed by `fs_methods()`. `fs_design()` simulates data with a
 known set of true predictors, and `fs_score()` reports how well a
-selection recovered them. `as_orchestra_manifest()` converts a selection
-to an 'orchestraManifest' object, the result format read by the
-crop-analytics packages of the ORCHESTRA framework.
+selection recovered them.
 
 ## Installation
 
-'flexyBayes' and 'orchestraManifest' are not on CRAN. Install them
-first, then install flexySelect from its source tarball:
+'flexyBayes' is not on CRAN. Install it first, then install flexySelect from its source tarball:
 
 ``` r
 install.packages("flexySelect_0.2.1.tar.gz", repos = NULL, type = "source")
@@ -54,8 +51,9 @@ fs_score(sim, res$selected)
 
 - *Selecting over a candidate block* selects covariates for a fitted
   mixed model.
-- *Handing a selection to the orchestra* converts the selection to an
-  'orchestraManifest' object.
+- *Which selector to trust: planted truth at several effect sizes*
+  plants known effects into a field trial's design and scores two
+  selectors on them.
 
 ## License
 

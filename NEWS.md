@@ -1,5 +1,17 @@
 # flexySelect (development version)
 
+* 'orchestraManifest' moves from Imports to Suggests, and flexySelect no
+  longer re-exports `as_orchestra_manifest()`. The method for a selection
+  result is registered when 'orchestraManifest' is loaded; call it as
+  `orchestraManifest::as_orchestra_manifest()`.
+* The vignette *Handing a selection to the orchestra* is replaced by
+  *Which selector to trust: planted truth at several effect sizes*, which
+  plants effects into the Las Rosas design at three effect sizes and scores
+  two selectors on them.
+* `fs_grid()` takes data as one value: a matrix, data frame or other
+  classed object, and the vectors given as `y`, `groups`, `block`,
+  `treatment` or `maf`. Before, a matrix given as `x` was crossed cell by
+  cell. Several data sets are crossed by giving them as a list.
 * `fs_grid()` crosses the arguments of a regime preset or a generator
   (`fs_design`, `fs_implant`, `fs_plant`) into mechanisms, and an
   argument named by an edge (`"Z->Y"`) sets that regime coefficient. `fs_study()`

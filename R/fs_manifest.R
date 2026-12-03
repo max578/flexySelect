@@ -1,4 +1,7 @@
-# fs_manifest.R -- a selection result emitted into the orchestra contract.
+# fs_manifest.R -- a selection result written as an orchestraManifest object.
+#
+# orchestraManifest is suggested, not imported: the method is registered when
+# that package is loaded, and flexySelect runs without it.
 #
 # The `as_orchestra_manifest()` method for `fs_result` turns one selector's
 # answer into an `orchestraManifest::orchestra_manifest` with
@@ -8,12 +11,12 @@
 # still emits a manifest, marked abstained with its reason code. The payload
 # is integrity-hashed by the contract's own `manifest_data_hash()`.
 
-#' Emit a selection result as an orchestra manifest
+#' Write a selection result as an orchestraManifest object
 #'
 #' @description
 #' The method of `orchestraManifest::as_orchestra_manifest()` for an
-#' [fs_select()] result. It writes the selection into the shared result
-#' contract of the crop-analytics orchestra: which candidate terms were
+#' [fs_select()] result, available when the suggested package
+#' 'orchestraManifest' is installed. It records which candidate terms were
 #' chosen, by which method and under which tuning. Whoever reads it can check
 #' with `orchestraManifest::verify_manifest()` that the payload has not
 #' changed since it was written.
@@ -46,14 +49,20 @@
 #'   `orchestraManifest::consume_manifest()` on the consuming side.
 #'
 #' @examples
-#' sim <- fs_design(n = 200L, p = 20L, n_true = 3L, r2 = 0.5, seed = 1L)
-#' res <- fs_select(sim, "marginal_bh", q = 0.05)
-#' m <- as_orchestra_manifest(res)
-#' m
-#' orchestraManifest::verify_manifest(m)$ok
+#' if (requireNamespace("orchestraManifest", quietly = TRUE)) {
+#'   sim <- fs_design(n = 200L, p = 20L, n_true = 3L, r2 = 0.5, seed = 1L)
+#'   res <- fs_select(sim, "marginal_bh", q = 0.05)
+#'   m <- orchestraManifest::as_orchestra_manifest(res)
+#'   m
+#'   orchestraManifest::verify_manifest(m)$ok
+#' }
 #'
 #' @name as_orchestra_manifest.fs_result
 NULL
+
+as_orchestra_manifest <- S7::new_external_generic(
+  "orchestraManifest", "as_orchestra_manifest", "x"
+)
 
 S7::method(as_orchestra_manifest, S7::new_S3_class("fs_result")) <- function(x, ..., run_id = NULL) {
   .fs_result_manifest(x, run_id = run_id)

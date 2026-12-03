@@ -2,7 +2,7 @@
 % Please edit documentation in R/fs_manifest.R
 \name{as_orchestra_manifest.fs_result}
 \alias{as_orchestra_manifest.fs_result}
-\title{Emit a selection result as an orchestra manifest}
+\title{Write a selection result as an orchestraManifest object}
 \arguments{
 \item{x}{An \code{fs_result} returned by \code{\link[=fs_select]{fs_select()}}.}
 
@@ -17,8 +17,8 @@ An \code{orchestraManifest::orchestra_manifest}.
 }
 \description{
 The method of \code{orchestraManifest::as_orchestra_manifest()} for an
-\code{\link[=fs_select]{fs_select()}} result. It writes the selection into the shared result
-contract of the crop-analytics orchestra: which candidate terms were
+\code{\link[=fs_select]{fs_select()}} result, available when the suggested package
+'orchestraManifest' is installed. It records which candidate terms were
 chosen, by which method and under which tuning. Whoever reads it can check
 with \code{orchestraManifest::verify_manifest()} that the payload has not
 changed since it was written.
@@ -40,11 +40,13 @@ a selection on data in hand is not checked against a known truth by being
 emitted. Scoring against an implanted truth is \code{\link[=fs_score]{fs_score()}}.
 }
 \examples{
-sim <- fs_design(n = 200L, p = 20L, n_true = 3L, r2 = 0.5, seed = 1L)
-res <- fs_select(sim, "marginal_bh", q = 0.05)
-m <- as_orchestra_manifest(res)
-m
-orchestraManifest::verify_manifest(m)$ok
+if (requireNamespace("orchestraManifest", quietly = TRUE)) {
+  sim <- fs_design(n = 200L, p = 20L, n_true = 3L, r2 = 0.5, seed = 1L)
+  res <- fs_select(sim, "marginal_bh", q = 0.05)
+  m <- orchestraManifest::as_orchestra_manifest(res)
+  m
+  orchestraManifest::verify_manifest(m)$ok
+}
 
 }
 \seealso{

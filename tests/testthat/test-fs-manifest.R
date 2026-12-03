@@ -1,10 +1,9 @@
-# The orchestra manifest of a selection result, checked against the contract
-# package's own verifier and consumer, and against the hashing rule of the
-# federation reference recomputed by hand.
+# The orchestraManifest object of a selection result, checked against that
+# package's own verifier and consumer, and against its hashing rule
+# recomputed by hand.
 #
-# REF_PROPERTIES and the hashing rule are vendored from
-# ORCHESTRA_dev/integration/orchestra_manifest.R (contract "2.0.0-draft",
-# read 2026-11-27): the payload is list(params, outputs, weights, obs_target,
+# REF_PROPERTIES and the hashing rule follow the reference implementation of
+# contract "2.0.0-draft" (read 2026-11-27): the payload is list(params, outputs, weights, obs_target,
 # seed, summary), serialised in format 2 with its 14-byte header dropped, and
 # hashed with SHA-256 under a "sha256:" prefix.
 
@@ -30,10 +29,11 @@ manifest_sim <- function() {
   fs_design(n = 60L, p = 6L, n_true = 2L, r2 = 0.5, seed = 3L)
 }
 
-test_that("the exported as_orchestra_manifest() is the contract's generic", {
-  exported <- getExportedValue("flexySelect", "as_orchestra_manifest")
-  expect_true(is.function(exported))
-  expect_identical(exported, orchestraManifest::as_orchestra_manifest)
+skip_if_not_installed("orchestraManifest")
+as_orchestra_manifest <- orchestraManifest::as_orchestra_manifest
+
+test_that("flexySelect does not export as_orchestra_manifest()", {
+  expect_false("as_orchestra_manifest" %in% getNamespaceExports("flexySelect"))
 })
 
 test_that("a selection emits a manifest that verifies and is consumed", {

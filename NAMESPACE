@@ -30,7 +30,6 @@ S3method(print,fs_truth)
 S3method(print,summary.fs_run)
 S3method(summary,fs_run)
 S3method(tidy,fb_select)
-export(as_orchestra_manifest)
 export(fb_decision)
 export(fb_penalty)
 export(fb_resamples)
@@ -87,4 +86,3 @@ importFrom(generics,
   glance,
   tidy
 )
-importFrom(orchestraManifest,as_orchestra_manifest)

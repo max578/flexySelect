@@ -20,8 +20,7 @@ Description: Selects among candidate fixed effects of a mixed model fitted
     priors of a Bayesian reference model fitted with 'brms', projection with
     'projpred', resampling on whole units, and the decision rule, with a
     certificate of what was scored. It reads the fit through the extension
-    API of 'flexyBayes', and emits a selection as an 'orchestraManifest'
-    result contract for the crop-analytics components that consume it.
+    API of 'flexyBayes'.
 License: MIT + file LICENSE
 Depends:
     R (>= 4.1.0)
@@ -30,7 +29,6 @@ Imports:
     data.table,
     generics,
     graphics,
-    orchestraManifest (>= 0.2.0),
     parallel,
     S7 (>= 1.0.0),
     stats,
@@ -69,6 +67,7 @@ Suggests:
     masque (>= 0.18.0),
     MASS,
     ncvreg,
+    orchestraManifest (>= 0.2.0),
     pcalg,
     pkgload,
     plmmr,
