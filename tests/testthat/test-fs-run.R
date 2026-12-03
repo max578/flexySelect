@@ -13,7 +13,8 @@ hand_arm <- function(study, k, arm) {
   m <- study$mechanisms[[k]]
   seeds <- .fs_study_seeds(study, k)
   sims <- lapply(seeds$replicates, function(s) {
-    fs_plant(regime = m$regime, n = m$args$n, seed = s)
+    fs_plant(regime = m$regime, n = m$args$n, seed = s,
+      protect = m$args$protect %||% TRUE)
   })
   if (arm %in% study$methods) {
     bm <- fs_benchmark(sims, arm, seed = .fs_run_method_seed(seeds$bench,
@@ -41,13 +42,14 @@ run_row <- function(run, k, arm) {
 
 test_that("fs_run() equals the B1 hand loop on every mechanism and arm", {
   skip_if_not_installed("dagitty")
+  skip_if_not_installed("ncvreg")
   study <- fs_study(
     aims = "Equivalence with the hand loop.",
     data = list(
       fs_grid("near_instrument", n = c(80L, 200L), "Z->Y" = c(0, 0.2)),
       fs_grid("cinelli_8", n = 120L)
     ),
-    methods = c("marginal_bh", "forward_stepwise"),
+    methods = c("mcp", "scad"),
     target = "effect",
     n_sim = 12L,
     seed = 20261203L
@@ -212,24 +214,27 @@ test_that("a reference's known RMSE is the exact one of fs_adjustment()", {
 
 test_that("a selector's known RMSE is that of the sets it chose, by hand", {
   skip_if_not_installed("dagitty")
+  skip_if_not_installed("ncvreg")
   n <- 70L
+  # Z -> Y = 0.4, so that MCP keeps Z in some replicates and not in others.
   study <- fs_study(aims = "Cost of the choice.",
-    data = fs_grid("near_instrument", n = n), methods = "forward_stepwise",
-    target = "effect", references = "none", n_sim = 8L, seed = 9L)
+    data = fs_grid("near_instrument", n = n, "Z->Y" = 0.4), methods = "mcp",
+    target = "effect", references = "none", n_sim = 10L, seed = 9L)
   run <- fs_run(study)
-  # Hand algebra of the near-instrument regime (a = 0.8, g = 0.1, b = 0.5):
+  # Hand algebra of the near-instrument regime (a = 0.8, g = 0.4, b = 0.5):
   # adjusting for {Z} is unbiased with variance (1 - b^2 - g^2 - 2abg) /
   # ((n - 4)(1 - a^2)); adjusting for {} has bias ag and variance
   # (1 - (b + ag)^2) / (n - 3).
   a <- 0.8
-  g <- 0.1
+  g <- 0.4
   b <- 0.5
   mse_z <- (1 - b^2 - g^2 - 2 * a * b * g) / ((n - 4) * (1 - a^2))
   mse_none <- (a * g)^2 + (1 - (b + a * g)^2) / (n - 3)
-  st <- run$status[run$status$arm == "forward_stepwise", ]
+  st <- run$status[run$status$arm == "mcp", ]
   kept_z <- st$n_selected == 1L
+  expect_true(any(kept_z) && !all(kept_z))
   expected <- sqrt(mean(ifelse(kept_z, mse_z, mse_none)))
-  expect_equal(run_row(run, 1L, "forward_stepwise")$rmse_known, expected,
+  expect_equal(run_row(run, 1L, "mcp")$rmse_known, expected,
     tolerance = 1e-12)
 })
 

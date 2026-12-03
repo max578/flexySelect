@@ -20,6 +20,21 @@
   RMSE of the sets it chose is reported beside its simulated RMSE.
   `summary()` gives the cell counts and the measures with their Monte
   Carlo SEs.
+* A selection problem can carry protected columns,
+  `fs_problem(protect =)`: columns every fit keeps, unpenalised, beside
+  the candidates. A regime draw from `fs_plant()` now carries its treatment
+  this way, so selectors choose controls with the treatment in the model
+  and drop a pure instrument. `protect = FALSE` leaves it out, and
+  `fs_grid(protect = c(TRUE, FALSE))` runs both. Ten methods keep
+  protected columns: `lasso`, `elastic_net`, `group_lasso`,
+  `sparse_group_lasso`, `adaptive_lasso`, `relaxed_lasso`, `mcp`, `scad`,
+  `group_mcp` and `group_scad` (`fs_methods()$protects`). The others
+  decline with the new refusal code `selection_method_cannot_protect`, and
+  the plan of an `fs_study()` prints how many will.
+* `mcp` and `scad` no longer report columns at the first point of their
+  path, where every penalised coefficient is zero by definition but
+  'ncvreg' could leave values of order 1e-5 when an unpenalised column
+  explains most of the response.
 * `fs_from_clone()` reads a 'masque' null clone into the predictors,
   treatment and groups on which a causal truth is planted. A missing
   predictor value is imputed by its column median, and `complete` marks

@@ -21,8 +21,11 @@
 #' **Sources.** A regime source is the name of a preset of [fs_regimes()], a
 #' vector of such names (crossed like any other factor), or an `fs_regime`.
 #' Its mechanisms are drawn by [fs_plant()] and need the sample size `n`. An
-#' argument named by an edge (`"Z->Y"`) sets that coefficient of the regime; other arguments go to [fs_regime()] as the parameters of the
-#' preset `"hahn_ric"`. A regime given as an object takes edge arguments
+#' argument named by an edge (`"Z->Y"`) sets that coefficient of the regime;
+#' `protect` goes to [fs_plant()], so `protect = c(TRUE, FALSE)` runs every
+#' cell with the treatment in and out of the selection problem; other
+#' arguments go to [fs_regime()] as the parameters of the preset
+#' `"hahn_ric"`. A regime given as an object takes edge arguments
 #' only when it was built from a preset other than `"hahn_ric"`.
 #'
 #' A generator source is [fs_design], [fs_implant] or [fs_plant] itself, and
@@ -281,6 +284,10 @@ print.fs_study <- function(x, ...) {
     if (length(x$references)) {
       paste0("; references ", paste(x$references, collapse = ", "))
     }, "\n", sep = "")
+  declines <- .fs_study_decline_line(x)
+  if (!is.null(declines)) {
+    cat("  Declines    ", declines, "\n", sep = "")
+  }
   cat("  Measures    ", if (x$target == "effect") {
     "bias, empirical SE, RMSE, coverage; kept by role; cost of each choice"
   } else {
@@ -408,7 +415,7 @@ print.fs_study <- function(x, ...) {
 .fs_grid_regime <- function(src, j, a) {
   is_edge <- grepl("->", names(a), fixed = TRUE)
   edges <- unlist(a[is_edge])
-  extra <- a[!is_edge & names(a) != "n"]
+  extra <- a[!is_edge & !names(a) %in% c("n", "protect")]
   if (is.character(src$source)) {
     return(do.call(fs_regime, c(list(src$source[j], coef = edges), extra)))
   }
@@ -722,6 +729,31 @@ print.fs_study <- function(x, ...) {
     paste0(what, ", from ", signif(min(effects), 4L), " to ",
       signif(max(effects), 4L))
   }
+}
+
+
+#' The declines line of the plan print: selectors that cannot keep the
+#' treatment, in the mechanisms whose problems protect it; NULL for none
+#' @noRd
+#' @keywords internal
+.fs_study_decline_line <- function(x) {
+  protected <- vapply(x$mechanisms, function(m) {
+    m$kind == "regime" && !identical(m$args$protect, FALSE)
+  }, logical(1L))
+  if (!any(protected) || !length(x$methods)) {
+    return(NULL)
+  }
+  reg <- fs_methods("all")
+  cannot <- x$methods[!reg$protects[match(x$methods, reg$id)]]
+  if (!length(cannot)) {
+    return(NULL)
+  }
+  paste0(length(cannot), " of ", length(x$methods), " selector",
+    if (length(x$methods) != 1L) "s", " cannot keep the treatment in ",
+    "their fits and decline in the ", sum(protected), " mechanism",
+    if (sum(protected) != 1L) "s that protect" else " that protects",
+    " it (",
+    paste(cannot, collapse = ", "), ")")
 }
 
 

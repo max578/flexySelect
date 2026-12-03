@@ -7,6 +7,8 @@
 # out-of-fold score. The selected set is the union of the fold supports at
 # that point, as the path reports it; there is no refit on all rows. The
 # returned `path` is that union at every point, from the largest penalty.
+# Protected columns of the problem enter the path's protected formula, so
+# every fold keeps them unpenalised.
 
 #' The lasso on the whitened route
 #' @noRd
@@ -23,7 +25,8 @@
     output = "path",
     backend = "glmnet",
     tuning = .fs_route2_tuning(),
-    carries = "groups"
+    carries = "groups",
+    protects = TRUE
   )
 }
 
@@ -44,7 +47,8 @@
     output = "path",
     backend = "glmnet",
     tuning = c(list(alpha = 0.5), .fs_route2_tuning()),
-    carries = "groups"
+    carries = "groups",
+    protects = TRUE
   )
 }
 
@@ -64,7 +68,8 @@
     route = "whitened",
     output = "path",
     tuning = .fs_route2_tuning(),
-    carries = "groups"
+    carries = "groups",
+    protects = TRUE
   )
 }
 
@@ -85,7 +90,8 @@
     route = "whitened",
     output = "path",
     tuning = c(list(alpha = 0.5), .fs_route2_tuning()),
-    carries = "groups"
+    carries = "groups",
+    protects = TRUE
   )
 }
 
@@ -127,6 +133,12 @@
 
   # Folds by whole group when the problem has groups ---------------------------
   d <- data.frame(y = problem$y, x, check.names = FALSE)
+  protected <- ~1
+  if (!is.null(problem$protect)) {
+    kept <- paste0(".p", seq_len(ncol(problem$protect)))
+    d[kept] <- as.data.frame(unname(problem$protect))
+    protected <- stats::reformulate(kept)
+  }
   random <- character(0L)
   resamples <- fb_resamples(v = tuning$v)
   if (!is.null(problem$groups)) {
@@ -135,7 +147,7 @@
     resamples <- fb_resamples(unit = ~.group, v = tuning$v)
   }
   cv_seed <- sample.int(.Machine$integer.max, 1L)
-  cv <- .fb_sel_cv(d, "y", ~1, stats::reformulate(columns),
+  cv <- .fb_sel_cv(d, "y", protected, stats::reformulate(columns),
     random = random, resamples = resamples, seed = cv_seed)
 
   # The path, one block per column block for a grouped penalty ----------------

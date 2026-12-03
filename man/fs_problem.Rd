@@ -11,7 +11,8 @@ fs_problem(
   groups = NULL,
   block = NULL,
   slopes = NULL,
-  relmat = NULL
+  relmat = NULL,
+  protect = NULL
 )
 }
 \arguments{
@@ -38,11 +39,20 @@ slopes vary across \code{groups}. \code{NULL} for none.}
 \item{relmat}{Optional relationship structure for a background random
 effect: an \code{nrow(x)} by \code{nrow(x)} symmetric matrix, or \code{"linear"} for
 the cross-product of the centred columns of \code{x}. \code{NULL} for none.}
+
+\item{protect}{Optional numeric matrix of columns that every fit keeps,
+unpenalised, beside the candidates: for example the treatment of a
+causal problem, whose effect is estimated after selecting its
+controls. One row per row of \code{x}, named columns whose names are not
+those of \code{x}. Protected columns are never candidates, so selections,
+scores and estimates index \code{x} alone. A method that cannot keep them
+declines the problem with the reason code
+\code{"selection_method_cannot_protect"}. \code{NULL} for none.}
 }
 \value{
 An object of class \code{fs_problem}: a list with elements \code{y}, \code{x},
-\code{family}, \code{groups}, \code{slopes}, \code{relmat} and \code{meta}, a data frame with one
-row per predictor (\code{name}, \code{block}).
+\code{family}, \code{groups}, \code{slopes}, \code{relmat}, \code{protect} and \code{meta}, a data
+frame with one row per predictor (\code{name}, \code{block}).
 }
 \description{
 Collects the response, the candidate predictors and the grouping of a

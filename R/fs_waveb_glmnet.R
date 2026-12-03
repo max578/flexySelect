@@ -3,6 +3,7 @@
 # lasso path mixed with its unpenalised refit, the mixing parameter chosen
 # by cross-validation with the penalty). Both fit a fixed-effects model of
 # the response on the columns; the problem's groups are not used here.
+# Protected columns of the problem are fitted with penalty factor 0.
 #
 # Zou, H. (2006), Journal of the American Statistical Association 101(476),
 # 1418-1429, doi:10.1198/016214506000000735 (adaptive lasso).
@@ -30,7 +31,8 @@
     route = "whitened",
     output = "ranking",
     backend = "glmnet",
-    tuning = list(gamma = 1, nfolds = 10L, rule = "1se")
+    tuning = list(gamma = 1, nfolds = 10L, rule = "1se"),
+    protects = TRUE
   )
 }
 
@@ -47,7 +49,8 @@
     route = "whitened",
     output = "ranking",
     backend = "glmnet",
-    tuning = list(nfolds = 10L, rule = "1se")
+    tuning = list(nfolds = 10L, rule = "1se"),
+    protects = TRUE
   )
 }
 
@@ -92,7 +95,9 @@
 #' @keywords internal
 .fs_run_adaptive_lasso <- function(problem, tuning) {
   y <- problem$y
-  x <- problem$x
+  des <- .fs_protect_design(problem)
+  x <- des$x
+  p <- des$p
   n <- length(y)
   gamma <- tuning$gamma
   if (!is.numeric(gamma) || length(gamma) != 1L || is.na(gamma) ||
@@ -104,17 +109,19 @@
   foldid <- sample(rep(seq_len(nfolds), length.out = n))
 
   ridge <- glmnet::cv.glmnet(x, y, family = problem$family, alpha = 0,
-    foldid = foldid)
+    penalty.factor = des$penalty, foldid = foldid)
   beta_ridge <- as.matrix(stats::coef(ridge, s = "lambda.min"))[-1L, 1L]
+  beta_ridge <- beta_ridge[seq_len(p)]
   # A ridge coefficient of exactly zero would give an infinite weight, which
   # glmnet reads as "exclude the column"; a large finite weight keeps the
   # column in the fit but all but guarantees that the lasso drops it.
   weight <- ifelse(beta_ridge == 0, 1e6, 1 / abs(beta_ridge)^gamma)
+  weight <- c(weight, des$penalty[-seq_len(p)])
 
   fit <- glmnet::cv.glmnet(x, y, family = problem$family, alpha = 1,
     penalty.factor = weight, foldid = foldid)
   beta <- as.matrix(stats::coef(fit, s = paste0("lambda.", tuning$rule)))[-1L, 1L]
-  .fs_glmnet_result(beta)
+  .fs_glmnet_result(beta[seq_len(p)])
 }
 
 
@@ -129,10 +136,10 @@
 #' @keywords internal
 .fs_run_relaxed_lasso <- function(problem, tuning) {
   y <- problem$y
-  x <- problem$x
+  des <- .fs_protect_design(problem)
   .fs_glmnet_check(tuning, length(y))
-  fit <- glmnet::cv.glmnet(x, y, family = problem$family, relax = TRUE,
-    nfolds = as.integer(tuning$nfolds))
+  fit <- glmnet::cv.glmnet(des$x, y, family = problem$family, relax = TRUE,
+    penalty.factor = des$penalty, nfolds = as.integer(tuning$nfolds))
   beta <- as.matrix(stats::coef(fit, s = paste0("lambda.", tuning$rule)))[-1L, 1L]
-  .fs_glmnet_result(beta)
+  .fs_glmnet_result(beta[seq_len(des$p)])
 }

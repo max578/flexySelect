@@ -32,7 +32,8 @@
     route = "whitened",
     output = "ranking",
     backend = "grpreg",
-    tuning = list(nfolds = 10L, rule = "1se")
+    tuning = list(nfolds = 10L, rule = "1se"),
+    protects = TRUE
   )
 }
 
@@ -51,7 +52,8 @@
     route = "whitened",
     output = "ranking",
     backend = "grpreg",
-    tuning = list(nfolds = 10L, rule = "1se")
+    tuning = list(nfolds = 10L, rule = "1se"),
+    protects = TRUE
   )
 }
 
@@ -123,12 +125,15 @@
 #' cv.grpreg() returns only the minimum: it is the largest lambda (the
 #' first on the decreasing path) whose error lies within one standard error
 #' of the minimum. Scores are the absolute coefficient at that point.
+#' Protected columns are in group 0, which 'grpreg' leaves unpenalised.
 #' @noRd
 #' @keywords internal
 .fs_run_grpreg <- function(problem, tuning, penalty, id) {
   .fs_check_grouped_tuning(tuning)
   group <- .fs_grouped_blocks(problem, id)
-  x <- problem$x
+  des <- .fs_protect_design(problem)
+  x <- des$x
+  group <- c(group, rep(0L, ncol(x) - des$p))
   folds <- .fs_grouped_folds(nrow(x), tuning$nfolds)
   cv <- grpreg::cv.grpreg(x, problem$y, group = group, penalty = penalty,
     family = problem$family, nfolds = tuning$nfolds, fold = folds)
@@ -136,7 +141,7 @@
   if (tuning$rule == "1se") {
     at <- min(which(cv$cve <= cv$cve[cv$min] + cv$cvse[cv$min]))
   }
-  .fs_grouped_result(cv$fit$beta[-1L, at])
+  .fs_grouped_result(cv$fit$beta[-1L, at][seq_len(des$p)])
 }
 
 

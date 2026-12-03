@@ -30,10 +30,18 @@
 #' @param relmat Optional relationship structure for a background random
 #'   effect: an `nrow(x)` by `nrow(x)` symmetric matrix, or `"linear"` for
 #'   the cross-product of the centred columns of `x`. `NULL` for none.
+#' @param protect Optional numeric matrix of columns that every fit keeps,
+#'   unpenalised, beside the candidates: for example the treatment of a
+#'   causal problem, whose effect is estimated after selecting its
+#'   controls. One row per row of `x`, named columns whose names are not
+#'   those of `x`. Protected columns are never candidates, so selections,
+#'   scores and estimates index `x` alone. A method that cannot keep them
+#'   declines the problem with the reason code
+#'   `"selection_method_cannot_protect"`. `NULL` for none.
 #'
 #' @returns An object of class `fs_problem`: a list with elements `y`, `x`,
-#'   `family`, `groups`, `slopes`, `relmat` and `meta`, a data frame with one
-#'   row per predictor (`name`, `block`).
+#'   `family`, `groups`, `slopes`, `relmat`, `protect` and `meta`, a data
+#'   frame with one row per predictor (`name`, `block`).
 #'
 #' @seealso [fs_design()] simulates a problem together with its truth.
 #'
@@ -50,7 +58,8 @@ fs_problem <- function(
   groups = NULL,
   block = NULL,
   slopes = NULL,
-  relmat = NULL
+  relmat = NULL,
+  protect = NULL
 ) {
   family <- match.arg(family)
   if (!is.matrix(x) || !is.numeric(x)) {
@@ -76,7 +85,8 @@ fs_problem <- function(
       name = colnames(x),
       block = as.integer(block),
       stringsAsFactors = FALSE
-    )
+    ),
+    protect = protect
   )
   .validate_fs_problem(problem)
 }
@@ -85,10 +95,19 @@ fs_problem <- function(
 #' Assemble an fs_problem without checks
 #' @noRd
 #' @keywords internal
-.new_fs_problem <- function(y, x, family, groups, slopes, relmat, meta) {
+.new_fs_problem <- function(
+  y,
+  x,
+  family,
+  groups,
+  slopes,
+  relmat,
+  meta,
+  protect = NULL
+) {
   structure(
     list(y = y, x = x, family = family, groups = groups, slopes = slopes,
-      relmat = relmat, meta = meta),
+      relmat = relmat, protect = protect, meta = meta),
     class = "fs_problem"
   )
 }
@@ -122,6 +141,7 @@ fs_problem <- function(
     stop(call. = FALSE, "`block` must have one whole number per column of `x`.")
   }
   .validate_fs_problem_random(problem)
+  .validate_fs_problem_protect(problem)
   problem
 }
 
@@ -148,6 +168,45 @@ fs_problem <- function(
       "matrix with one row and column per row of `x`.")
   }
   invisible(TRUE)
+}
+
+
+#' Check the protected columns of an fs_problem
+#' @noRd
+#' @keywords internal
+.validate_fs_problem_protect <- function(problem) {
+  pr <- problem$protect
+  if (is.null(pr)) {
+    return(invisible(TRUE))
+  }
+  nm <- colnames(pr)
+  if (!is.matrix(pr) || !is.numeric(pr) || nrow(pr) != nrow(problem$x) ||
+      !ncol(pr) || anyNA(pr) || is.null(nm) || any(!nzchar(nm)) ||
+      anyDuplicated(nm)) {
+    stop(call. = FALSE, "`protect` must be a numeric matrix without missing ",
+      "values, one row per row of `x`, with distinct column names.")
+  }
+  if (any(nm %in% colnames(problem$x))) {
+    stop(call. = FALSE, "`protect` and `x` share column names: ",
+      paste(intersect(nm, colnames(problem$x)), collapse = ", "),
+      ". A protected column is not a candidate.")
+  }
+  invisible(TRUE)
+}
+
+
+#' The candidates with the protected columns after them, and a penalty
+#' factor of 1 for each candidate and 0 for each protected column
+#'
+#' Coefficient vectors fitted on `x` keep the candidates first, so their
+#' first `p` entries are the candidates'.
+#' @noRd
+#' @keywords internal
+.fs_protect_design <- function(problem) {
+  p <- ncol(problem$x)
+  k <- if (is.null(problem$protect)) 0L else ncol(problem$protect)
+  list(x = cbind(problem$x, problem$protect), p = p,
+    penalty = c(rep(1, p), rep(0, k)))
 }
 
 
@@ -261,6 +320,10 @@ print.fs_problem <- function(x, ...) {
   )
   if (!is.null(x$groups)) {
     cat(", ", nlevels(x$groups), " groups", sep = "")
+  }
+  if (!is.null(x$protect)) {
+    cat("; protected: ", paste(colnames(x$protect), collapse = ", "),
+      sep = "")
   }
   cat("\n")
   invisible(x)

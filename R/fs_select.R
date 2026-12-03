@@ -142,6 +142,14 @@ fs_select <- function(problem, method, ..., seed = NULL) {
         "problem's response is ", problem$family, ".")
     ))
   }
+  if (!is.null(problem$protect) && !isTRUE(method$protects)) {
+    return(.fb_refusal_condition(
+      "selection_method_cannot_protect",
+      paste0("fs_select(): method `", method$id, "` cannot keep the ",
+        "protected columns of the fs_problem (",
+        paste(colnames(problem$protect), collapse = ", "), ") in its fits.")
+    ))
+  }
   missing_pkg <- .fs_missing_backend(method)
   if (length(missing_pkg)) {
     return(.fb_refusal_condition(

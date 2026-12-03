@@ -57,6 +57,16 @@
 #' node within the band the regime states, and that node is always
 #' adjusted for by [fs_effect()].
 #'
+#' **The treatment in the selection problem.** By default the problem of a
+#' regime draw carries the treatment as a protected column (see
+#' [fs_problem()]), so a selector chooses controls with the treatment in
+#' every fit, as post-double-selection, the outcome-adaptive lasso and the
+#' other causal selectors do. A pure instrument is then independent of the
+#' outcome given the treatment and is dropped. Methods that cannot keep a
+#' protected column decline. With `protect = FALSE` the treatment is left
+#' out and every method runs, choosing controls that predict the outcome
+#' over the treatment, instruments included.
+#'
 #' @param x A numeric matrix of predictors, or an `fs_clone_data` from
 #'   [fs_from_clone()], which also supplies the treatment, the groups and
 #'   the complete-case set. `NULL` with `regime`.
@@ -78,6 +88,8 @@
 #'   to draw every node of. The other arguments except `n` and `seed` are
 #'   then left at their defaults.
 #' @param n Number of rows to draw from `regime`.
+#' @param protect With `regime`, whether the selection problem carries the
+#'   treatment as a protected column.
 #'
 #' @returns An object of class `fs_sim` whose problem holds the first
 #'   outcome, and whose truth carries `causal` as described in Details.
@@ -103,7 +115,8 @@ fs_plant <- function(
   rho = 0,
   seed,
   regime = NULL,
-  n = NULL
+  n = NULL,
+  protect = TRUE
 ) {
   if (missing(seed) || !is.numeric(seed) || length(seed) != 1L ||
       is.na(seed)) {
@@ -114,7 +127,7 @@ fs_plant <- function(
         !missing(effect) || !missing(shape) || !missing(r2_group) ||
         !missing(rho)) {
       stop(call. = FALSE, "fs_plant(): a generated regime takes only ",
-        "`regime`, `n` and `seed`.")
+        "`regime`, `n`, `protect` and `seed`.")
     }
     if (is.character(regime)) {
       regime <- fs_regime(regime)
@@ -127,10 +140,17 @@ fs_plant <- function(
       stop(call. = FALSE, "fs_plant(): `n` must be a whole number of at ",
         "least 2.")
     }
-    return(.fs_plant_regime(regime, as.integer(n), seed))
+    if (!is.logical(protect) || length(protect) != 1L || is.na(protect)) {
+      stop(call. = FALSE, "fs_plant(): `protect` must be TRUE or FALSE.")
+    }
+    return(.fs_plant_regime(regime, as.integer(n), seed, protect))
   }
   if (!is.null(n)) {
     stop(call. = FALSE, "fs_plant(): `n` belongs to a generated regime.")
+  }
+  if (!missing(protect)) {
+    stop(call. = FALSE, "fs_plant(): `protect` belongs to a generated ",
+      "regime.")
   }
   complete <- NULL
   if (inherits(x, "fs_clone_data")) {
@@ -295,7 +315,7 @@ fs_plant <- function(
 #' Draw every node of a regime; keep rows in a selection band if it has one
 #' @noRd
 #' @keywords internal
-.fs_plant_regime <- function(r, n, seed) {
+.fs_plant_regime <- function(r, n, seed, protect = TRUE) {
   nodes <- r$nodes
   B <- r$B
   noise_sd <- sqrt(r$resid)
@@ -365,5 +385,6 @@ fs_plant <- function(
     always = sel$node
   )
   x <- data[, cand, drop = FALSE]
-  .new_fs_sim(fs_problem(y = y, x = x), truth)
+  kept <- if (protect) data[, r$treatment, drop = FALSE]
+  .new_fs_sim(fs_problem(y = y, x = x, protect = kept), truth)
 }

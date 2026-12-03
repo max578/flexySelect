@@ -30,7 +30,8 @@
     output = "ranking",
     backend = "ncvreg",
     # gamma = 3 is the ncvreg default for MCP (formals(ncvreg::ncvreg)$gamma)
-    tuning = list(nfolds = 10L, rule = "1se", gamma = 3)
+    tuning = list(nfolds = 10L, rule = "1se", gamma = 3),
+    protects = TRUE
   )
 }
 
@@ -48,7 +49,8 @@
     output = "ranking",
     backend = "ncvreg",
     # gamma = 3.7 is the ncvreg default for SCAD (Fan and Li, 2001)
-    tuning = list(nfolds = 10L, rule = "1se", gamma = 3.7)
+    tuning = list(nfolds = 10L, rule = "1se", gamma = 3.7),
+    protects = TRUE
   )
 }
 
@@ -71,7 +73,8 @@
 #'
 #' Selected columns have a non-zero coefficient at the chosen lambda. Scores
 #' are the absolute coefficients there. ncvreg reports coefficients on the
-#' original scale of x, so estimates need no back-transformation.
+#' original scale of x, so estimates need no back-transformation. Protected
+#' columns are fitted with penalty factor 0.
 #' @noRd
 #' @keywords internal
 .fs_run_ncvreg <- function(problem, tuning, penalty) {
@@ -108,8 +111,10 @@
     fold[idx] <- sample(rep_len(seq_len(nfolds), length(idx)))
   }
 
-  cv <- ncvreg::cv.ncvreg(problem$x, problem$y, family = problem$family,
-    penalty = penalty, gamma = gamma, nfolds = nfolds, fold = fold)
+  des <- .fs_protect_design(problem)
+  cv <- ncvreg::cv.ncvreg(des$x, problem$y, family = problem$family,
+    penalty = penalty, gamma = gamma, nfolds = nfolds, fold = fold,
+    penalty.factor = des$penalty)
 
   chosen <- cv$min
   if (rule == "1se") {
@@ -121,7 +126,14 @@
   }
 
   beta <- cv$fit$beta[-1L, chosen]  # row 1 is the intercept
-  beta <- as.vector(beta)
+  beta <- as.vector(beta)[seq_len(des$p)]
+  # The first lambda is the smallest at which every penalised coefficient
+  # is zero. With a protected column the remaining signal can be as small
+  # as ncvreg's convergence tolerance, which then leaves coefficients of
+  # order 1e-5 there; they are zero by the definition of that point.
+  if (chosen == 1L) {
+    beta[] <- 0
+  }
   list(selected = which(beta != 0), scores = abs(beta),
     score_type = "ranking", estimates = beta)
 }

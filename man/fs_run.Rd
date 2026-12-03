@@ -69,7 +69,7 @@ estimating after selecting on the same data costs.
 if (requireNamespace("dagitty", quietly = TRUE)) {
   study <- fs_study(
     aims = "Does a near-instrument cost the selectors precision?",
-    data = fs_grid("near_instrument", n = 200L),
+    data = fs_grid("near_instrument", n = 200L, protect = c(TRUE, FALSE)),
     methods = "forward_stepwise",
     references = c("none", "optimal"),
     target = "effect",

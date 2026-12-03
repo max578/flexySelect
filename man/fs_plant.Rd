@@ -14,7 +14,8 @@ fs_plant(
   rho = 0,
   seed,
   regime = NULL,
-  n = NULL
+  n = NULL,
+  protect = TRUE
 )
 }
 \arguments{
@@ -48,6 +49,9 @@ to draw every node of. The other arguments except \code{n} and \code{seed} are
 then left at their defaults.}
 
 \item{n}{Number of rows to draw from \code{regime}.}
+
+\item{protect}{With \code{regime}, whether the selection problem carries the
+treatment as a protected column.}
 }
 \value{
 An object of class \code{fs_sim} whose problem holds the first
@@ -104,6 +108,16 @@ first valid adjustment set (or \code{NULL}) and any node on which the sample
 is selected. With a selection, rows are drawn until \code{n} of them have the
 node within the band the regime states, and that node is always
 adjusted for by \code{\link[=fs_effect]{fs_effect()}}.
+
+\strong{The treatment in the selection problem.} By default the problem of a
+regime draw carries the treatment as a protected column (see
+\code{\link[=fs_problem]{fs_problem()}}), so a selector chooses controls with the treatment in
+every fit, as post-double-selection, the outcome-adaptive lasso and the
+other causal selectors do. A pure instrument is then independent of the
+outcome given the treatment and is dropped. Methods that cannot keep a
+protected column decline. With \code{protect = FALSE} the treatment is left
+out and every method runs, choosing controls that predict the outcome
+over the treatment, instruments included.
 }
 \examples{
 x <- matrix(stats::rnorm(400L), ncol = 2L)

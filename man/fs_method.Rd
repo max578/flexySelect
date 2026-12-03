@@ -16,6 +16,7 @@ fs_method(
   controls = NA_character_,
   carries = character(0L),
   requires = character(0L),
+  protects = FALSE,
   maturity = c("established", "experimental")
 )
 }
@@ -48,6 +49,10 @@ none.}
 
 \item{requires}{The structures, among those in \code{carries}, that a problem
 must have for the method to run. Empty for none.}
+
+\item{protects}{Whether the method keeps the protected columns of a
+problem (see \code{\link[=fs_problem]{fs_problem()}}) in every fit, unpenalised. A method that
+does not declines a problem that has them.}
 
 \item{maturity}{\code{"established"} for a method with a published or
 maintained source, \code{"experimental"} for one the package proposes. An

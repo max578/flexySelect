@@ -14,8 +14,9 @@ run only when asked for by name.}
 \value{
 A data frame with one row per method and columns \code{id}, \code{name},
 \code{route}, \code{families} (comma-separated), \code{output}, \code{backend}
-(comma-separated, empty for none), \code{maturity} and \code{available}
-(whether every backend package is installed).
+(comma-separated, empty for none), \code{protects} (whether it keeps a
+problem's protected columns), \code{maturity} and \code{available} (whether
+every backend package is installed).
 }
 \description{
 Lists the registry: every method \code{\link[=fs_select]{fs_select()}} and \code{\link[=fs_benchmark]{fs_benchmark()}} can

@@ -57,6 +57,9 @@
 #'   (grouped intercepts), `"slopes"` and `"relmat"`. Empty for none.
 #' @param requires The structures, among those in `carries`, that a problem
 #'   must have for the method to run. Empty for none.
+#' @param protects Whether the method keeps the protected columns of a
+#'   problem (see [fs_problem()]) in every fit, unpenalised. A method that
+#'   does not declines a problem that has them.
 #' @param maturity `"established"` for a method with a published or
 #'   maintained source, `"experimental"` for one the package proposes. An
 #'   experimental method is never a default.
@@ -89,6 +92,7 @@ fs_method <- function(
   controls = NA_character_,
   carries = character(0L),
   requires = character(0L),
+  protects = FALSE,
   maturity = c("established", "experimental")
 ) {
   maturity <- .fs_arg_in(maturity, "maturity",
@@ -101,7 +105,7 @@ fs_method <- function(
     list(id = id, name = name, run = run, families = families,
       route = route, output = output, backend = backend, tuning = tuning,
       controls = controls, carries = carries, requires = requires,
-      maturity = maturity),
+      protects = protects, maturity = maturity),
     class = "fs_method"
   )
   .validate_fs_method(method)
@@ -153,6 +157,10 @@ fs_method <- function(
   if (!is.character(method$backend)) {
     stop(call. = FALSE, "`backend` must be a character vector of packages.")
   }
+  if (!is.logical(method$protects) || length(method$protects) != 1L ||
+      is.na(method$protects)) {
+    stop(call. = FALSE, "`protects` must be TRUE or FALSE.")
+  }
   tuning <- method$tuning
   if (!is.list(tuning) || (length(tuning) &&
       (is.null(names(tuning)) || any(!nzchar(names(tuning)))))) {
@@ -174,8 +182,9 @@ fs_method <- function(
 #'
 #' @returns A data frame with one row per method and columns `id`, `name`,
 #'   `route`, `families` (comma-separated), `output`, `backend`
-#'   (comma-separated, empty for none), `maturity` and `available`
-#'   (whether every backend package is installed).
+#'   (comma-separated, empty for none), `protects` (whether it keeps a
+#'   problem's protected columns), `maturity` and `available` (whether
+#'   every backend package is installed).
 #'
 #' @seealso [fs_method()] to define a method of your own.
 #'
@@ -204,6 +213,7 @@ fs_methods <- function(maturity = c("established", "all")) {
     families = field("families"),
     output = field("output"),
     backend = field("backend"),
+    protects = vapply(registry, function(m) isTRUE(m$protects), logical(1L)),
     maturity = field("maturity"),
     available = vapply(registry, function(m) {
       length(.fs_missing_backend(m)) == 0L

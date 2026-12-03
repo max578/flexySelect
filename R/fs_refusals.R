@@ -89,6 +89,23 @@
   )
 
   .register_selection_refusal(
+    reason_code = "selection_method_cannot_protect",
+    description = paste0(
+      "fs_select(): the problem has protected columns, such as the ",
+      "treatment of a causal problem, that every fit must keep unpenalised, ",
+      "and the method does not declare `protects`. Selecting without them ",
+      "would answer a different question, so the method is not run."
+    ),
+    message_template = paste0(
+      "fs_select(): method `%s` cannot keep the protected columns of the ",
+      "fs_problem (%s) in its fits."
+    ),
+    registered_in_adr = "plan/study_layer_build_plan_v0.1_2026-12-01.md B-c",
+    plan_field = "fs_method",
+    since_version = "0.2.2.9000"
+  )
+
+  .register_selection_refusal(
     reason_code = "selection_method_grouping_absent",
     description = paste0(
       "fs_select(): a grouped penalty was asked of a problem whose column ",

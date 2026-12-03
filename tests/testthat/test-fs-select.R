@@ -264,7 +264,7 @@ test_that("fs_methods() lists the registry with availability", {
   expect_s3_class(tab, "data.frame")
   expect_true("marginal_bh" %in% tab$id)
   expect_named(tab, c("id", "name", "route", "families", "output",
-    "backend", "maturity", "available"))
+    "backend", "protects", "maturity", "available"))
   expect_true(all(tab$available[tab$backend == ""]))
   expect_error(fs_select(sims_small(1L)[[1L]]$problem, "no_such_method"),
     "no_such_method")

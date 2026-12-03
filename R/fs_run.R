@@ -81,7 +81,7 @@
 #' if (requireNamespace("dagitty", quietly = TRUE)) {
 #'   study <- fs_study(
 #'     aims = "Does a near-instrument cost the selectors precision?",
-#'     data = fs_grid("near_instrument", n = 200L),
+#'     data = fs_grid("near_instrument", n = 200L, protect = c(TRUE, FALSE)),
 #'     methods = "forward_stepwise",
 #'     references = c("none", "optimal"),
 #'     target = "effect",
@@ -268,7 +268,8 @@ print.summary.fs_run <- function(x, ...) {
 #' @keywords internal
 .fs_run_draw <- function(m, seed) {
   if (m$kind == "regime") {
-    return(fs_plant(regime = m$regime, n = m$args$n, seed = seed))
+    return(fs_plant(regime = m$regime, n = m$args$n, seed = seed,
+      protect = m$args$protect %||% TRUE))
   }
   gen <- switch(m$source, fs_design = fs_design, fs_implant = fs_implant,
     fs_plant = fs_plant)
