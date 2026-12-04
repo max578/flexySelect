@@ -10,16 +10,31 @@ knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
 
 # flexySelect <img src="man/figures/logo.png" align="right" height="139" alt="flexySelect logo" />
 
-`flexySelect` chooses which candidate covariates belong in a mixed model
-fitted with 'flexyBayes'. Fixed effects already in the model are always
-kept. The candidates share one shrinkage prior, and the selection is
-cross-validated with whole sites held out. The result records the decision
-rule behind each selection.
+`flexySelect` selects predictors from a candidate set and tests selection
+methods on data where the true predictors are known. `fs_select()` runs
+any of the methods listed by `fs_methods()` through one interface, and
+`fs_score()` reports how well a selection recovered the truth.
 
-The package also compares selection methods. `fs_select()` runs any method
-listed by `fs_methods()`. `fs_design()` simulates data with a known set of
-true predictors, and `fs_score()` reports how well a selection recovered
-them.
+The simulated truth can include:
+
+| Feature | Set with |
+|---|---|
+| Correlated predictors (AR(1), block, factor, banded, or your own matrix) | `fs_design(predictors =, rho =)` |
+| Non-linear effects (quadratic, sine, threshold) | `fs_implant(n_nonlinear =, shape =)` |
+| Interacting pairs, with or without heredity | `n_pairs =`, `pair_form =`, `heredity =` |
+| A hidden confounder seen through proxies | `fs_implant(r2_confounder =, n_proxies =)` |
+| Confounders, instruments, mediators and colliders in a causal graph | `fs_regime()`, with published examples in `fs_regimes()` |
+| Random intercepts and slopes, kinship, marker counts | `fs_design(n_groups =, slope =, relmat =, markers =)` |
+| Effects planted into your own data | `fs_implant()`, `fs_plant()` |
+
+`fs_study()` sets out a simulation study (mechanisms, methods, measures,
+replicates and seed) before it runs, and `fs_run()` runs it and can resume
+after an interruption. `fs_grid()` crosses settings such as effect size.
+
+For a mixed model fitted with 'flexyBayes', `fb_select()` chooses which
+candidate fixed effects to add. Fixed effects already in the model are
+always kept, and the selection is cross-validated with whole sites held
+out.
 
 ## Installation
 
