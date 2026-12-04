@@ -1,5 +1,7 @@
-# flexySelect (development version)
+# flexySelect 0.3.0
 
+* Requires 'flexyBayes' (>= 0.21.2), released together with this version.
+  The source repository is https://github.com/max578/flexySelect.
 * 'orchestraManifest' moves from Imports to Suggests, and flexySelect no
   longer re-exports `as_orchestra_manifest()`. The method for a selection
   result is registered when 'orchestraManifest' is loaded; call it as

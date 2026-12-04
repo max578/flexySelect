@@ -7,3 +7,4 @@
 ^\.positai$
 ^\.cursor$
 ^README\.Rmd$
+^cran-comments\.md$

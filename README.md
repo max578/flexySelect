@@ -14,10 +14,11 @@ selection recovered them.
 
 ## Installation
 
-'flexyBayes' is not on CRAN. Install it first, then install flexySelect from its source tarball:
+Neither 'flexyBayes' nor flexySelect is on CRAN yet. Install both from GitHub:
 
 ``` r
-install.packages("flexySelect_0.2.1.tar.gz", repos = NULL, type = "source")
+# install.packages("pak")
+pak::pak(c("max578/flexyBayes", "max578/flexySelect"))
 ```
 
 ## Example

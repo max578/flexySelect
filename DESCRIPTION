@@ -1,6 +1,6 @@
 Package: flexySelect
 Title: Penalised Selection over 'flexyBayes' Mixed Models
-Version: 0.2.2.9000
+Version: 0.3.0
 Authors@R: c(
     person("Max", "Moldovan", email = "max.moldovan@adelaide.edu.au",
            role = c("aut", "cre"),
@@ -22,10 +22,12 @@ Description: Selects among candidate fixed effects of a mixed model fitted
     certificate of what was scored. It reads the fit through the extension
     API of 'flexyBayes'.
 License: MIT + file LICENSE
+URL: https://github.com/max578/flexySelect
+BugReports: https://github.com/max578/flexySelect/issues
 Depends:
     R (>= 4.1.0)
 Imports:
-    flexyBayes (>= 0.16.0),
+    flexyBayes (>= 0.21.2),
     data.table,
     generics,
     graphics,
@@ -93,8 +95,6 @@ Suggests:
     torch,
     varbvs,
     withr
-Remotes:
-    max578/orchestraManifest
 Additional_repositories:
     https://inla.r-inla-download.org/R/stable,
     https://stan-dev.r-universe.dev
