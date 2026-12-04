@@ -97,7 +97,8 @@ Suggests:
     withr
 Additional_repositories:
     https://inla.r-inla-download.org/R/stable,
-    https://stan-dev.r-universe.dev
+    https://stan-dev.r-universe.dev,
+    https://max578.r-universe.dev
 Config/flexyBayes/plugin: verb
 Config/testthat/edition: 3
 Config/testthat/parallel: false
