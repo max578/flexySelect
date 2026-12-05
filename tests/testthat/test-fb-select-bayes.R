@@ -65,13 +65,10 @@ fbsb_base <- function() {
 # -- the case the contract calls exact, and the one with the simplest
 # geometry to sample. `scope = "all_fixed"` is exercised on the protected
 # base at plan time, where no sampler is involved.
-# A wider fixture for the reference fit: 20 sites of eight plots. A
-# global-local prior on 72 rows is a funnel the sampler diverges in at the
-# contract's step-size target -- three divergent transitions, and the
-# adequacy gate refused, which is the gate working. More data is the fix
-# that makes the geometry easier rather than the one that makes the
-# diagnostics quieter.
-fbsb_data_wide <- function() fb_sel_bayes_data(J = 20L, m = 8L)
+# A wider fixture for the reference fit: 30 sites of eight plots. With 20
+# sites the horseshoe reference fit failed the convergence gate at 15 of 16
+# sampler seeds.
+fbsb_data_wide <- function() fb_sel_bayes_data(J = 30L, m = 8L)
 
 fbsb_base_intercept <- function() {
   fbsb_memo("base_intercept", fb_brms(
@@ -104,6 +101,14 @@ fbsb_engine <- function() {
   fb_engine("brms", chains = 2L, n_samples = 1500L, warmup = 2000L)
 }
 
+# The horseshoe on the intercept-only base needs adapt_delta 0.99 to clear
+# divergences and 2500 kept draws to keep the bulk ESS of the intercept above
+# 400: all 16 sampler seeds pass, max R-hat 1.0066, min bulk ESS 644.
+fbsb_engine_horseshoe <- function() {
+  fb_engine("brms", chains = 2L, n_samples = 2500L, warmup = 2000L,
+    adapt_delta = 0.99)
+}
+
 
 # --- the axes a run records are the ones that ran ------------------------ #
 
@@ -117,7 +122,7 @@ test_that("a horseshoe with a projection decision records four axes", {
     penalty = fb_penalty(term(everything()) ~ regularized_horseshoe(p0 = 2)),
     resamples = fb_resamples(unit = ~site, v = 3L),
     decision = fb_decision(validate_search = FALSE),
-    engine = fbsb_engine(),
+    engine = fbsb_engine_horseshoe(),
     seed = 20260912L
   )))
 
@@ -136,9 +141,8 @@ test_that("a horseshoe with a projection decision records four axes", {
   expect_identical(cert$contract, "SPEC_bayesian_selection_v5_2026-09-12")
   expect_identical(cert$covariance$estimand, "integrated")
   expect_true(cert$covariance$integrated)
-  # 20 sites of eight plots: the prior scales are calibrated against the 20
-  # sites, not against the 160 rows, and the certificate says which.
-  expect_identical(cert$calibration_n, 20L)
+  # The prior scales are calibrated against the 30 sites, not the 240 rows.
+  expect_identical(cert$calibration_n, 30L)
   expect_identical(cert$n_rows, nrow(fbsb_data_wide()))
   expect_identical(cert$calibration_basis, "resampling_units")
   expect_true("brms" %in% names(cert$provider_versions))
@@ -770,7 +774,7 @@ test_that("a horseshoe benchmark claims no identity against glmnet", {
     resamples = fb_resamples(unit = ~site, v = 2L),
     decision = fb_decision(method = "full"),
     benchmark = TRUE,
-    engine = fbsb_engine(),
+    engine = fbsb_engine_horseshoe(),
     seed = 20260912L
   )))
 

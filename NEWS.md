@@ -1,3 +1,13 @@
+# flexySelect 0.3.1
+
+* New vignette *Choosing controls for a treatment effect*. It builds a causal
+  graph with a confounder, an instrument, an outcome cause, a mediator and a
+  collider, lists the exact bias and standard error of every set of controls
+  with `fs_adjustment()`, and runs a study in which two selectors choose the
+  controls. Offered every variable, they keep the mediator and the collider
+  and lose most of the effect. Offered only the variables measured before the
+  treatment, their estimates are close to unbiased.
+
 # flexySelect 0.3.0
 
 * Requires 'flexyBayes' (>= 0.21.2), released together with this version.

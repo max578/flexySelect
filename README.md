@@ -70,6 +70,9 @@ fs_score(sim, res$selected)
 - *Which selector to trust: planted truth at several effect sizes*
   plants known effects into a field trial's design and scores two
   selectors on them.
+- *Choosing controls for a treatment effect* shows which variables two
+  selectors keep when they choose the controls for a causal effect, and
+  how much that biases the estimate.
 
 ## License
 
