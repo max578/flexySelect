@@ -307,6 +307,7 @@ fs_problem <- function(
 #' @keywords internal
 .new_fs_sim <- function(problem, truth) {
   .validate_fs_truth(truth, problem)
+  truth$terms <- colnames(problem$x)[truth$support]
   structure(list(problem = problem, truth = truth), class = "fs_sim")
 }
 
@@ -339,7 +340,7 @@ print.fs_problem <- function(x, ...) {
 
 
 #' @export
-print.fs_truth <- function(x, ...) {
+print.fs_truth <- function(x, ..., design = NULL) {
   # A causal truth stores its variances as a list, without a fixed part.
   v <- unlist(x$variance)
   share <- function(part) format(v[[part]] / sum(v), digits = 3L)
@@ -366,13 +367,60 @@ print.fs_truth <- function(x, ...) {
     cat("  planted treatment effect: ", paste0(ct$outcome, " at ", ct$level,
       " = ", format(ct$truth, digits = 3L), collapse = "; "), "\n", sep = "")
   }
+  .fs_print_terms(x, design)
   invisible(x)
+}
+
+
+#' Print up to ten planted terms: form, coefficient and, given the design,
+#' the share of variance each explains alone
+#' @noRd
+#' @keywords internal
+.fs_print_terms <- function(truth, design) {
+  s <- truth$support
+  if (!length(s)) {
+    return(invisible(NULL))
+  }
+  shapes <- truth$shapes
+  row <- match(s, shapes$j)
+  tab <- data.frame(
+    term = truth$terms %||% paste0("x", s),
+    form = ifelse(is.na(row), "linear", shapes$shape[row]),
+    coefficient = ifelse(is.na(row), truth$beta[s], shapes$coef[row])
+  )
+  if (!is.null(design)) {
+    total <- sum(unlist(truth$variance))
+    tab$share <- vapply(seq_along(s), function(i) {
+      part <- if (is.na(row[i])) {
+        truth$beta[s[i]] * design[, s[i]]
+      } else {
+        .fs_shape_part(design, shapes[row[i], , drop = FALSE])
+      }
+      stats::var(part) / total
+    }, numeric(1L))
+  }
+  size <- if (is.null(design)) abs(tab$coefficient) else tab$share
+  shown <- utils::head(order(-size), 10L)
+  tab <- tab[shown, , drop = FALSE]
+  tab$coefficient <- signif(tab$coefficient, 3L)
+  if (!is.null(design)) {
+    tab$share <- signif(tab$share, 2L)
+  }
+  cat("  planted terms", if (!is.null(design)) {
+    " (share: variance of the term alone over the total)"
+  }, ":\n", sep = "")
+  out <- utils::capture.output(print(tab, row.names = FALSE))
+  cat(paste0("  ", out), sep = "\n")
+  if (length(s) > 10L) {
+    cat("  and ", length(s) - 10L, " more\n", sep = "")
+  }
+  invisible(NULL)
 }
 
 
 #' @export
 print.fs_sim <- function(x, ...) {
   print(x$problem)
-  print(x$truth)
+  print(x$truth, design = x$problem$x)
   invisible(x)
 }
