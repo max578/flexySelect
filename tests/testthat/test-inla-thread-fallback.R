@@ -27,7 +27,7 @@
 }
 
 test_that("a fold worker keeps the caller's INLA plan", {
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   skip_on_cran()
   withr::local_options(
     flexyBayes.silence_default_prior_note = TRUE,

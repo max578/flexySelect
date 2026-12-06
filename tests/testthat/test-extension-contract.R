@@ -17,7 +17,7 @@ test_that("flexySelect loads only against the extension API it was written for",
 
 test_that("the known-variance columns are the ones flexyBayes names", {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   withr::local_options(flexyBayes.silence_default_prior_note = TRUE)
   set.seed(20261007L)
   d <- data.frame(site = factor(rep(1:6, each = 5)), v = stats::runif(30, 0.1, 0.2))
@@ -47,7 +47,7 @@ test_that("the selection verbs are flexySelect's own", {
 
 test_that("the test layout of a known covariance is the one a fit carries", {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   withr::local_options(flexyBayes.silence_default_prior_note = TRUE)
   set.seed(20261008L)
   n <- 24L

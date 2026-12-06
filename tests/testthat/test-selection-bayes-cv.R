@@ -263,7 +263,7 @@ test_that("the brms predictive draws agree with brms's own response sampler", {
 
 test_that("the Bayesian route runs on INLA over three folds", {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   skip_if_not_long_tier()
   fb_bcv_quiet_missingness()
 
@@ -303,7 +303,7 @@ test_that("the INLA arm's held-out sites draw the marginal random effect", {
   # likelihood to inform its effect, so its predictive spread must be the
   # random-effect scale and not the much smaller conditional one.
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   skip_if_not_long_tier()
 
   d <- fb_bcv_data(n_cluster = 8L, per = 8L, sd_u = 2.5, sd_e = 0.4)
@@ -349,7 +349,7 @@ test_that("the INLA fold refit hands the engine 1/v of its rows unobserved", {
   # 33%, above the threshold at which flexyBayes warns, once per session,
   # that a variance component can sit near a boundary.
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   d <- fb_bcv_data()
   split <- .fb_sel_folds(fb_resamples(unit = ~site, v = 3L), d)[[1L]]
   inputs <- fb_bcv_builder(d, split)
@@ -371,7 +371,7 @@ test_that("the INLA fold refit hands the engine 1/v of its rows unobserved", {
 
 test_that("the increment is the protected-only score less the full score", {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   skip_if_not_long_tier()
   fb_bcv_quiet_missingness()
 
@@ -422,7 +422,7 @@ test_that("a null candidate block does not earn the increment a real one does", 
   # The negative control. Without it the test above passes for a route that
   # always reports an improvement.
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   skip_if_not_long_tier()
   fb_bcv_quiet_missingness()
 
@@ -607,7 +607,7 @@ test_that("known_cluster scores no worse than new_cluster when clusters split", 
   # conditioning is worth most of the predictive density, and the two arms
   # would be indistinguishable if the relabelling were a no-op.
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   skip_if_not_long_tier()
   fb_bcv_quiet_missingness()
 
@@ -726,7 +726,7 @@ test_that("the INLA arm reproduces its score, and its draws do not", {
   # the score, and this test states it as one rather than claiming an equality
   # the instrument cannot deliver.
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   skip_if_not_long_tier()
 
   d <- fb_bcv_data(n_cluster = 8L, per = 8L, sd_u = 2.5, sd_e = 0.4)
@@ -789,7 +789,7 @@ test_that("the INLA arm reproduces its score, and its draws do not", {
 
 test_that("the budget refusal fires before a single fold is fitted", {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
 
   base <- fb_bcv_inla_base()
   fitted_folds <- 0L
@@ -818,7 +818,7 @@ test_that("the budget refusal fires before a single fold is fitted", {
 
 test_that("the budget estimate is one timed fit times the fits the folds imply", {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
 
   cost <- .fb_sel_cost_estimate(
     fb_bcv_inla_base(),
@@ -851,7 +851,7 @@ test_that("the budget estimate is one timed fit times the fits the folds imply",
 
 test_that("a probed estimate times a real fit rather than guessing", {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
 
   probes <- 0L
   cost <- .fb_sel_cost_estimate(
@@ -875,7 +875,7 @@ test_that("a probed estimate times a real fit rather than guessing", {
 
 test_that("an absent provider refuses by name and substitutes nothing", {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
 
   base <- fb_bcv_inla_base()
   # The provider IS installed here, so the only way to see the refusal fire is
@@ -906,7 +906,7 @@ test_that("an absent provider refuses by name and substitutes nothing", {
 
 test_that("the provider is read from the fitted class, not from a record", {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
 
   base <- fb_bcv_inla_base()
   # `call_info$backend` holds the routing POLICY the call asked for. Rewriting
@@ -1017,7 +1017,7 @@ test_that("FALSIFIER: the old argument-fed certificate turns the check red", {
 
 test_that("the Bayesian route's estimand is integrated, and says so", {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   fb_bcv_quiet_missingness()
 
   cv <- fb_bcv_cached(
@@ -1216,7 +1216,7 @@ test_that("a fit class with no predictive route says so rather than guessing", {
 
 test_that("the INLA arm samples the scored rows' predictors only", {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   fb_bcv_quiet_missingness()
 
   d <- fb_bcv_data(n_cluster = 8L, per = 8L)
@@ -1280,7 +1280,7 @@ test_that("fold scoring defaults to the draw count set from Monte-Carlo error", 
 
 test_that("the default draw count moves the score by less than its Monte-Carlo error at 4,000", {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   skip_if_not_long_tier()
   fb_bcv_quiet_missingness()
   # 800 rows over 20 sites with a weak candidate effect. Twelve replicate

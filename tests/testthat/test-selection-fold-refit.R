@@ -46,7 +46,7 @@ fbfr_rel <- function(a, b) {
 
 test_that("a fold refit asks INLA for its readout only", {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   fbfr_quiet()
   d <- fbfr_site_data()
   base <- flexybayes(y ~ x, random = ~site, data = d, backend = "inla",
@@ -85,7 +85,7 @@ test_that("a fold refit asks INLA for its readout only", {
 
 test_that("a fold refit runs no field test, and a full fit still does", {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   fbfr_quiet()
   # No spatial signal, so the full fit's field test refits without the field.
   d <- .fb_sel_with_seed(5L, {
@@ -113,7 +113,7 @@ test_that("a fold refit runs no field test, and a full fit still does", {
 
 test_that("fb_select() with lean fold refits selects and scores as with full ones", {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   skip_if_not_installed("glmnet")
   skip_if_not_long_tier()
   fbfr_quiet()

@@ -44,7 +44,7 @@ test_that("fb_select()'s benchmark and optimiser read the base's offset", {
   # their standard errors, and every glmnet ridge coefficient (660 rows) and
   # score, were identical to 0. Leaving the offset out moved the GLS score
   # from 1.249 to 2.102 and a ridge coefficient by 0.48.
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   skip_if_not_installed("glmnet")
   skip_on_cran()
   skip_if_not_long_tier()
@@ -90,7 +90,7 @@ test_that("projection refuses an offset base, and the other layers carry it", {
   # refit of the offset base agreed with the subtracted refit to 6.7e-9 on
   # the coefficients and its held-out fitted values sat above the
   # subtracted refit's by the offset, within 7.3e-5 (2026-09-13).
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   skip_on_cran()
   skip_if_not_long_tier()
   withr::local_options(flexyBayes.silence_default_prior_note = TRUE)

@@ -41,9 +41,13 @@ test_that("defaults give the objects of commit 75ed4ad", {
     prob <- now[[case]]$problem
     expect_null(prob$protect, label = case)
     prob$protect <- NULL
-    expect_identical(prob, base[[case]]$problem, label = case)
-    expect_identical(now[[case]]$truth[kept], base[[case]]$truth[kept],
+    # The baseline was saved on macOS arm64; other BLAS builds move the last
+    # bits (up to 5e-16 seen on x86-64), so the match is to 1e-10, which a
+    # changed draw or a changed formula exceeds by far.
+    expect_equal(prob, base[[case]]$problem, tolerance = 1e-10,
       label = case)
+    expect_equal(now[[case]]$truth[kept], base[[case]]$truth[kept],
+      tolerance = 1e-10, label = case)
   }
 })
 

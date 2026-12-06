@@ -717,7 +717,7 @@ test_that("oracle 7: the fold blocks agree with the dense reference", {
   # The one fit in this file. john.alpha is the nested alpha design the
   # covariance oracles use, so the two files exercise the same base.
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   skip_if_not_installed("agridat")
   d <- agridat::john.alpha
   d$gen <- factor(d$gen)
@@ -1162,8 +1162,10 @@ test_that(".fb_sel_with_seed() keeps an unseeded caller's RNG kind", {
   # must not change the kind for a caller who has never drawn a number.
   withr::local_preserve_seed()
   RNGkind("Mersenne-Twister", "Inversion", "Rejection")
+  # Read back rather than written out: R-devel (4.7) adds a binomial kind.
+  kind <- RNGkind()
   rm(".Random.seed", envir = globalenv())
   .fb_sel_with_seed(1L, RNGkind("L'Ecuyer-CMRG"))
-  expect_identical(RNGkind(), c("Mersenne-Twister", "Inversion", "Rejection"))
+  expect_identical(RNGkind(), kind)
   expect_false(exists(".Random.seed", envir = globalenv(), inherits = FALSE))
 })

@@ -24,7 +24,7 @@ fbmr_data <- function(missing_rows = c(4L, 19L)) {
 
 fbmr_base <- function(d) {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   withr::local_options(flexyBayes.silence_default_prior_note = TRUE)
   flexybayes(yield ~ plot_z, random = ~ site, data = d, backend = "inla",
              verbose = FALSE)
@@ -49,7 +49,7 @@ fbmr_field_data <- function() {
 
 fbmr_field_base <- function(d) {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   withr::local_options(flexyBayes.silence_default_prior_note = TRUE)
   suppressWarnings(suppressMessages(flexybayes(
     y ~ 1,

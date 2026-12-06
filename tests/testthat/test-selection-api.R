@@ -18,7 +18,7 @@ fbsa_quiet <- function(envir = parent.frame()) {
     flexyBayes.silence_default_prior_note = TRUE,
     .local_envir = envir
   )
-  if (requireNamespace("INLA", quietly = TRUE)) {
+  if (inla_usable()) {
     old <- INLA::inla.getOption("num.threads")
     INLA::inla.setOption(num.threads = "1:1")
     withr::defer(INLA::inla.setOption(num.threads = old), envir = envir)
@@ -69,7 +69,7 @@ test_that("fold data is kept on request only, and its absence refuses by name", 
 })
 
 test_that("the refit of the empty and full sets is the benchmark's protected and full model", {
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   fbsa_quiet()
   d <- fbsa_data()
   base <- flexybayes(y ~ 1, random = ~site, data = d, backend = "inla",
@@ -113,7 +113,7 @@ test_that("the refit of the empty and full sets is the benchmark's protected and
 })
 
 test_that("the path at the run's alpha is the run's, and at another alpha is that run's", {
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   skip_if_not_installed("glmnet")
   fbsa_quiet()
   d <- fbsa_data()
@@ -158,7 +158,7 @@ test_that("the path at the run's alpha is the run's, and at another alpha is tha
 })
 
 test_that("fb_variance_draws() draws the varcomp table's components on its scale", {
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   fbsa_quiet()
   withr::local_options(flexyBayes.inla_threads = "1:1")
   d <- fbsa_data()
@@ -181,7 +181,7 @@ test_that("fb_variance_draws() draws the varcomp table's components on its scale
 })
 
 test_that("model.matrix(fit, newdata) codes new rows on the fit's levels", {
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   fbsa_quiet()
   d <- fbsa_data()
   d$grp <- factor(rep(c("a", "b", "c"), length.out = nrow(d)))

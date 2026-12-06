@@ -2,7 +2,7 @@
 
 test_that("the selection certificate says the shrinkage prior is fitted on brms by flexyBayes's choice", {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   skip_if_not_installed("brms")
   d <- fb_sel_bayes_data()
   base <- suppressMessages(flexybayes(

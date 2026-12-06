@@ -30,7 +30,7 @@
 # replicate. One fit, reused, because each costs a few seconds.
 fb_sel_fixture <- function() {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   skip_if_not_installed("agridat")
   d <- agridat::john.alpha
   d$gen <- factor(d$gen)

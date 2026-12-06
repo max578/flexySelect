@@ -184,7 +184,7 @@ fbfi_inla_refit <- function(base, engine_data, candidate = "z1") {
 
 test_that("an extreme covariate only in the assessment rows leaves an INLA fold refit's defaults unchanged", {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   fbfi_quiet()
   d <- fbfi_data()
   split <- fbfi_folds(d)[[1L]]
@@ -224,7 +224,7 @@ test_that("an extreme covariate only in the assessment rows leaves an INLA fold 
 
 test_that("an offset model's fold default scale is five SDs of the training rows' modelled response", {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   fbfi_quiet()
   d <- fbfi_data()
   split <- fbfi_folds(d)[[1L]]
@@ -278,7 +278,7 @@ test_that("the benchmark substrate reads a transformed response through the fit'
 
 test_that("fb_select() scores a log(y) base on the benchmark route and refuses it on the Bayesian one", {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   fbfi_quiet()
   d <- fbfi_data()
   base <- fbfi_cached(
@@ -460,7 +460,7 @@ test_that("a smooth of a covariate carries no grouping column and passes new_clu
 
 test_that("an INLA fold refit indexes no assessment row's effect by a training row's level", {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   skip_if_not_long_tier()
   fbfi_quiet()
   d <- fbfi_data()

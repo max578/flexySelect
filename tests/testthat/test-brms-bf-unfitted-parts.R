@@ -20,7 +20,7 @@ test_that("fb_select() refuses a base recorded from a formula it did not fit", {
   # the recorded call, which is all the older fit differs by.
   skip_on_cran()
   skip_if_not_installed("brms")
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   withr::local_options(flexyBayes.silence_default_prior_note = TRUE)
   d <- fbbf_data()
   base <- fb(brms::bf(y ~ x + (1 | gen)), data = d, backend = "inla",

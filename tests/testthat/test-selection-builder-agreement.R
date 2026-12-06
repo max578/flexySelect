@@ -137,7 +137,7 @@ fb_agree_fixture <- function(design = c("balanced_small", "balanced_large",
                                         "unbalanced", "two_random_terms")) {
   design <- match.arg(design)
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   if (identical(design, "two_random_terms")) {
     skip_if_not_installed("agridat")
   }

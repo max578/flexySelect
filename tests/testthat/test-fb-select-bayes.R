@@ -516,7 +516,7 @@ test_that("penalty = NULL on brms is the Bayesian no-penalty reference", {
 
 test_that("penalty = NULL on INLA refits the base's own engine per fold", {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   skip_if_not_long_tier()
   d <- fb_sel_bayes_data()
   base <- fbsb_memo("inla_base", flexybayes(
@@ -1390,7 +1390,7 @@ test_that("an INLA-fitted base has its reference re-emitted on brms, and says so
   # going to INLA. The check belongs to the engine that will fit the
   # reference.
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   d <- fb_sel_bayes_data()
   base <- fbsb_memo("inla_base", flexybayes(
     y ~ p1, random = ~site, data = d, backend = "inla", verbose = FALSE
@@ -1420,7 +1420,7 @@ test_that("an INLA base with a joint prior samples on brms", {
   # small design on purpose: what is under test is the route, not the
   # posterior.
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   skip_if_not_installed("brms")
   skip_if_not_installed("cmdstanr")
   skip_if_not_long_tier()

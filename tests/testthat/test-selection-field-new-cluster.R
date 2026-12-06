@@ -62,7 +62,7 @@ test_that("a relabelled trial's field is independent of the trial it came from",
 })
 
 test_that("the study route runs under new_cluster on a base with the shared field", {
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   set.seed(5L)
   d <- expand.grid(ROW = factor(1:6), RANGE = factor(1:4), TRIAL = factor(1:5))
   d$x1 <- stats::rnorm(nrow(d))
@@ -113,7 +113,7 @@ test_that("a trial-by-position term beside the field relabels the trial, not the
 })
 
 test_that("the Bayesian refit runs with trial-by-position terms and missing responses", {
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   set.seed(6L)
   d <- expand.grid(ROW = factor(1:6), RANGE = factor(1:4), TRIAL = factor(1:5))
   d$x1 <- stats::rnorm(nrow(d))
@@ -149,7 +149,7 @@ test_that("the Bayesian refit runs with trial-by-position terms and missing resp
 })
 
 test_that("a held-out trial's not-estimable rows are relabelled with the rest of the trial", {
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   set.seed(7L)
   d <- expand.grid(ROW = factor(1:6), RANGE = factor(1:4), TRIAL = factor(1:5))
   d$A <- factor(ifelse(as.integer(d$RANGE) %% 2L == 0L, "a2", "a1"))

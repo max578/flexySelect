@@ -290,7 +290,7 @@ fbv_stub_base <- function(d) {
 # --- (i) the request is validated before anything is refitted ------------ #
 
 test_that("a refit on a route with no frozen support refuses by name", {
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   fbv_quiet()
   d <- fbv_data()
   stub <- fbv_stub_base(d)
@@ -406,7 +406,7 @@ test_that("scoring a block of rows at a time gives the scores of all rows at onc
 
 test_that("the stored per-row log predictive density equals the closed-form Gaussian predictive", {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   skip_if_not_long_tier()
   fbv_quiet()
   d <- fbv_data()
@@ -445,7 +445,7 @@ test_that("the stored per-row log predictive density equals the closed-form Gaus
 
 test_that("the new-cluster predictive is wider than the known-cluster one by the closed-form amount", {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   skip_if_not_long_tier()
   fbv_quiet()
   d <- fbv_data()
@@ -471,7 +471,7 @@ test_that("the new-cluster predictive is wider than the known-cluster one by the
 
 test_that("two valuations on one contract difference unit by unit", {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   skip_if_not_long_tier()
   fbv_quiet()
   a <- fbv_runs("new_cluster")[[1L]]
@@ -516,7 +516,7 @@ test_that("two valuations on one contract difference unit by unit", {
 
 test_that("the block share covers a known share by construction, and a noise block gives near zero", {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   skip_if_not_long_tier()
   fbv_quiet()
   signal <- fbv_share_run("signal")
@@ -556,7 +556,7 @@ test_that("the block share covers a known share by construction, and a noise blo
 
 test_that("a fold that leaves part of a factor unidentified is refitted on its support, never dropped", {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   skip_if_not_long_tier()
   fbv_quiet()
   d <- fbv_drop_data()
@@ -608,7 +608,7 @@ test_that("a fold that leaves part of a factor unidentified is refitted on its s
 
 test_that("glance, tidy and augment carry the valuation", {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   skip_if_not_long_tier()
   fbv_quiet()
   d <- fbv_share_data()

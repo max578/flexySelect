@@ -421,7 +421,7 @@ test_that("with the Bayesian refit, the ablation's refits are held to the budget
 
 test_that("ablation on a route with no penalised path refuses by name before any fit", {
   skip_if_not_installed("glmnet")
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   fba_quiet()
   d <- fba_data()
   err <- tryCatch(
@@ -481,7 +481,7 @@ test_that("a block whose removal leaves a penalty the path refuses is carried wi
 
 test_that("with the Bayesian refit, the paired elpd difference equals a hand computation from the stored per-row densities", {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   skip_if_not_installed("glmnet")
   skip_if_not_long_tier()
   fba_quiet()

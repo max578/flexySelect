@@ -44,7 +44,7 @@
 
 test_that("glance() names the loss, and its values are that loss", {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   sel <- .ll_benchmark()
   g <- glance(sel)
 
@@ -65,7 +65,7 @@ test_that("glance() names the loss, and its values are that loss", {
 
 test_that("an elpd score is labelled as the negated elpd it holds", {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   sel <- .ll_benchmark()
   # The Bayesian workflow stores the metric it was asked for, `elpd`, beside
   # scores that are -elpd per unit.
@@ -78,7 +78,7 @@ test_that("an elpd score is labelled as the negated elpd it holds", {
 
 test_that("print() says the scores are a loss and lower is better", {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   sel <- .ll_benchmark()
   out <- paste(utils::capture.output(print(sel)), collapse = "\n")
   expect_match(out, "out-of-fold loss (nlpd, lower is better)", fixed = TRUE)
@@ -95,7 +95,7 @@ test_that("print() says the scores are a loss and lower is better", {
 
 test_that("the Bayesian route's loss is minus the elpd per held-out unit", {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   skip_if_not_long_tier()
   withr::local_options(
     flexyBayes.silence_default_prior_note = TRUE,

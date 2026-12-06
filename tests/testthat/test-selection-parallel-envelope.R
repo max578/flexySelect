@@ -123,14 +123,23 @@ test_that("the worker plan reads the option, the folds and the cores", {
   # today.
   expect_true(is.na(default$threads_per_worker))
 
+  # These blocks ask for forked workers. A platform that cannot fork runs
+  # the folds one at a time and says so in the note.
+  forkable <- identical(.Platform$OS.type, "unix")
   fbpe_with_workers(3L, {
     # A worker with no fold to run is a process for nothing.
     capped <- .fb_sel_worker_plan(2L, provider = "inla")
-    expect_identical(capped$workers, min(2L, capped$cores))
+    expect_identical(
+      capped$workers,
+      if (forkable) min(2L, capped$cores) else 1L
+    )
     expect_true(is.character(capped$note) && nzchar(capped$note))
 
     plan <- .fb_sel_worker_plan(5L, provider = "inla")
-    expect_identical(plan$workers, min(3L, plan$cores))
+    expect_identical(plan$workers, if (forkable) min(3L, plan$cores) else 1L)
+    if (!forkable) {
+      expect_match(plan$note, "does not fork")
+    }
     # Workers times engine threads does not exceed the machine.
     if (plan$workers > 1L) {
       expect_lte(plan$workers * plan$threads_per_worker, plan$cores)
@@ -389,7 +398,7 @@ test_that("the public grouped optimiser is bit-identical concurrently", {
 
 test_that("every fold and model gets its own seed, the same seeds either way", {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   fbpe_skip_without_fork()
   skip_if_not_long_tier()
   d <- fbpe_data()
@@ -445,7 +454,7 @@ test_that("every fold and model gets its own seed, the same seeds either way", {
 
 test_that("the Bayesian route's bookkeeping is identical and its scores sit inside the engine's own repeat spread", {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   fbpe_skip_without_fork()
   skip_if_not_long_tier()
   d <- fbpe_data()

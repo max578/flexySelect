@@ -41,7 +41,7 @@ fbkv_quiet <- function(envir = parent.frame()) {
     flexyBayes.silence_convergence_warning = TRUE,
     .local_envir = envir
   )
-  if (requireNamespace("INLA", quietly = TRUE)) {
+  if (inla_usable()) {
     old <- INLA::inla.getOption("num.threads")
     INLA::inla.setOption(num.threads = "1:1")
     withr::defer(INLA::inla.setOption(num.threads = old), envir = envir)
@@ -280,7 +280,7 @@ test_that("a model that cannot carry a known variance refuses by name", {
 # --- (ii) the lowering on each engine ------------------------------------ #
 
 test_that("INLA fits a unit-precision row effect scaled by sqrt(v), and zeros change nothing", {
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   d <- fbkv_stage2()
   code <- function(value) {
     flexybayes(ybar ~ variety, random = ~trial, data = d,
@@ -319,7 +319,7 @@ test_that("brms fits se(sqrt(v), sigma = TRUE), and zeros change nothing", {
 
 test_that("INLA and brms recover the variances and agree with each other and with REML", {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   skip_if_not_installed("brms")
   skip_if_not_installed("posterior")
   skip_if_not_long_tier()
@@ -388,7 +388,7 @@ test_that("INLA and brms recover the variances and agree with each other and wit
 
 test_that("a vector of zeros reproduces the fit without it on both engines", {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   skip_if_not_installed("brms")
   skip_if_not_long_tier()
   fbkv_quiet()
@@ -414,7 +414,7 @@ test_that("a vector of zeros reproduces the fit without it on both engines", {
 
 test_that("weights and a known variance compose as sigma^2 / w + v on both engines", {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   skip_if_not_installed("brms")
   skip_if_not_installed("posterior")
   skip_if_not_long_tier()
@@ -452,7 +452,7 @@ test_that("weights and a known variance compose as sigma^2 / w + v on both engin
 
 test_that("backend = \"auto\", review_code then proceed(), and a separate process carry it", {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   skip_if_not_installed("brms")
   skip_if_not_long_tier()
   fbkv_quiet()
@@ -492,7 +492,7 @@ test_that("backend = \"auto\", review_code then proceed(), and a separate proces
 # --- (iv) rows through the missing-data layer ----------------------------- #
 
 test_that("a known variance follows its rows through omit and augment", {
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   fbkv_quiet()
   d <- fbkv_stage2()
   miss <- c(4L, 50L, 111L)
@@ -516,7 +516,7 @@ test_that("a known variance follows its rows through omit and augment", {
 
 
 test_that("update() re-issues the known variance with the rows it refits", {
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   fbkv_quiet()
   d <- fbkv_stage2()
   fit <- flexybayes(ybar ~ variety, random = ~trial, data = d,
@@ -532,7 +532,7 @@ test_that("update() re-issues the known variance with the rows it refits", {
 
 test_that("fb_select() whitens with sigma^2 + v, dense and block by block, and scores equal GLS written out", {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   skip_if_not_long_tier()
   fbkv_quiet()
   d <- fbkv_select_data()
@@ -610,7 +610,7 @@ test_that("a brms base carries its known variance through fb_select() end to end
 })
 
 test_that("routes that would leave a known variance out refuse by name", {
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   fbkv_quiet()
   d <- fbkv_select_data()
   base <- flexybayes(ybar ~ variety, random = ~trial, data = d,
@@ -673,7 +673,7 @@ test_that("routes that would leave a known variance out refuse by name", {
 
 test_that("the grouped ablation of a known-variance base scores the protected model with sigma^2 + v", {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   skip_if_not_installed("glmnet")
   skip_if_not_long_tier()
   fbkv_quiet()

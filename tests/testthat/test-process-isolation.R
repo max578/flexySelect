@@ -404,7 +404,7 @@ test_that("fb_select() under isolation is identical to a serial run on the close
 
 test_that("fb_select() under isolation keeps the Bayesian route's bookkeeping and its scores inside the envelope", {
   fbiso_skip()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   skip_if_not_long_tier()
   old_threads <- INLA::inla.getOption("num.threads")
   on.exit(INLA::inla.setOption(num.threads = old_threads), add = TRUE)

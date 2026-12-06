@@ -278,7 +278,7 @@ pa_base <- function() {
 
 test_that("fb_select() refuses by default and, with protected_alias = \"drop\", scores every fold on the estimable rows", {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   d <- alias_design("small")
   oracle <- pa_oracle("small")
   base <- pa_base()
@@ -342,7 +342,7 @@ test_that("fb_select() refuses by default and, with protected_alias = \"drop\", 
 
 test_that("the penalised optimiser with protected_alias = \"drop\" predicts only the estimable held-out rows", {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   skip_if_not_installed("glmnet")
   d <- alias_design("small")
   sel <- fb_select(
@@ -366,7 +366,7 @@ test_that("the penalised optimiser with protected_alias = \"drop\" predicts only
 
 test_that("protected_alias = \"drop\" refuses on the Bayesian workflow, which writes each fold as formula text", {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   d <- alias_design("small")
   expect_error(
     fb_select(
@@ -423,7 +423,7 @@ test_that("a base-model fold refit holds out the not-estimable rows with the sco
 
 test_that("with refit = list(method = \"bayes\"), each fold's refit leaves out its dropped columns and scores only the estimable rows", {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   skip_if_not_installed("glmnet")
   d <- alias_design("small")
   sel <- fb_select(
@@ -451,7 +451,7 @@ test_that("with refit = list(method = \"bayes\"), each fold's refit leaves out i
 
 test_that("each fold's refit predicts the estimable held-out cells as asreml's fit on that fold does", {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   d <- alias_design("small")
   oracle <- pa_oracle("small")
   cv <- .fb_sel_cv(

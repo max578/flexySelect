@@ -85,7 +85,7 @@ test_that("fb_resamples() records weights_by and prints it", {
 })
 
 test_that("each fold's weights are median(s2) / s2 from an unweighted refit on its training rows", {
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   withr::local_options(flexyBayes.silence_high_missingness_warning = TRUE)
   d <- weights_by_fixture()
   base <- weights_by_base(d)
@@ -131,7 +131,7 @@ test_that("each fold's weights are median(s2) / s2 from an unweighted refit on i
 })
 
 test_that("held-out rows of a group with training rows get weight 1", {
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   withr::local_options(flexyBayes.silence_high_missingness_warning = TRUE)
   d <- weights_by_fixture()
   base <- .fb_sel_bayes_normalise_base(weights_by_base(d))
@@ -152,7 +152,7 @@ test_that("held-out rows of a group with training rows get weight 1", {
 })
 
 test_that("each fold is scored as the GLS written out with its own weights", {
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   withr::local_options(flexyBayes.silence_high_missingness_warning = TRUE)
   d <- weights_by_fixture()
   base <- weights_by_base(d)
@@ -182,7 +182,7 @@ test_that("each fold is scored as the GLS written out with its own weights", {
 })
 
 test_that("each fold's s2 agrees with lme4's residuals on the same training rows", {
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   skip_if_not_installed("lme4")
   withr::local_options(flexyBayes.silence_high_missingness_warning = TRUE)
   d <- weights_by_fixture()
@@ -204,7 +204,7 @@ test_that("each fold's s2 agrees with lme4's residuals on the same training rows
 })
 
 test_that("the Bayesian refit of each fold is fitted with that fold's weights", {
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   skip_if_not_installed("glmnet")
   withr::local_options(flexyBayes.silence_high_missingness_warning = TRUE)
   d <- weights_by_fixture()
@@ -243,7 +243,7 @@ test_that("the Bayesian refit of each fold is fitted with that fold's weights", 
 })
 
 test_that("weights_by refuses where it is not carried", {
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   d <- weights_by_fixture()
   expect_error(
     weights_by_benchmark(weights_by_base(d, weighted = FALSE)),

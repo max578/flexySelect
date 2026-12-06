@@ -85,7 +85,7 @@ weights_gls_by_hand <- function(d, split, record, formula) {
 }
 
 test_that("a weighted base refuses the projection decision by name", {
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   d <- weights_fixture()
   base <- weights_base(d)
   expect_error(
@@ -190,7 +190,7 @@ test_that("the weighted REML plug-in matches lme4 with the same weights", {
 })
 
 test_that("fb_select() on a weighted base scores each fold as the weighted GLS written out", {
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   d <- weights_unbalanced()
   base <- weights_base(d)
   sel <- fb_select(
@@ -237,7 +237,7 @@ test_that("fb_select() on a weighted base scores each fold as the weighted GLS w
 })
 
 test_that("every fold and every stability subsample of the optimiser is weighted", {
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   skip_if_not_installed("glmnet")
   d <- weights_unbalanced()
   base <- weights_base(d)
@@ -268,7 +268,7 @@ test_that("every fold and every stability subsample of the optimiser is weighted
 })
 
 test_that("covariance = \"base_model\" on a weighted base scores each fold as the weighted GLS written out", {
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   # A held-out locality leaves a third of a fold's rows without a response.
   withr::local_options(flexyBayes.silence_high_missingness_warning = TRUE)
   d <- weights_unbalanced()
@@ -312,7 +312,7 @@ test_that("covariance = \"base_model\" on a weighted base scores each fold as th
 })
 
 test_that("every Bayesian fold refit of a weighted base is fitted with its weights", {
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   withr::local_options(flexyBayes.silence_high_missingness_warning = TRUE)
   d <- weights_unbalanced()
   base <- weights_base(d)

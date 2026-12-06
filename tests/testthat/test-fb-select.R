@@ -57,7 +57,7 @@ fb_sel_verb_data <- function(seed = 20260912L, J = 24L, m = 6L) {
 
 fb_sel_verb_base <- function(d) {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   flexybayes(yield ~ plot_z, random = ~ site, data = d,
              backend = "inla", verbose = FALSE)
 }
@@ -168,7 +168,7 @@ test_that("an aggregated-route fit refuses by name, not by falling over", {
   # parsed model and no data. It must say so rather than fail somewhere
   # downstream with a message about row counts.
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   # A Gaussian model is fitted per row, so the aggregated route is taken by
   # a count response.
   d <- fb_sel_verb_data()
@@ -214,7 +214,7 @@ fb_sel_slope_data <- function(seed = 20260913L, J = 12L, m = 6L) {
 test_that("a correlated random slope cannot reach selection through an INLA base", {
   # INLA refuses the structure outright since 2026-09-13, so no new INLA
   # base carries it.
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   withr::local_options(flexyBayes.silence_default_prior_note = TRUE)
   d <- fb_sel_slope_data()
   expect_error(

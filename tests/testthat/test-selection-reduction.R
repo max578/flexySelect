@@ -101,7 +101,7 @@ test_that("admissibility is decided per column, not for the set", {
 
 fb_red_fixture <- function(m_per_trial = 4L) {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   set.seed(20260912L)
   J <- 12L
   d <- data.frame(
@@ -216,7 +216,7 @@ test_that("every refusal this builder can throw is registered", {
 
 test_that("absorbed stage-1 effects agree with the one-stage route; shrunk ones do not", {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   skip_if_not_long_tier()
 
   # The reduction cites the two-stage proposition, which says the term is

@@ -33,7 +33,7 @@ fbkc_quiet <- function(envir = parent.frame()) {
     flexyBayes.silence_convergence_warning = TRUE,
     .local_envir = envir
   )
-  if (requireNamespace("INLA", quietly = TRUE)) {
+  if (inla_usable()) {
     old <- INLA::inla.getOption("num.threads")
     INLA::inla.setOption(num.threads = "1:1")
     withr::defer(INLA::inla.setOption(num.threads = old), envir = envir)
@@ -114,7 +114,7 @@ test_that("a matrix that is not a covariance over the rows refuses by name", {
 
 
 test_that("INLA fits a generic0 effect over K^-1, and brms refuses a matrix", {
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   fbkc_quiet()
   tr <- fbkc_trials()
   code <- flexybayes(m ~ 1, random = ~cluster, data = tr$d,
@@ -141,7 +141,7 @@ test_that("INLA fits a generic0 effect over K^-1, and brms refuses a matrix", {
 
 test_that("a diagonal matrix fits the vector model, and update() re-issues the matrix", {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   fbkc_quiet()
   tr <- fbkc_trials()
   fit <- function(value) {
@@ -166,7 +166,7 @@ test_that("a diagonal matrix fits the vector model, and update() re-issues the m
 
 test_that("the INLA fit with a full K recovers the REML variances of sigma^2 I + l2 Z Z' + K", {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   fbkc_quiet()
   tr <- fbkc_trials()
   d <- tr$d
@@ -237,7 +237,7 @@ test_that("each fold refit is handed the known covariance of every row", {
 
 test_that("fb_select() whitens by s2 I + l2 Z Z' + K and its GLS refit and glmnet design equal the written-out ones to 1e-8", {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   skip_if_not_installed("glmnet")
   fbkc_quiet()
   tr <- fbkc_trials()
@@ -342,7 +342,7 @@ test_that("fb_select() whitens by s2 I + l2 Z Z' + K and its GLS refit and glmne
 
 test_that("fb_select() with the fold refits run whitens by the refit's variances plus K", {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   skip_if_not_long_tier()
   fbkc_quiet()
   tr <- fbkc_trials()
@@ -377,7 +377,7 @@ test_that("fb_select() with the fold refits run whitens by the refit's variances
 
 test_that("the INLA refit of a support adds each held-out row's known variance to its predictive variance", {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   fbkc_quiet()
   tr <- fbkc_trials()
   base <- flexybayes(m ~ 1, random = ~cluster, data = tr$d,
@@ -430,7 +430,7 @@ test_that("the INLA refit of a support adds each held-out row's known variance t
 
 test_that("fb_select(refit = bayes) runs on an INLA base with a known covariance", {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   skip_if_not_installed("glmnet")
   skip_if_not_long_tier()
   fbkc_quiet()

@@ -1,3 +1,17 @@
+# flexySelect 0.3.2
+
+The package code is unchanged. The tests now pass on the platforms where
+0.3.1's failed:
+
+* Tests that need torch skip when its Lantern library is not installed, and
+  tests that need INLA skip when INLA is installed without its binary.
+* On a platform that cannot fork, the worker-plan test expects the folds to
+  run one at a time, as the package does there.
+* The stored `fs_implant()` baseline is matched to 1e-10, since other BLAS
+  builds differ from it in the last bits.
+* The random-number-kind test reads the kind back from R, which in R-devel
+  includes a binomial kind.
+
 # flexySelect 0.3.1
 
 * New vignette *Choosing controls for a treatment effect*. It builds a causal

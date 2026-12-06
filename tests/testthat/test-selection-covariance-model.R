@@ -63,7 +63,7 @@ fbcm_quiet <- function(envir = parent.frame()) {
     flexyBayes.silence_convergence_warning = TRUE,
     .local_envir = envir
   )
-  if (requireNamespace("INLA", quietly = TRUE)) {
+  if (inla_usable()) {
     old <- INLA::inla.getOption("num.threads")
     INLA::inla.setOption(num.threads = "1:1")
     withr::defer(INLA::inla.setOption(num.threads = old), envir = envir)
@@ -194,7 +194,7 @@ fbcm_ar1 <- function(n, rho) {
 
 test_that("the plug-in's components fed through base_model give an identical path, support and scores", {
   skip_if_not_installed("glmnet")
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   fbcm_quiet()
   d <- fbcm_site_data()
   base <- fbcm_stub_base(d, random = ~ site + site:year)
@@ -243,7 +243,7 @@ test_that("the plug-in's components fed through base_model give an identical pat
 
 test_that("crossed intercepts: the plug-in's components give an identical path through base_model", {
   skip_if_not_installed("glmnet")
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   fbcm_quiet()
   d <- fbcm_site_data()
   base <- fbcm_stub_base(d, random = ~ site + year)
@@ -267,7 +267,7 @@ test_that("crossed intercepts: the plug-in's components give an identical path t
 
 test_that("the base-model and REML plug-in routes agree on the support and within each route's standard error", {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   skip_if_not_installed("glmnet")
   skip_if_not_long_tier()
   fbcm_quiet()
@@ -296,7 +296,7 @@ test_that("the base-model and REML plug-in routes agree on the support and withi
 
 test_that("a random slope runs end to end, with V as the model defines it", {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   skip_if_not_installed("glmnet")
   skip_if_not_long_tier()
   fbcm_quiet()
@@ -335,7 +335,7 @@ test_that("a random slope runs end to end, with V as the model defines it", {
 
 test_that("diag(f):g runs end to end, with one variance per level of f", {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   skip_if_not_installed("glmnet")
   skip_if_not_long_tier()
   fbcm_quiet()
@@ -384,7 +384,7 @@ test_that("diag(f):g runs end to end, with one variance per level of f", {
 
 test_that("a single-trial ar1(row):ar1(col) field runs end to end, and V_S|T is the Schur complement", {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   skip_if_not_installed("glmnet")
   skip_if_not_long_tier()
   fbcm_quiet()
@@ -450,7 +450,7 @@ test_that("a single-trial ar1(row):ar1(col) field runs end to end, and V_S|T is 
 
 test_that("vm() and ped() precision carriers run end to end, with V = s^2 Z K Z'", {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   skip_if_not_installed("glmnet")
   skip_if_not_long_tier()
   fbcm_quiet()
@@ -504,7 +504,7 @@ test_that("vm() and ped() precision carriers run end to end, with V = s^2 Z K Z'
 # --- (iv) block by block ----------------------------------------------------- #
 
 test_that("above the dense bound a block-diagonal V is factored block by block, exactly V's blocks", {
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   d <- fbcm_site_data()
   slope <- fbcm_stub_base(d)
   slope$fb <- suppressWarnings(fb_from_brms(y ~ x + (x || site), data = d))
@@ -568,7 +568,7 @@ test_that("above the dense bound a block-diagonal V is factored block by block, 
 })
 
 test_that("a base without random terms is factored row by row above the bound", {
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   d <- fbcm_site_data()
   base <- .fb_sel_bayes_normalise_base(fbcm_stub_base(d, random = NULL))
   components <- list(residual = 0.4, terms = numeric(0), rho = list())
@@ -594,7 +594,7 @@ test_that("a base without random terms is factored row by row above the bound", 
 
 test_that("the block-by-block route agrees with the dense route through fb_select()", {
   skip_if_not_installed("glmnet")
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   fbcm_quiet()
   d <- fbcm_site_data()
   base <- fbcm_stub_base(d)
@@ -635,7 +635,7 @@ test_that("the block-by-block route agrees with the dense route through fb_selec
 
 test_that("a dense covariance above the bound refuses by name before any fold runs", {
   skip_if_not_installed("glmnet")
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   fbcm_quiet()
   d <- fbcm_site_data()
   withr::local_options(flexySelect.selection_dense_gb = 1e-6)
@@ -665,7 +665,7 @@ test_that("a dense covariance above the bound refuses by name before any fold ru
 # --- (vi) what the base-model route does not build ------------------------ #
 
 test_that("a structure the base-model route does not build refuses by name", {
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   d <- fbcm_site_data()
   d$block <- factor(rep(c("b1", "b2"), length.out = nrow(d)))
   base <- fbcm_stub_base(d, random = ~ site:year:block)
@@ -680,7 +680,7 @@ test_that("a structure the base-model route does not build refuses by name", {
 
 test_that("covariance defaults to the REML plug-in, and a legacy estimand string warns and runs it", {
   skip_if_not_installed("glmnet")
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   fbcm_quiet()
   withr::local_options(flexyBayes.deprecation_warnings = TRUE)
   expect_identical(eval(formals(fb_select)$covariance),
@@ -697,7 +697,7 @@ test_that("covariance defaults to the REML plug-in, and a legacy estimand string
 })
 
 test_that("covariance = \"base_model\" on a route that plugs in no covariance is an error", {
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   d <- fbcm_site_data()
   expect_error(
     fb_select(fbcm_stub_base(d), ~ z1 + z2, covariance = "base_model",
@@ -711,7 +711,7 @@ test_that("covariance = \"base_model\" on a route that plugs in no covariance is
 
 test_that("the certificate records the source, engine, point estimate, blocking and equivalence level", {
   skip_if_not_installed("glmnet")
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   fbcm_quiet()
   d <- fbcm_site_data()
   base <- fbcm_stub_base(d)
@@ -823,7 +823,7 @@ fbcm_trial_field_v <- function(d, components) {
 }
 
 test_that("one field per trial is factored by trial, each block V's own, zero across trials", {
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   d <- fbcm_trial_field_data()
   base <- .fb_sel_bayes_normalise_base(
     fbcm_stub_base(d, random = fbcm_trial_field_random)
@@ -885,7 +885,7 @@ test_that("one field per trial is factored by trial, each block V's own, zero ac
 
 test_that("one field per trial runs through fb_select(), by trial as the dense route does", {
   skip_if_not_installed("glmnet")
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   fbcm_quiet()
   d <- fbcm_trial_field_data()
   base <- fbcm_stub_base(d, random = fbcm_trial_field_random)
@@ -910,7 +910,7 @@ test_that("one field per trial runs through fb_select(), by trial as the dense r
 
 test_that("one field per trial: the recorded components are the fold refit's", {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   skip_if_not_installed("glmnet")
   skip_if_not_long_tier()
   fbcm_quiet()

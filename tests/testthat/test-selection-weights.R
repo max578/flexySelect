@@ -745,7 +745,7 @@ test_that("W5: an intercept column keeps scale 1 rather than dividing by 0", {
 # `$data` and no `$fb` for either module to read.
 fb_selw_fit <- function() {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   skip_if_not_installed("agridat")
   d <- agridat::john.alpha
   d$gen <- factor(d$gen)

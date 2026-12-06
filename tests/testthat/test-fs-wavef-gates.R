@@ -66,6 +66,7 @@ gates_autograd <- function(b, theta, par, x, y, family, gate, noise,
 
 test_that("the hand gradient matches autograd, both gates and families", {
   skip_if_not_installed("torch")
+  skip_if_not(torch::torch_is_installed())
   gates_one_thread()
   set.seed(11L)
   n <- 40L
@@ -102,6 +103,7 @@ test_that("the hand gradient matches autograd, both gates and families", {
 
 test_that("P(gate open) and the STG gate mean match their closed forms", {
   skip_if_not_installed("torch")
+  skip_if_not(torch::torch_is_installed())
   gates_one_thread()
   torch::torch_manual_seed(3L)
   m <- 20000L
@@ -148,6 +150,7 @@ test_that("P(gate open) and the STG gate mean match their closed forms", {
 test_that("both gates recover the support on the section 8 linear case", {
   skip_on_cran()
   skip_if_not_installed("torch")
+  skip_if_not(torch::torch_is_installed())
   gates_one_thread()
   # Yamada et al., section 8: X from N(0, 1), D = 64, k = ceiling(0.4 *
   # D^0.75) = 10, noise from N(0, 0.5). The paper does not print the
@@ -174,6 +177,7 @@ test_that("both gates recover the support on the section 8 linear case", {
 
 test_that("estimates are on the original scale of x, near least squares", {
   skip_if_not_installed("torch")
+  skip_if_not(torch::torch_is_installed())
   gates_one_thread()
   set.seed(5L)
   n <- 200L
@@ -192,6 +196,7 @@ test_that("estimates are on the original scale of x, near least squares", {
 
 test_that("a run repeats under fs_select(seed =), torch seeded from R", {
   skip_if_not_installed("torch")
+  skip_if_not(torch::torch_is_installed())
   gates_one_thread()
   sim <- fs_design(n = 120L, p = 10L, n_true = 3L, r2 = 0.5, seed = 2L)
   for (m in list(.fs_method_stg(), .fs_method_l0_hard_concrete())) {
@@ -217,6 +222,7 @@ test_that("a run repeats under fs_select(seed =), torch seeded from R", {
 
 test_that("lambda \"bic\" and \"aic\" are log(n) / (2 n) and 1 / n", {
   skip_if_not_installed("torch")
+  skip_if_not(torch::torch_is_installed())
   gates_one_thread()
   sim <- fs_design(n = 100L, p = 8L, n_true = 2L, r2 = 0.3, seed = 4L)
   n <- 100L
@@ -233,6 +239,7 @@ test_that("lambda \"bic\" and \"aic\" are log(n) / (2 n) and 1 / n", {
 
 test_that("a bad tuning value stops with a message naming the argument", {
   skip_if_not_installed("torch")
+  skip_if_not(torch::torch_is_installed())
   pr <- fs_design(n = 50L, p = 4L, n_true = 1L, seed = 1L)$problem
   bad_stg <- function(...) .fs_run_stg(pr, utils::modifyList(
     .fs_method_stg()$tuning, list(...)))
@@ -257,6 +264,7 @@ test_that("a bad tuning value stops with a message naming the argument", {
 
 test_that("each declared family returns a selected status", {
   skip_if_not_installed("torch")
+  skip_if_not(torch::torch_is_installed())
   gates_one_thread()
   for (m in list(.fs_method_stg(), .fs_method_l0_hard_concrete())) {
     expect_setequal(m$families, c("gaussian", "binomial"))

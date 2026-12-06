@@ -189,7 +189,7 @@ hsb_inla_base <- function(d) {
 
 test_that("the plan beside a protected region is a fit, decided in full", {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   skip_if_not_installed("brms")
   withr::local_options(flexyBayes.inla_threads = "1:1")
   d <- hsb_data()
@@ -222,7 +222,7 @@ test_that("the plan beside a protected region is a fit, decided in full", {
 
 test_that("a candidate outside the block refuses", {
   skip_on_cran()
-  skip_if_not_installed("INLA")
+  skip_if_no_inla()
   skip_if_not_installed("brms")
   withr::local_options(flexyBayes.inla_threads = "1:1")
   d <- hsb_data()
