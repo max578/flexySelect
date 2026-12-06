@@ -37,8 +37,9 @@
 #' length above one is crossed element by element, so a factor whose levels
 #' are vectors is written `list(c(1, 2), c(3, 4))`. Data are always one
 #' value: a matrix, a data frame or another classed object, and the vectors
-#' given as `y`, `groups`, `block` or `treatment`, or as `maf`. Several
-#' data sets are crossed by giving them as a list.
+#' given as `y`, `groups`, `block` or `treatment`, or as `maf`. A `beta`
+#' is one value too. Several data sets, or several `beta`, are crossed by
+#' giving them as a list.
 #'
 #' The grid is a data frame with one row per mechanism. Its rows and the
 #' mechanisms [fs_study()] reads are built together, so [fs_study()]
@@ -416,8 +417,8 @@ print.fs_study <- function(x, ...) {
     return(character(0L))
   }
   switch(src$source,
-    fs_design = c("sigma", "relmat", "maf"),
-    fs_implant = c("x", "y", "groups", "block"),
+    fs_design = c("sigma", "relmat", "maf", "beta"),
+    fs_implant = c("x", "y", "groups", "block", "beta"),
     fs_plant = c("x", "treatment", "groups"),
     character(0L)
   )

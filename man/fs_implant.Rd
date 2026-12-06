@@ -31,7 +31,9 @@ fs_implant(
   confound = 1L,
   slope = NULL,
   r2_slope = 0,
-  seed
+  seed,
+  beta = NULL,
+  scale = c("raw", "sd")
 )
 }
 \arguments{
@@ -110,6 +112,23 @@ across \code{groups}.}
 when \code{slope} is given.}
 
 \item{seed}{Integer seed. The caller's random-number state is put back.}
+
+\item{beta}{Optional named vector of main effects in modes \code{"simulate"}
+and \code{"spike"}, such as \code{c(nitro_x_LO = 0.3, bv = 0)}; the names are
+columns of \code{x} (after a data frame's expansion), and the support is
+read from the non-zero ones. It replaces \code{n_true}, \code{support},
+\code{effects}, \code{signs}, \code{outcome} and \code{r2}, which cannot be given with it,
+and pairs, shapes and a confounder are not combined with it in this
+version. The effects sit on top of the outcome with nothing planted:
+for a Gaussian outcome with \code{y}, the residual and group variances are
+those of the null fit of \code{y}; in \code{"spike"}, \code{y} itself. The realised
+share of the fixed part follows from the effects. \code{truth$beta} holds
+them on the scale of the linear predictor.}
+
+\item{scale}{What a coefficient in \code{beta} means: \code{"raw"}, the change in
+the linear predictor per unit of the column, or \code{"sd"}, standard
+deviations of the outcome with nothing planted per standard deviation
+of the column over the rows.}
 }
 \value{
 An object of class \code{fs_sim}, as from \code{\link[=fs_design]{fs_design()}}, whose truth

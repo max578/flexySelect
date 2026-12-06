@@ -35,7 +35,9 @@ fs_design(
   intercept = 0,
   count_mean = 5,
   theta = 2,
-  seed
+  seed,
+  beta = NULL,
+  scale = c("raw", "sd")
 )
 }
 \arguments{
@@ -124,6 +126,21 @@ binomial families.}
 \eqn{\mu + \mu^2 / \theta}.}
 
 \item{seed}{Integer seed for the draw.}
+
+\item{beta}{Optional named vector of main effects, such as
+\code{c(x2 = 0.5, x5 = -0.3)}; the names are the columns \code{x1} to \code{xp}, and
+the support is read from them. It replaces \code{n_true}, \code{support},
+\code{effects}, \code{signs}, \code{tail} and \code{r2}, which cannot be given with it, and
+pairs are not combined with it in this version. The effects sit on top
+of the outcome with nothing planted, whose group, slope, relationship
+and residual parts keep their shares, and the realised share of the
+fixed part follows from them. \code{truth$beta} holds them on the scale of
+the linear predictor.}
+
+\item{scale}{What a coefficient in \code{beta} means: \code{"raw"}, the change in
+the linear predictor per unit of the column, or \code{"sd"}, standard
+deviations of the outcome with nothing planted (its latent scale) per
+standard deviation of the column over the drawn rows.}
 }
 \value{
 An object of class \code{fs_sim}: a list holding \code{problem}, an

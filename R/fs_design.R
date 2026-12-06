@@ -142,6 +142,19 @@
 #' @param theta Size parameter of the negative binomial, whose variance is
 #'   \eqn{\mu + \mu^2 / \theta}.
 #' @param seed Integer seed for the draw.
+#' @param beta Optional named vector of main effects, such as
+#'   `c(x2 = 0.5, x5 = -0.3)`; the names are the columns `x1` to `xp`, and
+#'   the support is read from them. It replaces `n_true`, `support`,
+#'   `effects`, `signs`, `tail` and `r2`, which cannot be given with it, and
+#'   pairs are not combined with it in this version. The effects sit on top
+#'   of the outcome with nothing planted, whose group, slope, relationship
+#'   and residual parts keep their shares, and the realised share of the
+#'   fixed part follows from them. `truth$beta` holds them on the scale of
+#'   the linear predictor.
+#' @param scale What a coefficient in `beta` means: `"raw"`, the change in
+#'   the linear predictor per unit of the column, or `"sd"`, standard
+#'   deviations of the outcome with nothing planted (its latent scale) per
+#'   standard deviation of the column over the drawn rows.
 #'
 #' @returns An object of class `fs_sim`: a list holding `problem`, an
 #'   [fs_problem()], and `truth`, an object of class `fs_truth` with
@@ -220,8 +233,14 @@ fs_design <- function(
   intercept = 0,
   count_mean = 5,
   theta = 2,
-  seed
+  seed,
+  beta = NULL,
+  scale = c("raw", "sd")
 ) {
+  given <- c(n_true = !missing(n_true), support = !missing(support),
+    effects = !missing(effects), signs = !missing(signs), r2 = !missing(r2),
+    tail = !missing(tail))
+  scale_given <- !missing(scale)
   predictors <- match.arg(predictors)
   support <- match.arg(support)
   effects <- match.arg(effects)
@@ -232,6 +251,16 @@ fs_design <- function(
   if (missing(seed)) {
     stop(call. = FALSE, "`seed` must be supplied, so that the draw repeats.")
   }
+  scale <- match.arg(scale)
+  stated <- !is.null(beta)
+  if (stated) {
+    .fs_refuse_with_beta(given, "fs_design()")
+    n_true <- 0L
+    r2 <- 0
+  } else if (scale_given) {
+    stop(call. = FALSE, "fs_design(): `scale` applies to `beta`. Give ",
+      "`beta`, or drop `scale`.")
+  }
   .check_fs_design_sizes(n, p, n_true, block_size, n_groups, n_pairs, seed)
   shares <- c(fixed = r2, pair = r2_pair, group = r2_group,
     slope = r2_slope, relmat = r2_relmat)
@@ -241,6 +270,14 @@ fs_design <- function(
   .check_fs_design_family(count_mean, theta)
   slope <- .check_fs_design_slope(slope, p, n_groups)
   .check_fs_design_relmat(relmat, n)
+  if (stated) {
+    if (n_pairs > 0L) {
+      stop(call. = FALSE, "fs_design(): `beta` does not combine with ",
+        "pairs in this version. Set `n_pairs = 0`, or drop `beta` and ",
+        "give `r2`.")
+    }
+    beta <- .fs_check_beta(beta, paste0("x", seq_len(p)), "fs_design()")
+  }
   block <- (seq_len(p) - 1L) %/% block_size + 1L
   spec <- list(
     n = n, p = p, predictors = predictors, rho = rho,
@@ -254,6 +291,11 @@ fs_design <- function(
     count_mean = count_mean, theta = theta, seed = seed,
     rng_kind = RNGkind()
   )
+  if (stated) {
+    spec[c("n_true", "support", "effects", "signs", "tail", "r2")] <- NULL
+    spec$beta <- beta
+    spec$scale <- scale
+  }
 
   .fb_sel_with_seed(seed, {
 
@@ -262,17 +304,23 @@ fs_design <- function(
     x <- .fs_draw_predictors(n, p, predictors, rho, block_size, sigma,
       markers, maf, law, bandwidth)
     colnames(x) <- paste0("x", seq_len(p))
-    true_set <- .fs_place_support(p, n_true, support, block)
-    weak_set <- if (tail > 0 && n_true < p) {
-      seq.int(n_true + 1L, p)
+    if (stated) {
+      true_set <- unname(which(beta != 0))
+      weak_set <- integer(0L)
+      raw_main <- unname(beta[true_set])
     } else {
-      integer(0L)
+      true_set <- .fs_place_support(p, n_true, support, block)
+      weak_set <- if (tail > 0 && n_true < p) {
+        seq.int(n_true + 1L, p)
+      } else {
+        integer(0L)
+      }
+      raw_main <- c(
+        .fs_effect_sizes(n_true, effects),
+        tail^seq_along(weak_set)
+      )
+      raw_main <- raw_main * .fs_draw_signs(length(raw_main), signs)
     }
-    raw_main <- c(
-      .fs_effect_sizes(n_true, effects),
-      tail^seq_along(weak_set)
-    )
-    raw_main <- raw_main * .fs_draw_signs(length(raw_main), signs)
     groups <- NULL
     group_effects <- numeric(0L)
     if (n_groups > 0L) {
@@ -290,23 +338,37 @@ fs_design <- function(
     var_total <- var_residual / (1 - sum(shares))
     var_parts <- c(shares * var_total, residual = var_residual)
     main_cols <- c(true_set, weak_set)
-    raw_fixed <- drop(x[, main_cols, drop = FALSE] %*% raw_main)
-    pairs$coef <- pair_signs
-    raw_pair <- .fs_pair_part(x, pairs)
-    scale_main <- .fs_part_scale(raw_fixed, var_parts[["fixed"]],
-      "The true predictors are constant over the drawn rows")
-    scale_pair <- .fs_part_scale(raw_pair, var_parts[["pair"]],
-      "The pair terms cancel over the drawn rows")
-    joint <- scale_main * raw_fixed + scale_pair * raw_pair
-    joint_scale <- if (var_parts[["fixed"]] + var_parts[["pair"]] > 0) {
-      sqrt((var_parts[["fixed"]] + var_parts[["pair"]]) / stats::var(joint))
+    if (stated) {
+      # The stated main effects sit on top of the unplanted outcome, whose
+      # variance is var_total; "sd" is per SD of the column and of it.
+      if (scale == "sd") {
+        raw_main <- raw_main * sqrt(var_total) /
+          .fs_stated_sd(x, main_cols, "fs_design()")
+      }
+      beta <- numeric(p)
+      beta[main_cols] <- raw_main
+      pairs$coef <- pair_signs
+      fixed <- drop(x %*% beta)
+      var_parts[["fixed"]] <- stats::var(fixed)
     } else {
-      1
+      raw_fixed <- drop(x[, main_cols, drop = FALSE] %*% raw_main)
+      pairs$coef <- pair_signs
+      raw_pair <- .fs_pair_part(x, pairs)
+      scale_main <- .fs_part_scale(raw_fixed, var_parts[["fixed"]],
+        "The true predictors are constant over the drawn rows")
+      scale_pair <- .fs_part_scale(raw_pair, var_parts[["pair"]],
+        "The pair terms cancel over the drawn rows")
+      joint <- scale_main * raw_fixed + scale_pair * raw_pair
+      joint_scale <- if (var_parts[["fixed"]] + var_parts[["pair"]] > 0) {
+        sqrt((var_parts[["fixed"]] + var_parts[["pair"]]) / stats::var(joint))
+      } else {
+        1
+      }
+      beta <- numeric(p)
+      beta[main_cols] <- raw_main * scale_main * joint_scale
+      pairs$coef <- pair_signs * scale_pair * joint_scale
+      fixed <- drop(x %*% beta) + .fs_pair_part(x, pairs)
     }
-    beta <- numeric(p)
-    beta[main_cols] <- raw_main * scale_main * joint_scale
-    pairs$coef <- pair_signs * scale_pair * joint_scale
-    fixed <- drop(x %*% beta) + .fs_pair_part(x, pairs)
 
     # Random structure ------------------------------------------------------
     random <- list(group = NULL, slope = NULL, relmat = NULL)
@@ -326,7 +388,9 @@ fs_design <- function(
     }
 
     # Intercept and response ------------------------------------------------
-    centre <- if (family %in% c("poisson", "negbin")) {
+    centre <- if (family %in% c("poisson", "negbin") && stated) {
+      log(count_mean) - (sum(var_parts) - var_residual) / 2
+    } else if (family %in% c("poisson", "negbin")) {
       log(count_mean) - sum(shares) * var_total / 2
     } else {
       intercept
@@ -370,6 +434,75 @@ fs_design <- function(
 .fs_is_count <- function(v, lower) {
   is.numeric(v) && length(v) == 1L && !is.na(v) && v == round(v) &&
     v >= lower
+}
+
+
+#' Check a stated coefficient vector and return it over all columns
+#' @noRd
+#' @keywords internal
+.fs_check_beta <- function(beta, columns, who) {
+  nm <- names(beta)
+  if (!is.numeric(beta) || !length(beta) || anyNA(beta) ||
+      any(!is.finite(beta)) || is.null(nm) || anyNA(nm) || any(nm == "")) {
+    stop(call. = FALSE, who, ": `beta` must be a named numeric vector of ",
+      "finite coefficients, for example c(", columns[[1L]], " = 0.5).")
+  }
+  if (anyDuplicated(nm)) {
+    stop(call. = FALSE, who, ": `beta` names `", nm[anyDuplicated(nm)],
+      "` twice. Give each column once.")
+  }
+  unknown <- setdiff(nm, columns)
+  if (length(unknown)) {
+    shown <- utils::head(columns, 5L)
+    stop(call. = FALSE, who, ": `beta` names ",
+      paste0("`", unknown, "`", collapse = ", "), ", not ",
+      if (length(unknown) == 1L) "a column" else "columns", " of `x`. ",
+      "Its columns are ", paste(shown, collapse = ", "),
+      if (length(columns) > 5L) paste0(" and ", length(columns) - 5L,
+        " more"), ".")
+  }
+  if (!any(beta != 0)) {
+    stop(call. = FALSE, who, ": `beta` has no non-zero coefficient. State ",
+      "at least one.")
+  }
+  full <- stats::setNames(numeric(length(columns)), columns)
+  full[nm] <- beta
+  full
+}
+
+
+#' Stop when arguments that size the main effects come with `beta`
+#' @noRd
+#' @keywords internal
+.fs_refuse_with_beta <- function(given, who) {
+  if (!any(given)) {
+    return(invisible(TRUE))
+  }
+  args <- paste0("`", names(given)[given], "`")
+  listed <- if (length(args) == 1L) {
+    args
+  } else {
+    paste(paste(args[-length(args)], collapse = ", "), "and",
+      args[length(args)])
+  }
+  stop(call. = FALSE, who, ": `beta` states the coefficients, so ", listed,
+    " cannot be given with it. ",
+    "Drop ", if (length(args) == 1L) "it" else "them", ", or drop `beta`.")
+}
+
+
+#' Standard deviation of each stated column, refused when one is constant
+#' @noRd
+#' @keywords internal
+.fs_stated_sd <- function(x, cols, who) {
+  sds <- apply(x[, cols, drop = FALSE], 2L, stats::sd)
+  if (any(!(sds > 0))) {
+    stop(call. = FALSE, who, ": ",
+      paste0("`", colnames(x)[cols][!(sds > 0)], "`", collapse = ", "),
+      " is constant over the rows, so a coefficient per standard ",
+      "deviation has no meaning. Use `scale = \"raw\"`, or drop it.")
+  }
+  sds
 }
 
 

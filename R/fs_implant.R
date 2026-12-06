@@ -132,6 +132,21 @@
 #' @param r2_slope Share of variance of the random slope. Above zero exactly
 #'   when `slope` is given.
 #' @param seed Integer seed. The caller's random-number state is put back.
+#' @param beta Optional named vector of main effects in modes `"simulate"`
+#'   and `"spike"`, such as `c(nitro_x_LO = 0.3, bv = 0)`; the names are
+#'   columns of `x` (after a data frame's expansion), and the support is
+#'   read from the non-zero ones. It replaces `n_true`, `support`,
+#'   `effects`, `signs`, `outcome` and `r2`, which cannot be given with it,
+#'   and pairs, shapes and a confounder are not combined with it in this
+#'   version. The effects sit on top of the outcome with nothing planted:
+#'   for a Gaussian outcome with `y`, the residual and group variances are
+#'   those of the null fit of `y`; in `"spike"`, `y` itself. The realised
+#'   share of the fixed part follows from the effects. `truth$beta` holds
+#'   them on the scale of the linear predictor.
+#' @param scale What a coefficient in `beta` means: `"raw"`, the change in
+#'   the linear predictor per unit of the column, or `"sd"`, standard
+#'   deviations of the outcome with nothing planted per standard deviation
+#'   of the column over the rows.
 #'
 #' @returns An object of class `fs_sim`, as from [fs_design()], whose truth
 #'   records the mode in `spec$mode`, and `shapes` and `confounder` when
@@ -181,8 +196,14 @@ fs_implant <- function(
   confound = 1L,
   slope = NULL,
   r2_slope = 0,
-  seed
+  seed,
+  beta = NULL,
+  scale = c("raw", "sd")
 ) {
+  given <- c(n_true = !missing(n_true), support = !missing(support),
+    effects = !missing(effects), signs = !missing(signs), r2 = !missing(r2),
+    outcome = !missing(outcome))
+  scale_given <- !missing(scale)
   mode <- match.arg(mode)
   family <- match.arg(family)
   outcome <- match.arg(outcome)
@@ -202,11 +223,33 @@ fs_implant <- function(
   if (is.null(block)) {
     block <- seq_len(p)
   }
+  scale <- match.arg(scale)
+  stated <- !is.null(beta)
+  if (stated) {
+    .fs_refuse_with_beta(given, "fs_implant()")
+    if (mode %in% c("null", "decoys")) {
+      stop(call. = FALSE, "fs_implant(): mode \"", mode, "\" plants ",
+        "nothing, so `beta` cannot be given. Use `mode = \"simulate\"` or ",
+        "`\"spike\"`, or drop `beta`.")
+    }
+    if (isTRUE(n_pairs > 0) || isTRUE(n_nonlinear > 0) ||
+        isTRUE(r2_confounder > 0)) {
+      stop(call. = FALSE, "fs_implant(): `beta` does not combine with ",
+        "pairs, shapes or a confounder in this version. Set `n_pairs`, ",
+        "`n_nonlinear` and `r2_confounder` to 0, or drop `beta` and give ",
+        "`r2`.")
+    }
+    beta <- .fs_check_beta(beta, colnames(x), "fs_implant()")
+    n_true <- sum(beta != 0)
+  } else if (scale_given) {
+    stop(call. = FALSE, "fs_implant(): `scale` applies to `beta`. Give ",
+      "`beta`, or drop `scale`.")
+  }
   .check_fs_implant_args(mode, family, y, n, groups, block, p, n_true,
-    outcome, r2, r2_group, n_decoys, seed)
+    outcome, r2, r2_group, n_decoys, seed, stated)
   slope <- .check_fs_implant_extra(mode, outcome, n_true, groups, p,
     colnames(x), n_pairs, r2_pair, n_nonlinear, r2_confounder, n_proxies,
-    confound, slope, r2_slope, r2, r2_group)
+    confound, slope, r2_slope, r2, r2_group, stated)
   if (!is.null(groups)) {
     groups <- factor(groups)
   }
@@ -221,6 +264,11 @@ fs_implant <- function(
   if (mode %in% c("null", "decoys")) {
     spec[c("n_true", "r2")] <- NULL
   }
+  if (stated) {
+    spec[c("n_true", "support", "effects", "signs", "r2", "outcome")] <- NULL
+    spec$beta <- beta
+    spec$scale <- scale
+  }
 
   .fb_sel_with_seed(seed, {
 
@@ -234,14 +282,19 @@ fs_implant <- function(
     }
 
     # The mode -------------------------------------------------------------------
-    built <- switch(mode,
-      simulate = .fs_implant_simulate(x, y, family, groups, outcome, n_true,
-        support, block, effects, signs, r2, r2_group, extra),
-      spike = .fs_implant_spike(x, y, outcome, n_true, support, block,
-        effects, signs, r2, extra),
-      null = .fs_implant_null(x, y, groups),
-      decoys = .fs_implant_decoys(x, y, n_decoys)
-    )
+    built <- if (stated) {
+      .fs_implant_stated(x, y, mode, family, groups, beta, scale, r2_group,
+        extra)
+    } else {
+      switch(mode,
+        simulate = .fs_implant_simulate(x, y, family, groups, outcome,
+          n_true, support, block, effects, signs, r2, r2_group, extra),
+        spike = .fs_implant_spike(x, y, outcome, n_true, support, block,
+          effects, signs, r2, extra),
+        null = .fs_implant_null(x, y, groups),
+        decoys = .fs_implant_decoys(x, y, n_decoys)
+      )
+    }
     truth <- .new_fs_truth(
       support = built$support,
       beta = built$beta,
@@ -376,7 +429,8 @@ fs_implant <- function(
   r2,
   r2_group,
   n_decoys,
-  seed
+  seed,
+  stated = FALSE
 ) {
   if (missing(seed) || !.fs_is_count(seed, -.Machine$integer.max)) {
     stop(call. = FALSE, "`seed` must be a single whole number.")
@@ -401,8 +455,9 @@ fs_implant <- function(
   if (!is.numeric(block) || length(block) != p || anyNA(block)) {
     stop(call. = FALSE, "`block` must give one block to each column of `x`.")
   }
-  # "null" and "decoys" plant nothing, so `n_true` and `r2` are not theirs.
-  plants <- mode %in% c("simulate", "spike")
+  # "null" and "decoys" plant nothing, so `n_true` and `r2` are not theirs;
+  # a stated `beta` sets both.
+  plants <- mode %in% c("simulate", "spike") && !stated
   if (plants && outcome == "sparse" && !.fs_is_count(n_true, 1L)) {
     stop(call. = FALSE, "`n_true` must be a positive whole number.")
   }
@@ -449,7 +504,8 @@ fs_implant <- function(
   slope,
   r2_slope,
   r2,
-  r2_group
+  r2_group,
+  stated = FALSE
 ) {
   share_ok <- function(v) {
     is.numeric(v) && length(v) == 1L && !is.na(v) && v >= 0 && v < 1
@@ -519,7 +575,7 @@ fs_implant <- function(
         "or a name.")
     }
   }
-  r2_used <- if (mode %in% c("simulate", "spike")) r2 else 0
+  r2_used <- if (mode %in% c("simulate", "spike") && !stated) r2 else 0
   if (r2_used + r2_pair + r2_confounder + r2_slope + r2_group >= 1) {
     stop(call. = FALSE, "`r2`, `r2_pair`, `r2_confounder`, `r2_slope` and ",
       "`r2_group` must sum below one, to leave residual variance. Lower ",
@@ -689,6 +745,102 @@ fs_implant <- function(
     list(y = y + fixed - mean(fixed), intercept = 0, variance = variance,
       eta = NULL),
     .fs_implant_truth_parts(x, planted, target + var_y)
+  )
+}
+
+
+#' Simulate or spike with stated main effects
+#'
+#' The stated coefficients sit on top of the outcome with nothing planted,
+#' and the realised share of the fixed part follows from them. That outcome
+#' is the null fit of `y` (Gaussian with `y`), `y` itself in "spike", and
+#' otherwise the group, slope and residual parts on the latent scale.
+#' Under `scale = "sd"` a coefficient is in standard deviations of that
+#' outcome per standard deviation of its column.
+#' @noRd
+#' @keywords internal
+.fs_implant_stated <- function(x, y, mode, family, groups, beta, scale,
+                               r2_group, extra) {
+  n <- nrow(x)
+  support <- unname(which(beta != 0))
+  beta <- unname(beta)
+  if (mode == "spike") {
+    var_group <- 0
+    var_residual <- stats::var(y)
+    total <- var_residual
+  } else if (family == "gaussian" && !is.null(y)) {
+    null_fit <- .fs_oneway_components(y, groups)
+    total <- sum(null_fit)
+    var_group <- null_fit[["group"]]
+    var_residual <- total - extra$r2_slope * total - var_group
+    if (!(var_residual > 0)) {
+      stop(call. = FALSE, "The group variance of `y` leaves no residual ",
+        "variance once the requested shares are planted; lower them.")
+    }
+  } else {
+    var_residual <- if (family == "gaussian") {
+      1
+    } else {
+      .fs_residual_variance(family,
+        count_mean = if (family == "poisson" && !is.null(y)) mean(y) else 5,
+        theta = Inf)
+    }
+    total <- var_residual / (1 - extra$r2_slope - r2_group)
+    var_group <- r2_group * total
+  }
+  if (scale == "sd") {
+    beta[support] <- beta[support] * sqrt(total) /
+      .fs_stated_sd(x, support, "fs_implant()")
+  }
+  fixed <- drop(x %*% beta)
+  var_fixed <- stats::var(fixed)
+  planted <- list(beta = beta, shapes = .fs_empty_shapes(),
+    pairs = data.frame(j = integer(0L), k = integer(0L)), confounder = NULL,
+    main = fixed, fixed = fixed, support = support)
+
+  if (mode == "spike") {
+    variance <- c(fixed = var_fixed, residual = var_residual)
+    return(c(
+      list(y = y + fixed - mean(fixed), intercept = 0, variance = variance,
+        eta = NULL),
+      .fs_implant_truth_parts(x, planted, sum(variance))
+    ))
+  }
+  var_slope <- extra$r2_slope * total
+  centre <- switch(family,
+    gaussian = if (is.null(y)) 0 else mean(y),
+    binomial = if (is.null(y)) 0 else stats::qlogis(mean(y)),
+    poisson = log(if (is.null(y)) 5 else mean(y)) -
+      (var_fixed + var_slope + var_group) / 2
+  )
+  random <- list(group = NULL)
+  eta_random <- numeric(n)
+  if (!is.null(groups) && var_group > 0) {
+    random$group <- sqrt(var_group) * stats::rnorm(nlevels(groups))
+    eta_random <- random$group[as.integer(groups)]
+  }
+  if (!is.null(extra$slope)) {
+    xs <- x[, extra$slope]
+    random$slope <- sqrt(var_slope / mean(xs^2)) *
+      stats::rnorm(nlevels(groups))
+    eta_random <- eta_random + random$slope[as.integer(groups)] * xs
+  }
+  intercept <- centre - mean(fixed)
+  eta <- intercept + fixed + eta_random
+  y_new <- switch(family,
+    gaussian = eta + stats::rnorm(n, sd = sqrt(var_residual)),
+    binomial = stats::rbinom(n, 1L, stats::plogis(eta)),
+    poisson = stats::rpois(n, exp(eta))
+  )
+  variance <- c(fixed = var_fixed, group = var_group,
+    residual = var_residual)
+  if (var_slope > 0) {
+    variance <- c(variance, slope = var_slope)
+  }
+  c(
+    list(y = y_new, intercept = intercept, variance = variance,
+      random = random, eta = eta),
+    .fs_implant_truth_parts(x, planted, sum(variance))
   )
 }
 
