@@ -147,6 +147,10 @@
 #'   the linear predictor per unit of the column, or `"sd"`, standard
 #'   deviations of the outcome with nothing planted per standard deviation
 #'   of the column over the rows.
+#' @param prevalence Optional share of ones for a binomial outcome drawn in
+#'   `"simulate"` without `y`, in (0, 1). The intercept is solved so that the
+#'   mean of the success probabilities over the rows equals it. With `y`,
+#'   the intercept comes from `y`, and `prevalence` cannot be given.
 #'
 #' @returns An object of class `fs_sim`, as from [fs_design()], whose truth
 #'   records the mode in `spec$mode`, and `shapes` and `confounder` when
@@ -198,7 +202,8 @@ fs_implant <- function(
   r2_slope = 0,
   seed,
   beta = NULL,
-  scale = c("raw", "sd")
+  scale = c("raw", "sd"),
+  prevalence = NULL
 ) {
   given <- c(n_true = !missing(n_true), support = !missing(support),
     effects = !missing(effects), signs = !missing(signs), r2 = !missing(r2),
@@ -247,6 +252,15 @@ fs_implant <- function(
   }
   .check_fs_implant_args(mode, family, y, n, groups, block, p, n_true,
     outcome, r2, r2_group, n_decoys, seed, stated)
+  .fs_check_prevalence(prevalence, family, "fs_implant()")
+  if (!is.null(prevalence) && (mode != "simulate" || !is.null(y))) {
+    stop(call. = FALSE, "fs_implant(): `prevalence` sets the intercept of ",
+      "a new outcome drawn without `y`; ", if (!is.null(y)) {
+        "`y` already sets it. Drop `y` or `prevalence`."
+      } else {
+        "use `mode = \"simulate\"`, or drop `prevalence`."
+      })
+  }
   slope <- .check_fs_implant_extra(mode, outcome, n_true, groups, p,
     colnames(x), n_pairs, r2_pair, n_nonlinear, r2_confounder, n_proxies,
     confound, slope, r2_slope, r2, r2_group, stated)
@@ -269,6 +283,9 @@ fs_implant <- function(
     spec$beta <- beta
     spec$scale <- scale
   }
+  if (!is.null(prevalence)) {
+    spec$prevalence <- prevalence
+  }
 
   .fb_sel_with_seed(seed, {
 
@@ -284,11 +301,12 @@ fs_implant <- function(
     # The mode -------------------------------------------------------------------
     built <- if (stated) {
       .fs_implant_stated(x, y, mode, family, groups, beta, scale, r2_group,
-        extra)
+        extra, prevalence)
     } else {
       switch(mode,
         simulate = .fs_implant_simulate(x, y, family, groups, outcome,
-          n_true, support, block, effects, signs, r2, r2_group, extra),
+          n_true, support, block, effects, signs, r2, r2_group, extra,
+          prevalence),
         spike = .fs_implant_spike(x, y, outcome, n_true, support, block,
           effects, signs, r2, extra),
         null = .fs_implant_null(x, y, groups),
@@ -646,7 +664,7 @@ fs_implant <- function(
 #' @keywords internal
 .fs_implant_simulate <- function(x, y, family, groups, outcome, n_true,
                                  support, block, effects, signs, r2,
-                                 r2_group, extra) {
+                                 r2_group, extra, prevalence = NULL) {
   n <- nrow(x)
   raw <- .fs_implant_raw_beta(ncol(x), outcome, n_true, support, block,
     effects, signs)
@@ -704,7 +722,11 @@ fs_implant <- function(
       stats::rnorm(nlevels(groups))
     eta_random <- eta_random + random$slope[as.integer(groups)] * xs
   }
-  intercept <- centre - mean(fixed)
+  intercept <- if (is.null(prevalence)) {
+    centre - mean(fixed)
+  } else {
+    .fs_solve_prevalence(fixed + eta_random, prevalence)
+  }
   eta <- intercept + fixed + eta_random
   y_new <- switch(family,
     gaussian = eta + stats::rnorm(n, sd = sqrt(var_residual)),
@@ -760,7 +782,7 @@ fs_implant <- function(
 #' @noRd
 #' @keywords internal
 .fs_implant_stated <- function(x, y, mode, family, groups, beta, scale,
-                               r2_group, extra) {
+                               r2_group, extra, prevalence = NULL) {
   n <- nrow(x)
   support <- unname(which(beta != 0))
   beta <- unname(beta)
@@ -825,7 +847,11 @@ fs_implant <- function(
       stats::rnorm(nlevels(groups))
     eta_random <- eta_random + random$slope[as.integer(groups)] * xs
   }
-  intercept <- centre - mean(fixed)
+  intercept <- if (is.null(prevalence)) {
+    centre - mean(fixed)
+  } else {
+    .fs_solve_prevalence(fixed + eta_random, prevalence)
+  }
   eta <- intercept + fixed + eta_random
   y_new <- switch(family,
     gaussian = eta + stats::rnorm(n, sd = sqrt(var_residual)),

@@ -37,7 +37,8 @@ fs_design(
   theta = 2,
   seed,
   beta = NULL,
-  scale = c("raw", "sd")
+  scale = c("raw", "sd"),
+  prevalence = NULL
 )
 }
 \arguments{
@@ -141,6 +142,11 @@ the linear predictor.}
 the linear predictor per unit of the column, or \code{"sd"}, standard
 deviations of the outcome with nothing planted (its latent scale) per
 standard deviation of the column over the drawn rows.}
+
+\item{prevalence}{Optional share of ones for a binomial outcome, in
+(0, 1). The intercept is solved so that the mean of the success
+probabilities over the drawn rows equals it; \code{intercept} cannot be
+given with it.}
 }
 \value{
 An object of class \code{fs_sim}: a list holding \code{problem}, an

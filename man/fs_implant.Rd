@@ -33,7 +33,8 @@ fs_implant(
   r2_slope = 0,
   seed,
   beta = NULL,
-  scale = c("raw", "sd")
+  scale = c("raw", "sd"),
+  prevalence = NULL
 )
 }
 \arguments{
@@ -129,6 +130,11 @@ them on the scale of the linear predictor.}
 the linear predictor per unit of the column, or \code{"sd"}, standard
 deviations of the outcome with nothing planted per standard deviation
 of the column over the rows.}
+
+\item{prevalence}{Optional share of ones for a binomial outcome drawn in
+\code{"simulate"} without \code{y}, in (0, 1). The intercept is solved so that the
+mean of the success probabilities over the rows equals it. With \code{y},
+the intercept comes from \code{y}, and \code{prevalence} cannot be given.}
 }
 \value{
 An object of class \code{fs_sim}, as from \code{\link[=fs_design]{fs_design()}}, whose truth

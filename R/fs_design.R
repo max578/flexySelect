@@ -155,6 +155,10 @@
 #'   the linear predictor per unit of the column, or `"sd"`, standard
 #'   deviations of the outcome with nothing planted (its latent scale) per
 #'   standard deviation of the column over the drawn rows.
+#' @param prevalence Optional share of ones for a binomial outcome, in
+#'   (0, 1). The intercept is solved so that the mean of the success
+#'   probabilities over the drawn rows equals it; `intercept` cannot be
+#'   given with it.
 #'
 #' @returns An object of class `fs_sim`: a list holding `problem`, an
 #'   [fs_problem()], and `truth`, an object of class `fs_truth` with
@@ -235,12 +239,14 @@ fs_design <- function(
   theta = 2,
   seed,
   beta = NULL,
-  scale = c("raw", "sd")
+  scale = c("raw", "sd"),
+  prevalence = NULL
 ) {
   given <- c(n_true = !missing(n_true), support = !missing(support),
     effects = !missing(effects), signs = !missing(signs), r2 = !missing(r2),
     tail = !missing(tail))
   scale_given <- !missing(scale)
+  intercept_given <- !missing(intercept)
   predictors <- match.arg(predictors)
   support <- match.arg(support)
   effects <- match.arg(effects)
@@ -270,6 +276,11 @@ fs_design <- function(
   .check_fs_design_family(count_mean, theta)
   slope <- .check_fs_design_slope(slope, p, n_groups)
   .check_fs_design_relmat(relmat, n)
+  .fs_check_prevalence(prevalence, family, "fs_design()")
+  if (!is.null(prevalence) && intercept_given) {
+    stop(call. = FALSE, "fs_design(): `prevalence` sets the intercept, so ",
+      "`intercept` cannot be given with it. Drop one of them.")
+  }
   if (stated) {
     if (n_pairs > 0L) {
       stop(call. = FALSE, "fs_design(): `beta` does not combine with ",
@@ -295,6 +306,10 @@ fs_design <- function(
     spec[c("n_true", "support", "effects", "signs", "tail", "r2")] <- NULL
     spec$beta <- beta
     spec$scale <- scale
+  }
+  if (!is.null(prevalence)) {
+    spec$intercept <- NULL
+    spec$prevalence <- prevalence
   }
 
   .fb_sel_with_seed(seed, {
@@ -395,7 +410,11 @@ fs_design <- function(
     } else {
       intercept
     }
-    alpha <- centre - mean(fixed)
+    alpha <- if (is.null(prevalence)) {
+      centre - mean(fixed)
+    } else {
+      .fs_solve_prevalence(fixed + eta_random, prevalence)
+    }
     eta <- alpha + fixed + eta_random
     y <- switch(family,
       gaussian = eta + stats::rnorm(n),
@@ -468,6 +487,43 @@ fs_design <- function(
   full <- stats::setNames(numeric(length(columns)), columns)
   full[nm] <- beta
   full
+}
+
+
+#' Check a target prevalence of a binomial outcome
+#' @noRd
+#' @keywords internal
+.fs_check_prevalence <- function(prevalence, family, who) {
+  if (is.null(prevalence)) {
+    return(invisible(TRUE))
+  }
+  if (!is.numeric(prevalence) || length(prevalence) != 1L ||
+      is.na(prevalence) || prevalence <= 0 || prevalence >= 1) {
+    stop(call. = FALSE, who, ": `prevalence` must be one number in (0, 1).")
+  }
+  if (family != "binomial") {
+    stop(call. = FALSE, who, ": `prevalence` applies to a binomial ",
+      "outcome. Set `family = \"binomial\"`, or drop `prevalence`.")
+  }
+  invisible(TRUE)
+}
+
+
+#' The intercept at which the mean of plogis() over the rows is `prevalence`
+#'
+#' The mean is increasing in the intercept, and the two ends of the bracket
+#' put every row's probability below and above the target.
+#' @noRd
+#' @keywords internal
+.fs_solve_prevalence <- function(lin, prevalence) {
+  base <- stats::qlogis(prevalence)
+  lower <- base - max(lin)
+  upper <- base - min(lin)
+  if (upper - lower < 1e-12) {
+    return(lower)
+  }
+  stats::uniroot(function(a) mean(stats::plogis(a + lin)) - prevalence,
+    c(lower, upper), tol = 1e-13)$root
 }
 
 
