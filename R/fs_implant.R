@@ -83,20 +83,28 @@
 #' total stays exact. In `"spike"`, the shares are of the new outcome's
 #' variance, the planted parts taken as independent of `y`.
 #'
-#' @param x Numeric matrix or data frame of the predictors.
-#' @param y The real outcome, one value per row of `x`. Needed by every mode
-#'   except `"simulate"`, which uses it for calibration when given.
+#' @param x Numeric matrix or data frame of the predictors. In a data
+#'   frame, factor, character and logical columns become indicator columns
+#'   with treatment contrasts (the first level is the reference), named as
+#'   [stats::model.matrix()] names them, and the indicators of one column
+#'   form one block; `truth$sources` then names the column each came from.
+#' @param y The real outcome, one value per row of `x`, or the name of a
+#'   column of the data frame `x`, which is then not a candidate. Needed by
+#'   every mode except `"simulate"`, which uses it for calibration when
+#'   given.
 #' @param mode `"simulate"`, `"spike"`, `"null"` or `"decoys"`.
 #' @param family Response family of the planted outcome in `"simulate"`, and
 #'   of `y` otherwise: `"gaussian"`, `"binomial"` or `"poisson"`.
 #'   `"spike"` takes `"gaussian"` only.
-#' @param groups Optional grouping of the rows, one value per row.
+#' @param groups Optional grouping of the rows, one value per row, or the
+#'   name of a column of the data frame `x`, which is then not a candidate.
 #' @param outcome `"sparse"` or `"dense"`.
 #' @param n_true Number of true predictors under `"sparse"`, in modes
 #'   `"simulate"` and `"spike"`.
 #' @param support Placement of the true predictors, as in [fs_design()].
 #' @param block Optional integer block of each column, used by `support` and
-#'   by grouped selectors. Each column is its own block when `NULL`.
+#'   by grouped selectors. Each column is its own block when `NULL`. For a
+#'   data frame, one block per column before expansion.
 #' @param effects `"equal"`, `"gaussian"` or `"decreasing"`, as in
 #'   [fs_design()].
 #' @param signs `"random"` or `"positive"`.
@@ -184,7 +192,11 @@ fs_implant <- function(
   heredity <- match.arg(heredity)
   pair_form <- match.arg(pair_form)
   shape <- match.arg(shape)
-  x <- .check_fs_implant_x(x)
+  tab <- .fs_table_x(x, list(y = y, groups = groups), block, "fs_implant()")
+  x <- .check_fs_implant_x(tab$x)
+  y <- tab$roles$y
+  groups <- tab$roles$groups
+  block <- tab$block
   n <- nrow(x)
   p <- ncol(x)
   if (is.null(block)) {
@@ -243,6 +255,9 @@ fs_implant <- function(
       shapes = built$shapes,
       confounder = built$confounder
     )
+    if (!is.null(tab$sources)) {
+      truth$sources <- tab$sources
+    }
     x_out <- built$x %||% x
     # Each decoy is a block of its own, after the blocks of x.
     block_out <- c(block, max(block) + seq_len(ncol(x_out) - p))
@@ -254,16 +269,83 @@ fs_implant <- function(
 }
 
 
+#' Turn a data frame of predictors into the candidate matrix
+#'
+#' A role argument (`y`, `groups`, `treatment`) given as one column name of
+#' the data frame is replaced by that column, which leaves the candidates.
+#' Numeric columns pass as they are. Factor, character and logical columns
+#' become indicators with treatment contrasts, the first level the
+#' reference, and the indicators of one column form one block; `sources`
+#' then names the column each indicator came from. A matrix passes
+#' untouched.
+#' @noRd
+#' @keywords internal
+.fs_table_x <- function(x, roles, block, who) {
+  if (!is.data.frame(x)) {
+    return(list(x = x, roles = roles, block = block, sources = NULL))
+  }
+  for (r in names(roles)) {
+    v <- roles[[r]]
+    if (is.character(v) && length(v) == 1L) {
+      if (!v %in% names(x)) {
+        stop(call. = FALSE, who, ": `", r, "` = \"", v, "\" names no ",
+          "column of `x`. Give one of its column names, or one value per ",
+          "row.")
+      }
+      roles[[r]] <- x[[v]]
+      x[[v]] <- NULL
+    }
+  }
+  numeric_col <- vapply(x, is.numeric, logical(1L))
+  if (all(numeric_col)) {
+    return(list(x = as.matrix(x), roles = roles, block = block,
+      sources = NULL))
+  }
+  missing_col <- names(x)[vapply(x, anyNA, logical(1L))]
+  if (length(missing_col)) {
+    stop(call. = FALSE, who, ": column(s) ",
+      paste0("`", missing_col, "`", collapse = ", "), " of `x` have ",
+      "missing values. Remove or impute those rows first.")
+  }
+  for (j in which(!numeric_col)) {
+    v <- x[[j]]
+    if (!is.factor(v) && !is.character(v) && !is.logical(v)) {
+      stop(call. = FALSE, who, ": column `", names(x)[j], "` of `x` is of ",
+        "class ", class(v)[[1L]], ". Give it as a number or a factor.")
+    }
+    v <- droplevels(if (is.logical(v)) {
+      factor(v, levels = c(FALSE, TRUE))
+    } else {
+      as.factor(v)
+    })
+    if (nlevels(v) < 2L) {
+      stop(call. = FALSE, who, ": column `", names(x)[j], "` of `x` has ",
+        "one level, so it cannot separate rows. Drop it from `x`.")
+    }
+    x[[j]] <- v
+  }
+  if (!is.null(block) && length(block) != ncol(x)) {
+    stop(call. = FALSE, who, ": `block` must give one block to each ",
+      "column of the data frame `x` (", ncol(x), ").")
+  }
+  contrasts <- lapply(x[!numeric_col], function(v) "contr.treatment")
+  mm <- stats::model.matrix(~ ., data = x, contrasts.arg = contrasts)
+  assign <- attr(mm, "assign")
+  out <- mm[, assign > 0L, drop = FALSE]
+  assign <- assign[assign > 0L]
+  attr(out, "assign") <- NULL
+  attr(out, "contrasts") <- NULL
+  rownames(out) <- if (.row_names_info(x) < 0L) NULL else row.names(x)
+  list(x = out, roles = roles,
+    block = if (is.null(block)) assign else block[assign],
+    sources = stats::setNames(names(x)[assign], colnames(out)))
+}
+
+
 #' Check and return the predictors as a numeric matrix with names
 #' @noRd
 #' @keywords internal
 .check_fs_implant_x <- function(x) {
-  if (is.data.frame(x)) {
-    if (!all(vapply(x, is.numeric, logical(1L)))) {
-      stop(call. = FALSE, "`x` must hold numeric columns only.")
-    }
-    x <- as.matrix(x)
-  }
   if (!is.matrix(x) || !is.numeric(x) || anyNA(x) || ncol(x) < 1L ||
       nrow(x) < 3L) {
     stop(call. = FALSE, "`x` must be a numeric matrix or data frame with ",

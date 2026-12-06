@@ -19,12 +19,14 @@ fs_plant(
 )
 }
 \arguments{
-\item{x}{A numeric matrix of predictors, or an \code{fs_clone_data} from
+\item{x}{A numeric matrix or data frame of predictors (a data frame is
+expanded as in \code{\link[=fs_implant]{fs_implant()}}), or an \code{fs_clone_data} from
 \code{\link[=fs_from_clone]{fs_from_clone()}}, which also supplies the treatment, the groups and
 the complete-case set. \code{NULL} with \code{regime}.}
 
-\item{treatment}{The treatment, one value per row of \code{x}. Taken from \code{x}
-when it is an \code{fs_clone_data}.}
+\item{treatment}{The treatment, one value per row of \code{x}, or the name of
+a column of the data frame \code{x}, which is then not a candidate. Taken
+from \code{x} when it is an \code{fs_clone_data}.}
 
 \item{effect}{Planted effect in outcome standard deviations: one value
 for one outcome, or two for two outcomes planted jointly. Names, when
@@ -34,8 +36,8 @@ given, name the outcomes.}
 \code{"rise"}, \code{"plateau"}, \code{"optimum"} or \code{"none"}. A two-valued treatment
 takes \code{"rise"} or \code{"none"}.}
 
-\item{groups}{Optional grouping of the rows. Taken from \code{x} when it is an
-\code{fs_clone_data}.}
+\item{groups}{Optional grouping of the rows, or the name of a column of
+the data frame \code{x}. Taken from \code{x} when it is an \code{fs_clone_data}.}
 
 \item{r2_group}{Share of the outcome variance between groups, in [0, 1).}
 

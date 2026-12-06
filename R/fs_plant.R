@@ -67,19 +67,21 @@
 #' out and every method runs, choosing controls that predict the outcome
 #' over the treatment, instruments included.
 #'
-#' @param x A numeric matrix of predictors, or an `fs_clone_data` from
+#' @param x A numeric matrix or data frame of predictors (a data frame is
+#'   expanded as in [fs_implant()]), or an `fs_clone_data` from
 #'   [fs_from_clone()], which also supplies the treatment, the groups and
 #'   the complete-case set. `NULL` with `regime`.
-#' @param treatment The treatment, one value per row of `x`. Taken from `x`
-#'   when it is an `fs_clone_data`.
+#' @param treatment The treatment, one value per row of `x`, or the name of
+#'   a column of the data frame `x`, which is then not a candidate. Taken
+#'   from `x` when it is an `fs_clone_data`.
 #' @param effect Planted effect in outcome standard deviations: one value
 #'   for one outcome, or two for two outcomes planted jointly. Names, when
 #'   given, name the outcomes.
 #' @param shape Dose-response shape, one per outcome or one for both:
 #'   `"rise"`, `"plateau"`, `"optimum"` or `"none"`. A two-valued treatment
 #'   takes `"rise"` or `"none"`.
-#' @param groups Optional grouping of the rows. Taken from `x` when it is an
-#'   `fs_clone_data`.
+#' @param groups Optional grouping of the rows, or the name of a column of
+#'   the data frame `x`. Taken from `x` when it is an `fs_clone_data`.
 #' @param r2_group Share of the outcome variance between groups, in \[0, 1).
 #' @param rho Correlation of the two outcomes' residuals. Zero for one
 #'   outcome.
@@ -163,9 +165,14 @@ fs_plant <- function(
     complete <- x$complete
     x <- x$x
   }
+  tab <- .fs_table_x(x, list(treatment = treatment, groups = groups), NULL,
+    "fs_plant()")
+  x <- tab$x
+  treatment <- tab$roles$treatment
+  groups <- tab$roles$groups
   if (!is.matrix(x) || !is.numeric(x) || anyNA(x)) {
-    stop(call. = FALSE, "fs_plant(): `x` must be a numeric matrix without ",
-      "missing values, or an fs_clone_data.")
+    stop(call. = FALSE, "fs_plant(): `x` must be a numeric matrix or data ",
+      "frame without missing values, or an fs_clone_data.")
   }
   n <- nrow(x)
   if (is.null(treatment) || length(treatment) != n || anyNA(treatment)) {
@@ -233,7 +240,11 @@ fs_plant <- function(
     y = y,
     complete = complete
   )
-  problem <- fs_problem(y = y[, 1L], x = x, groups = groups)
+  if (!is.null(tab$sources)) {
+    truth$sources <- tab$sources
+  }
+  problem <- fs_problem(y = y[, 1L], x = x, groups = groups,
+    block = tab$block)
   .new_fs_sim(problem, truth)
 }
 

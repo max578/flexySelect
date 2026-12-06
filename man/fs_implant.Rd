@@ -35,10 +35,16 @@ fs_implant(
 )
 }
 \arguments{
-\item{x}{Numeric matrix or data frame of the predictors.}
+\item{x}{Numeric matrix or data frame of the predictors. In a data
+frame, factor, character and logical columns become indicator columns
+with treatment contrasts (the first level is the reference), named as
+\code{\link[stats:model.matrix]{stats::model.matrix()}} names them, and the indicators of one column
+form one block; \code{truth$sources} then names the column each came from.}
 
-\item{y}{The real outcome, one value per row of \code{x}. Needed by every mode
-except \code{"simulate"}, which uses it for calibration when given.}
+\item{y}{The real outcome, one value per row of \code{x}, or the name of a
+column of the data frame \code{x}, which is then not a candidate. Needed by
+every mode except \code{"simulate"}, which uses it for calibration when
+given.}
 
 \item{mode}{\code{"simulate"}, \code{"spike"}, \code{"null"} or \code{"decoys"}.}
 
@@ -46,7 +52,8 @@ except \code{"simulate"}, which uses it for calibration when given.}
 of \code{y} otherwise: \code{"gaussian"}, \code{"binomial"} or \code{"poisson"}.
 \code{"spike"} takes \code{"gaussian"} only.}
 
-\item{groups}{Optional grouping of the rows, one value per row.}
+\item{groups}{Optional grouping of the rows, one value per row, or the
+name of a column of the data frame \code{x}, which is then not a candidate.}
 
 \item{outcome}{\code{"sparse"} or \code{"dense"}.}
 
@@ -56,7 +63,8 @@ of \code{y} otherwise: \code{"gaussian"}, \code{"binomial"} or \code{"poisson"}.
 \item{support}{Placement of the true predictors, as in \code{\link[=fs_design]{fs_design()}}.}
 
 \item{block}{Optional integer block of each column, used by \code{support} and
-by grouped selectors. Each column is its own block when \code{NULL}.}
+by grouped selectors. Each column is its own block when \code{NULL}. For a
+data frame, one block per column before expansion.}
 
 \item{effects}{\code{"equal"}, \code{"gaussian"} or \code{"decreasing"}, as in
 \code{\link[=fs_design]{fs_design()}}.}
