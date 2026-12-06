@@ -424,3 +424,148 @@ print.fs_sim <- function(x, ...) {
   print(x$truth, design = x$problem$x)
   invisible(x)
 }
+
+
+#' Compare a simulated dataset with what was asked of it
+#'
+#' @description
+#' Puts the variance shares that were requested beside those realised over
+#' the drawn rows, describes the outcome, gives the correlations among the
+#' planted columns and, for [fs_implant()] with a real outcome `y` in modes
+#' `"simulate"` and `"spike"`, the same description of `y`.
+#'
+#' A realised share is the variance of a part of the linear predictor over
+#' the rows, divided by the total variance the truth records on that scale.
+#' A requested share is `NA` where none was requested: a part sized by
+#' stated coefficients, or a group variance taken from `y`.
+#'
+#' @param object An `fs_sim` from [fs_design()], [fs_implant()] or
+#'   [fs_plant()].
+#' @param ... Not used.
+#'
+#' @returns An object of class `summary.fs_sim`: a list with `shares` (a
+#'   data frame of `part`, `requested` and `realised`), `outcome` (mean,
+#'   SD, minimum, maximum, and the prevalence of a binomial outcome or the
+#'   mean of a count), `real_y` (the same for `y`, or `NULL`),
+#'   `correlation` (among up to ten planted columns, or `NULL`), `family`
+#'   and `n`.
+#'
+#' @examples
+#' sim <- fs_design(n = 200L, p = 10L, n_true = 3L, r2 = 0.4, seed = 1L)
+#' summary(sim)
+#'
+#' @export
+summary.fs_sim <- function(object, ...) {
+  truth <- object$truth
+  problem <- object$problem
+  x <- problem$x
+  spec <- truth$spec
+  parts <- .fs_sim_parts(object)
+  total <- sum(unlist(truth$variance))
+  wanted <- c(fixed = "r2", pair = "r2_pair", confounder = "r2_confounder",
+    group = "r2_group", slope = "r2_slope", relmat = "r2_relmat")
+  requested <- vapply(names(parts), function(k) {
+    spec[[wanted[[k]]]] %||% NA_real_
+  }, numeric(1L))
+  if ("group" %in% names(parts) && !is.null(truth$real_y) &&
+      identical(problem$family, "gaussian")) {
+    requested[["group"]] <- NA_real_
+  }
+  shares <- data.frame(
+    part = names(parts),
+    requested = unname(requested),
+    realised = unname(vapply(parts, stats::var, numeric(1L)) / total)
+  )
+  sup <- utils::head(truth$support, 10L)
+  correlation <- if (length(sup) > 1L) {
+    stats::cor(x[, sup, drop = FALSE])
+  } else {
+    NULL
+  }
+  structure(list(shares = shares,
+    outcome = .fs_outcome_numbers(problem$y, problem$family),
+    real_y = truth$real_y, correlation = correlation,
+    family = problem$family, n = nrow(x)), class = "summary.fs_sim")
+}
+
+
+#' @export
+print.summary.fs_sim <- function(x, ...) {
+  cat("<summary of fs_sim> ", x$family, " outcome, ",
+    .fs_count(x$n, "row"), "\n", sep = "")
+  if (nrow(x$shares)) {
+    cat("Shares of variance on the linear-predictor scale:\n")
+    tab <- x$shares
+    tab$requested <- signif(tab$requested, 3L)
+    tab$realised <- signif(tab$realised, 3L)
+    cat(paste0("  ", utils::capture.output(print(tab, row.names = FALSE))),
+      sep = "\n")
+  }
+  cat("Outcome: ", .fs_format_numbers(x$outcome), "\n", sep = "")
+  if (!is.null(x$real_y)) {
+    cat("Real outcome y: ", .fs_format_numbers(x$real_y), "\n", sep = "")
+  }
+  if (!is.null(x$correlation)) {
+    cat("Correlations among the planted columns:\n")
+    out <- utils::capture.output(print(round(x$correlation, 2L)))
+    cat(paste0("  ", out), sep = "\n")
+  }
+  invisible(x)
+}
+
+
+#' The parts of a simulated linear predictor, one vector over the rows each
+#' @noRd
+#' @keywords internal
+.fs_sim_parts <- function(sim) {
+  truth <- sim$truth
+  problem <- sim$problem
+  x <- problem$x
+  parts <- list()
+  if (length(truth$support) || !is.null(truth$spec[["r2"]])) {
+    beta <- truth$beta
+    beta[is.na(beta)] <- 0
+    parts$fixed <- drop(x %*% beta) + .fs_shape_part(x, truth$shapes)
+  }
+  if (NROW(truth$pairs) && !is.null(truth$pairs$coef)) {
+    parts$pair <- .fs_pair_part(x, truth$pairs)
+  }
+  if (!is.null(truth$confounder)) {
+    parts$confounder <- truth$confounder$coef * truth$confounder$u
+  }
+  random <- truth$random
+  unit <- as.integer(problem$groups)
+  if (!is.null(random$group) && length(unit)) {
+    parts$group <- random$group[unit]
+  }
+  if (!is.null(random$slope) && length(unit)) {
+    parts$slope <- random$slope[unit] * x[, problem$slopes]
+  }
+  if (!is.null(random$relmat)) {
+    parts$relmat <- random$relmat
+  }
+  parts
+}
+
+
+#' Mean, SD, range, and the prevalence or mean count, of an outcome
+#' @noRd
+#' @keywords internal
+.fs_outcome_numbers <- function(y, family) {
+  out <- c(mean = mean(y), sd = stats::sd(y), min = min(y), max = max(y))
+  switch(family,
+    binomial = c(out, prevalence = mean(y)),
+    poisson = ,
+    negbin = c(out, mean_count = mean(y)),
+    out
+  )
+}
+
+
+#' One line of named numbers
+#' @noRd
+#' @keywords internal
+.fs_format_numbers <- function(v) {
+  paste0(names(v), " ", format(v, digits = 3L, trim = TRUE),
+    collapse = ", ")
+}

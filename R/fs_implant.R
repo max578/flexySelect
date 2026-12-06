@@ -345,6 +345,9 @@ fs_implant <- function(
     if (!is.null(tab$sources)) {
       truth$sources <- tab$sources
     }
+    if (!is.null(y) && mode %in% c("simulate", "spike")) {
+      truth$real_y <- .fs_outcome_numbers(y, family)
+    }
     x_out <- built$x %||% x
     # Each decoy is a block of its own, after the blocks of x.
     block_out <- c(block, max(block) + seq_len(ncol(x_out) - p))
