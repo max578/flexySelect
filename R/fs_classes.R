@@ -311,12 +311,20 @@ fs_problem <- function(
 }
 
 
+#' A count followed by its noun, singular for one
+#' @noRd
+#' @keywords internal
+.fs_count <- function(k, noun) {
+  paste0(k, " ", noun, if (k == 1L) "" else "s")
+}
+
+
 #' @export
 print.fs_problem <- function(x, ...) {
   cat(
-    "<fs_problem> ", x$family, " response, ", nrow(x$x), " rows, ",
-    ncol(x$x), " candidate predictors in ", length(unique(x$meta$block)),
-    " blocks", sep = ""
+    "<fs_problem> ", x$family, " response, ", .fs_count(nrow(x$x), "row"),
+    ", ", .fs_count(ncol(x$x), "candidate predictor"), " in ",
+    .fs_count(length(unique(x$meta$block)), "block"), sep = ""
   )
   if (!is.null(x$groups)) {
     cat(", ", nlevels(x$groups), " groups", sep = "")
@@ -332,19 +340,31 @@ print.fs_problem <- function(x, ...) {
 
 #' @export
 print.fs_truth <- function(x, ...) {
-  v <- x$variance
-  cat(
-    "<fs_truth> ", length(x$support), " true predictors; variance explained ",
-    "by the fixed part ", format(v[["fixed"]] / sum(v), digits = 3L),
-    " on the linear-predictor scale\n", sep = ""
-  )
+  # A causal truth stores its variances as a list, without a fixed part.
+  v <- unlist(x$variance)
+  share <- function(part) format(v[[part]] / sum(v), digits = 3L)
+  cat("<fs_truth> ", .fs_count(length(x$support), "true predictor"), sep = "")
+  if ("fixed" %in% names(v)) {
+    cat("; variance explained by the fixed part ", share("fixed"),
+      " on the linear-predictor scale", sep = "")
+  }
+  cat("\n")
   if (length(x$weak)) {
-    cat("  weak tail on ", length(x$weak), " further predictors\n", sep = "")
+    cat("  weak tail on ", .fs_count(length(x$weak), "further predictor"),
+      "\n", sep = "")
   }
   if (NROW(x$pairs)) {
-    cat("  ", nrow(x$pairs), " interacting pairs (", x$pairs$form[1L],
-      "); variance explained ", format(v[["pair"]] / sum(v), digits = 3L),
-      "\n", sep = "")
+    cat("  ", .fs_count(nrow(x$pairs), "interacting pair"), " (",
+      x$pairs$form[1L], ")", sep = "")
+    if ("pair" %in% names(v)) {
+      cat("; variance explained ", share("pair"), sep = "")
+    }
+    cat("\n")
+  }
+  if (!is.null(x$causal)) {
+    ct <- x$causal$contrast
+    cat("  planted treatment effect: ", paste0(ct$outcome, " at ", ct$level,
+      " = ", format(ct$truth, digits = 3L), collapse = "; "), "\n", sep = "")
   }
   invisible(x)
 }

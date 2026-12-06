@@ -1,7 +1,10 @@
 # flexySelect 0.3.2
 
-The package code is unchanged. The tests now pass on the platforms where
-0.3.1's failed:
+* Printing the result of `fs_plant()` failed with "invalid 'type' (list) of
+  argument". It now prints, with the planted treatment effect. Counts of one
+  print in the singular ("1 block").
+
+The tests now pass on the platforms where 0.3.1's failed:
 
 * Tests that need torch skip when its Lantern library is not installed, and
   tests that need INLA skip when INLA is installed without its binary.
