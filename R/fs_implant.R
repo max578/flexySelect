@@ -303,9 +303,11 @@ fs_implant <- function(
   }
   missing_col <- names(x)[vapply(x, anyNA, logical(1L))]
   if (length(missing_col)) {
-    stop(call. = FALSE, who, ": column(s) ",
-      paste0("`", missing_col, "`", collapse = ", "), " of `x` have ",
-      "missing values. Remove or impute those rows first.")
+    one <- length(missing_col) == 1L
+    stop(call. = FALSE, who, ": ", if (one) "column " else "columns ",
+      paste0("`", missing_col, "`", collapse = ", "), " of `x` ",
+      if (one) "has" else "have", " missing values. Remove or impute those ",
+      "rows first.")
   }
   for (j in which(!numeric_col)) {
     v <- x[[j]]

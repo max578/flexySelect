@@ -1,6 +1,4 @@
-# fs_implant() and fs_plant() take a data frame: factors, characters and
-# logicals become indicators, and the outcome, groups and treatment may be
-# named columns.
+# Data frames in fs_implant() and fs_plant().
 
 table_frame <- function(n = 60L) {
   i <- seq_len(n)
@@ -90,7 +88,10 @@ test_that("tables that cannot be expanded are refused with the fix", {
   d_na <- d
   d_na$topo[3L] <- NA
   expect_error(fs_implant(d_na, n_true = 1L, seed = 1L),
-    "`topo` of `x` have missing values. Remove or impute")
+    "column `topo` of `x` has missing values. Remove or impute")
+  d_na$a[5L] <- NA
+  expect_error(fs_implant(d_na, n_true = 1L, seed = 1L),
+    "columns `a`, `topo` of `x` have missing values")
   d_one <- d
   d_one$flat <- "same"
   expect_error(fs_implant(d_one, n_true = 1L, seed = 1L),
