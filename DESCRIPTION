@@ -1,6 +1,6 @@
 Package: flexySelect
 Title: Select Predictors and Test Selectors Against a Planted Truth
-Version: 0.3.2
+Version: 0.4.0
 Authors@R: c(
     person("Max", "Moldovan", email = "max.moldovan@adelaide.edu.au",
            role = c("aut", "cre"),

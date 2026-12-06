@@ -1,3 +1,42 @@
+# flexySelect 0.4.0
+
+Every call that worked in 0.3.2 draws the same data.
+
+* `fs_implant()` and `fs_plant()` take a data frame. Factor, character and
+  logical columns become indicators with treatment contrasts, the first
+  level the reference, and the indicators of one column form one block.
+  `truth$sources` names the column each indicator came from. `y` and
+  `groups`, and `treatment` in `fs_plant()`, may name columns of the data
+  frame, which are then left out of the predictors.
+* `fs_design()` and `fs_implant()` take coefficients through `beta`, as
+  in `beta = c(nitro_x_LO = 0.3, bv = 0)`. With `scale = "raw"`, the default,
+  a coefficient is per unit of its column; with `scale = "sd"`, it is in
+  standard deviations of the outcome without main effects per standard
+  deviation of the column. `beta` cannot yet be combined with pairs,
+  shapes or a confounder.
+* New argument `prevalence` sets the proportion of 1s in a binomial
+  outcome, in `fs_design()` and in `fs_implant(mode = "simulate")` without
+  `y`.
+* `fs_implant()` plants negative binomial outcomes (`family = "negbin"`,
+  with `theta`). In `mode = "simulate"`, `n_true = 0` with `r2 = 0` gives
+  an outcome with no true predictors.
+* `summary()` of a simulated dataset compares each requested variance
+  share with the share realised in the draw. It also summarises the
+  outcome, the correlations among the true predictors and, for
+  `fs_implant()` with a real outcome `y`, that outcome.
+* Printing a simulated dataset lists up to ten true predictors by name,
+  with their coefficients and the share of variance each explains alone.
+  `truth$terms` holds the names.
+* In `fs_implant()`, modes `"null"` and `"decoys"` ignore `n_true` and `r2`,
+  and now work on data with fewer than five columns.
+* Errors for conflicting arguments now say what to change, for
+  example "Set `r2_pair` above 0, for example 0.05."
+* `fs_grid()` treats a vector `beta` as one setting; pass a list to cross
+  several.
+* New help page `?fs_planting`: which function to use for which job.
+  The planted-truth vignette now gives `fs_implant()` the Las Rosas
+  candidates as a data frame.
+
 # flexySelect 0.3.2
 
 * Printing the result of `fs_plant()` failed with "invalid 'type' (list) of
