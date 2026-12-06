@@ -92,14 +92,17 @@
 #'   `"spike"` takes `"gaussian"` only.
 #' @param groups Optional grouping of the rows, one value per row.
 #' @param outcome `"sparse"` or `"dense"`.
-#' @param n_true Number of true predictors under `"sparse"`.
+#' @param n_true Number of true predictors under `"sparse"`, in modes
+#'   `"simulate"` and `"spike"`.
 #' @param support Placement of the true predictors, as in [fs_design()].
 #' @param block Optional integer block of each column, used by `support` and
 #'   by grouped selectors. Each column is its own block when `NULL`.
 #' @param effects `"equal"`, `"gaussian"` or `"decreasing"`, as in
 #'   [fs_design()].
 #' @param signs `"random"` or `"positive"`.
-#' @param r2 Share of variance the planted signal explains.
+#' @param r2 Share of variance the planted signal explains, in modes
+#'   `"simulate"` and `"spike"`. Modes `"null"` and `"decoys"` plant
+#'   nothing and ignore `n_true` and `r2`.
 #' @param r2_group Share of variance of the group intercepts in
 #'   `"simulate"` when it is not calibrated from `y`.
 #' @param n_decoys Number of decoy columns in `"decoys"`, by default the
@@ -203,6 +206,9 @@ fs_implant <- function(
     n_true = n_true, support = support, effects = effects, signs = signs,
     r2 = r2, r2_group = r2_group, n_decoys = n_decoys, resample = resample,
     predictors = "user", seed = seed, rng_kind = RNGkind()), extra)
+  if (mode %in% c("null", "decoys")) {
+    spec[c("n_true", "r2")] <- NULL
+  }
 
   .fb_sel_with_seed(seed, {
 
@@ -292,7 +298,8 @@ fs_implant <- function(
     stop(call. = FALSE, "`seed` must be a single whole number.")
   }
   if (is.null(y) && mode != "simulate") {
-    stop(call. = FALSE, "Mode \"", mode, "\" needs the real outcome `y`.")
+    stop(call. = FALSE, "Mode \"", mode, "\" needs the real outcome `y`. ",
+      "Give `y`, or use `mode = \"simulate\"`, which draws a new outcome.")
   }
   if (!is.null(y) && (!is.numeric(y) || length(y) != n || anyNA(y))) {
     stop(call. = FALSE, "`y` must be numeric with one value per row of `x` ",
@@ -300,7 +307,8 @@ fs_implant <- function(
   }
   if (mode == "spike" && family != "gaussian") {
     stop(call. = FALSE, "Mode \"spike\" adds signal to a Gaussian outcome ",
-      "only.")
+      "only. Use `family = \"gaussian\"`, or `mode = \"simulate\"` for a ",
+      "new outcome of another family.")
   }
   if (!is.null(groups) && (length(groups) != n || anyNA(groups))) {
     stop(call. = FALSE, "`groups` must have one value per row of `x` and ",
@@ -309,24 +317,27 @@ fs_implant <- function(
   if (!is.numeric(block) || length(block) != p || anyNA(block)) {
     stop(call. = FALSE, "`block` must give one block to each column of `x`.")
   }
-  if (outcome == "sparse" && !.fs_is_count(n_true, 1L)) {
+  # "null" and "decoys" plant nothing, so `n_true` and `r2` are not theirs.
+  plants <- mode %in% c("simulate", "spike")
+  if (plants && outcome == "sparse" && !.fs_is_count(n_true, 1L)) {
     stop(call. = FALSE, "`n_true` must be a positive whole number.")
   }
-  if (outcome == "sparse" && n_true > p) {
+  if (plants && outcome == "sparse" && n_true > p) {
     stop(call. = FALSE, "`n_true` cannot exceed the number of columns (", p,
-      ").")
+      "). Set `n_true` to ", p, " or fewer.")
   }
-  if (!is.numeric(r2) || length(r2) != 1L || is.na(r2) || r2 <= 0 ||
-      r2 >= 1) {
+  if (plants && (!is.numeric(r2) || length(r2) != 1L || is.na(r2) ||
+      r2 <= 0 || r2 >= 1)) {
     stop(call. = FALSE, "`r2` must be a number in (0, 1).")
   }
   if (!is.numeric(r2_group) || length(r2_group) != 1L || is.na(r2_group) ||
-      r2_group < 0 || r2 + r2_group >= 1) {
+      r2_group < 0 || (if (plants) r2 else 0) + r2_group >= 1) {
     stop(call. = FALSE, "`r2_group` must be at least zero, with `r2` + ",
       "`r2_group` below one.")
   }
   if (r2_group > 0 && is.null(groups)) {
-    stop(call. = FALSE, "`r2_group` above zero needs `groups`.")
+    stop(call. = FALSE, "`r2_group` above zero needs `groups`. Give ",
+      "`groups`, one value per row of `x`, or set `r2_group = 0`.")
   }
   if (!is.null(n_decoys) && !.fs_is_count(n_decoys, 1L)) {
     stop(call. = FALSE, "`n_decoys` must be a positive whole number.")
@@ -362,47 +373,59 @@ fs_implant <- function(
   if (!.fs_is_count(n_pairs, 0L)) {
     stop(call. = FALSE, "`n_pairs` must be a whole number from 0.")
   }
-  if (!share_ok(r2_pair) || (n_pairs == 0L) != (r2_pair == 0)) {
-    stop(call. = FALSE, "`r2_pair` must be in [0, 1) and above 0 exactly ",
-      "when `n_pairs` is.")
+  if (!share_ok(r2_pair)) {
+    stop(call. = FALSE, "`r2_pair` must be a number in [0, 1).")
   }
   if (!.fs_is_count(n_nonlinear, 0L)) {
     stop(call. = FALSE, "`n_nonlinear` must be a whole number from 0.")
   }
+  if (!share_ok(r2_confounder)) {
+    stop(call. = FALSE, "`r2_confounder` must be a number in [0, 1).")
+  }
+  planted <- n_pairs > 0L || n_nonlinear > 0L || r2_confounder > 0
+  if (planted && mode %in% c("null", "decoys")) {
+    stop(call. = FALSE, "Mode \"", mode, "\" plants no signal, so pairs, ",
+      "shapes and a confounder cannot be added to it. Use ",
+      "`mode = \"simulate\"` or `\"spike\"`, or set `n_pairs`, ",
+      "`n_nonlinear` and `r2_confounder` to 0.")
+  }
+  .fs_check_coupled(n_pairs > 0L, r2_pair, "r2_pair", 0.05, "`n_pairs` is",
+    "set `n_pairs` to 1 or more")
   if (n_nonlinear > 0L && outcome == "dense") {
-    stop(call. = FALSE, "`n_nonlinear` needs `outcome = \"sparse\"`.")
+    stop(call. = FALSE, "`n_nonlinear` needs `outcome = \"sparse\"`. ",
+      "Set `outcome = \"sparse\"`, or `n_nonlinear = 0`.")
   }
   if (n_nonlinear > 0L && n_nonlinear > n_true) {
     stop(call. = FALSE, "`n_nonlinear` cannot exceed `n_true` (", n_true,
-      ").")
-  }
-  if (!share_ok(r2_confounder)) {
-    stop(call. = FALSE, "`r2_confounder` must be a number in [0, 1).")
+      "). Set `n_true` to ", n_nonlinear, " or more, or lower `n_nonlinear`.")
   }
   if (r2_confounder > 0) {
     if (outcome == "dense") {
       stop(call. = FALSE, "A hidden confounder needs proxy columns off the ",
-        "support, and `outcome = \"dense\"` leaves none.")
+        "support, and `outcome = \"dense\"` leaves none. Set ",
+        "`outcome = \"sparse\"`, or `r2_confounder = 0`.")
     }
     if (!.fs_is_count(n_proxies, 1L)) {
       stop(call. = FALSE, "`n_proxies` must be a positive whole number.")
     }
     if (!.fs_is_count(confound, 0L) || confound > n_true) {
       stop(call. = FALSE, "`confound` must be a whole number from 0 to ",
-        "`n_true` (", n_true, ").")
+        "`n_true` (", n_true, "). Lower `confound`, or raise `n_true`.")
     }
   }
-  if (!share_ok(r2_slope) || is.null(slope) != (r2_slope == 0)) {
-    stop(call. = FALSE, "`r2_slope` must be in [0, 1) and above 0 exactly ",
-      "when `slope` is given.")
+  if (!share_ok(r2_slope)) {
+    stop(call. = FALSE, "`r2_slope` must be a number in [0, 1).")
   }
+  .fs_check_coupled(!is.null(slope), r2_slope, "r2_slope", 0.05,
+    "`slope` is given", "name a column in `slope`")
   if (!is.null(slope)) {
     if (mode != "simulate") {
       stop(call. = FALSE, "A random slope is planted in mode \"simulate\" ",
-        "only.")
+        "only. Use `mode = \"simulate\"`, or drop `slope`.")
     }
     if (is.null(groups)) {
-      stop(call. = FALSE, "A random `slope` needs `groups`.")
+      stop(call. = FALSE, "A random `slope` needs `groups`. Give `groups`, ",
+        "one value per row of `x`, or drop `slope`.")
     }
     if (is.character(slope) && length(slope) == 1L) {
       slope <- match(slope, names)
@@ -412,14 +435,11 @@ fs_implant <- function(
         "or a name.")
     }
   }
-  planted <- n_pairs > 0L || n_nonlinear > 0L || r2_confounder > 0
-  if (planted && mode %in% c("null", "decoys")) {
-    stop(call. = FALSE, "Mode \"", mode, "\" plants no signal, so pairs, ",
-      "shapes and a confounder cannot be added to it.")
-  }
-  if (r2 + r2_pair + r2_confounder + r2_slope + r2_group >= 1) {
+  r2_used <- if (mode %in% c("simulate", "spike")) r2 else 0
+  if (r2_used + r2_pair + r2_confounder + r2_slope + r2_group >= 1) {
     stop(call. = FALSE, "`r2`, `r2_pair`, `r2_confounder`, `r2_slope` and ",
-      "`r2_group` must sum below one, to leave residual variance.")
+      "`r2_group` must sum below one, to leave residual variance. Lower ",
+      "one or more of them.")
   }
   if (is.null(slope)) NULL else as.integer(slope)
 }

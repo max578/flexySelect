@@ -50,7 +50,8 @@ of \code{y} otherwise: \code{"gaussian"}, \code{"binomial"} or \code{"poisson"}.
 
 \item{outcome}{\code{"sparse"} or \code{"dense"}.}
 
-\item{n_true}{Number of true predictors under \code{"sparse"}.}
+\item{n_true}{Number of true predictors under \code{"sparse"}, in modes
+\code{"simulate"} and \code{"spike"}.}
 
 \item{support}{Placement of the true predictors, as in \code{\link[=fs_design]{fs_design()}}.}
 
@@ -62,7 +63,9 @@ by grouped selectors. Each column is its own block when \code{NULL}.}
 
 \item{signs}{\code{"random"} or \code{"positive"}.}
 
-\item{r2}{Share of variance the planted signal explains.}
+\item{r2}{Share of variance the planted signal explains, in modes
+\code{"simulate"} and \code{"spike"}. Modes \code{"null"} and \code{"decoys"} plant
+nothing and ignore \code{n_true} and \code{r2}.}
 
 \item{r2_group}{Share of variance of the group intercepts in
 \code{"simulate"} when it is not calibrated from \code{y}.}

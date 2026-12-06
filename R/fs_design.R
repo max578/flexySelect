@@ -373,6 +373,22 @@ fs_design <- function(
 }
 
 
+#' Stop when a share and the ingredient it sizes disagree, naming the fix
+#' @noRd
+#' @keywords internal
+.fs_check_coupled <- function(on, share, name, example, when, turn_on) {
+  if (on == (share > 0)) {
+    return(invisible(TRUE))
+  }
+  stop(call. = FALSE, "`", name, "` must be above 0 exactly when ", when,
+    ". ", if (on) {
+      paste0("Set `", name, "` above 0, for example ", example, ".")
+    } else {
+      paste0("Set `", name, " = 0`, or ", turn_on, ".")
+    })
+}
+
+
 #' Check the counts and the seed of an fs_design() call
 #' @noRd
 #' @keywords internal
@@ -426,22 +442,23 @@ fs_design <- function(
       "`r2_relmat` must be in [0, 1) and sum to less than 1.")
   }
   if ((n_true == 0L) != (shares[["fixed"]] == 0)) {
-    stop(call. = FALSE, "`r2` must be 0 exactly when `n_true` is 0.")
+    stop(call. = FALSE, "`r2` must be 0 exactly when `n_true` is 0. ",
+      if (n_true == 0L) {
+        "Set `r2 = 0`, or `n_true` to 1 or more."
+      } else {
+        "Set `r2` above 0, for example 0.3, or `n_true = 0`."
+      })
   }
-  if ((n_pairs == 0L) != (shares[["pair"]] == 0)) {
-    stop(call. = FALSE, "`r2_pair` must be above 0 exactly when `n_pairs` is.")
-  }
+  .fs_check_coupled(n_pairs > 0L, shares[["pair"]], "r2_pair", 0.05,
+    "`n_pairs` is", "set `n_pairs` to 1 or more")
   if ((n_groups == 0L) && shares[["group"]] > 0) {
-    stop(call. = FALSE, "`r2_group` above 0 needs `n_groups` of 2 or more.")
+    stop(call. = FALSE, "`r2_group` above 0 needs `n_groups` of 2 or more. ",
+      "Set `n_groups`, for example 10, or `r2_group = 0`.")
   }
-  if (is.null(slope) != (shares[["slope"]] == 0)) {
-    stop(call. = FALSE, "`r2_slope` must be above 0 exactly when `slope` ",
-      "is given.")
-  }
-  if (is.null(relmat) != (shares[["relmat"]] == 0)) {
-    stop(call. = FALSE, "`r2_relmat` must be above 0 exactly when `relmat` ",
-      "is given.")
-  }
+  .fs_check_coupled(!is.null(slope), shares[["slope"]], "r2_slope", 0.05,
+    "`slope` is given", "name a column in `slope`")
+  .fs_check_coupled(!is.null(relmat), shares[["relmat"]], "r2_relmat", 0.1,
+    "`relmat` is given", "give `relmat`")
   invisible(TRUE)
 }
 
@@ -501,7 +518,8 @@ fs_design <- function(
     stop(call. = FALSE, "`tail` must be a single number in [0, 1).")
   }
   if (tail > 0 && support != "first") {
-    stop(call. = FALSE, "A weak `tail` needs support = \"first\".")
+    stop(call. = FALSE, "A weak `tail` needs support = \"first\". ",
+      "Set `support = \"first\"`, or `tail = 0`.")
   }
   invisible(TRUE)
 }
@@ -528,7 +546,8 @@ fs_design <- function(
     return(NULL)
   }
   if (n_groups == 0L) {
-    stop(call. = FALSE, "A random `slope` needs `n_groups` of 2 or more.")
+    stop(call. = FALSE, "A random `slope` needs `n_groups` of 2 or more. ",
+      "Set `n_groups`, for example 10, or drop `slope`.")
   }
   if (is.character(slope) && length(slope) == 1L &&
       grepl("^x[0-9]+$", slope)) {
