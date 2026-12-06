@@ -127,7 +127,7 @@ binomial families.}
 
 \item{seed}{Integer seed for the draw.}
 
-\item{beta}{Optional named vector of main effects, such as
+\item{beta}{Optional named vector of main effects, as in
 \code{c(x2 = 0.5, x5 = -0.3)}; the names are the columns \code{x1} to \code{xp}, and
 the support is read from them. It replaces \code{n_true}, \code{support},
 \code{effects}, \code{signs}, \code{tail} and \code{r2}, which cannot be given with it, and

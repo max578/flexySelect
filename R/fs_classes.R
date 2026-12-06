@@ -377,22 +377,22 @@ print.fs_truth <- function(x, ..., design = NULL) {
 #' @noRd
 #' @keywords internal
 .fs_print_terms <- function(truth, design) {
-  s <- truth$support
-  if (!length(s)) {
+  sup <- truth$support
+  if (!length(sup)) {
     return(invisible(NULL))
   }
   shapes <- truth$shapes
-  row <- match(s, shapes$j)
+  row <- match(sup, shapes$j)
   tab <- data.frame(
-    term = truth$terms %||% paste0("x", s),
+    term = truth$terms %||% paste0("x", sup),
     form = ifelse(is.na(row), "linear", shapes$shape[row]),
-    coefficient = ifelse(is.na(row), truth$beta[s], shapes$coef[row])
+    coefficient = ifelse(is.na(row), truth$beta[sup], shapes$coef[row])
   )
   if (!is.null(design)) {
     total <- sum(unlist(truth$variance))
-    tab$share <- vapply(seq_along(s), function(i) {
+    tab$share <- vapply(seq_along(sup), function(i) {
       part <- if (is.na(row[i])) {
-        truth$beta[s[i]] * design[, s[i]]
+        truth$beta[sup[i]] * design[, sup[i]]
       } else {
         .fs_shape_part(design, shapes[row[i], , drop = FALSE])
       }
@@ -411,8 +411,8 @@ print.fs_truth <- function(x, ..., design = NULL) {
   }, ":\n", sep = "")
   out <- utils::capture.output(print(tab, row.names = FALSE))
   cat(paste0("  ", out), sep = "\n")
-  if (length(s) > 10L) {
-    cat("  and ", length(s) - 10L, " more\n", sep = "")
+  if (length(sup) > 10L) {
+    cat("  and ", length(sup) - 10L, " more\n", sep = "")
   }
   invisible(NULL)
 }

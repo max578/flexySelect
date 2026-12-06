@@ -114,7 +114,7 @@ when \code{slope} is given.}
 \item{seed}{Integer seed. The caller's random-number state is put back.}
 
 \item{beta}{Optional named vector of main effects in modes \code{"simulate"}
-and \code{"spike"}, such as \code{c(nitro_x_LO = 0.3, bv = 0)}; the names are
+and \code{"spike"}, as in \code{c(nitro_x_LO = 0.3, bv = 0)}; the names are
 columns of \code{x} (after a data frame's expansion), and the support is
 read from the non-zero ones. It replaces \code{n_true}, \code{support},
 \code{effects}, \code{signs}, \code{outcome} and \code{r2}, which cannot be given with it,

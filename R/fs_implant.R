@@ -133,7 +133,7 @@
 #'   when `slope` is given.
 #' @param seed Integer seed. The caller's random-number state is put back.
 #' @param beta Optional named vector of main effects in modes `"simulate"`
-#'   and `"spike"`, such as `c(nitro_x_LO = 0.3, bv = 0)`; the names are
+#'   and `"spike"`, as in `c(nitro_x_LO = 0.3, bv = 0)`; the names are
 #'   columns of `x` (after a data frame's expansion), and the support is
 #'   read from the non-zero ones. It replaces `n_true`, `support`,
 #'   `effects`, `signs`, `outcome` and `r2`, which cannot be given with it,

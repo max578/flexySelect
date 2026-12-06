@@ -142,7 +142,7 @@
 #' @param theta Size parameter of the negative binomial, whose variance is
 #'   \eqn{\mu + \mu^2 / \theta}.
 #' @param seed Integer seed for the draw.
-#' @param beta Optional named vector of main effects, such as
+#' @param beta Optional named vector of main effects, as in
 #'   `c(x2 = 0.5, x5 = -0.3)`; the names are the columns `x1` to `xp`, and
 #'   the support is read from them. It replaces `n_true`, `support`,
 #'   `effects`, `signs`, `tail` and `r2`, which cannot be given with it, and
