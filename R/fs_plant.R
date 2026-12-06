@@ -72,8 +72,8 @@
 #'   [fs_from_clone()], which also supplies the treatment, the groups and
 #'   the complete-case set. `NULL` with `regime`.
 #' @param treatment The treatment, one value per row of `x`, or the name of
-#'   a column of the data frame `x`, which is then not a candidate. Taken
-#'   from `x` when it is an `fs_clone_data`.
+#'   a column of the data frame `x`, which is then left out of the predictors.
+#'   Taken from `x` when `x` is an `fs_clone_data`.
 #' @param effect Planted effect in outcome standard deviations: one value
 #'   for one outcome, or two for two outcomes planted jointly. Names, when
 #'   given, name the outcomes.
@@ -81,7 +81,8 @@
 #'   `"rise"`, `"plateau"`, `"optimum"` or `"none"`. A two-valued treatment
 #'   takes `"rise"` or `"none"`.
 #' @param groups Optional grouping of the rows, or the name of a column of
-#'   the data frame `x`. Taken from `x` when it is an `fs_clone_data`.
+#'   the data frame `x`, which is then left out of the predictors. Taken from
+#'   `x` when `x` is an `fs_clone_data`.
 #' @param r2_group Share of the outcome variance between groups, in \[0, 1).
 #' @param rho Correlation of the two outcomes' residuals. Zero for one
 #'   outcome.

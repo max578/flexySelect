@@ -114,7 +114,8 @@
 #' @param signs Signs of the effects: `"random"` or `"positive"`.
 #' @param tail Rate of the weak geometric tail after the support, in \[0,
 #'   1). Above zero it needs `support = "first"`.
-#' @param r2 Share of latent variance explained by the main effects.
+#' @param r2 Share of latent variance explained by the main effects. Default
+#'   0.5 ([fs_implant()] uses 0.3).
 #' @param n_pairs Number of interacting pairs.
 #' @param heredity How many members of each pair are true predictors:
 #'   `"strong"` (both), `"weak"` (one) or `"none"`.
@@ -143,22 +144,19 @@
 #'   \eqn{\mu + \mu^2 / \theta}.
 #' @param seed Integer seed for the draw.
 #' @param beta Optional named vector of main effects, as in
-#'   `c(x2 = 0.5, x5 = -0.3)`; the names are the columns `x1` to `xp`, and
-#'   the support is read from them. It replaces `n_true`, `support`,
-#'   `effects`, `signs`, `tail` and `r2`, which cannot be given with it, and
-#'   pairs are not combined with it in this version. The effects sit on top
-#'   of the outcome with nothing planted, whose group, slope, relationship
-#'   and residual parts keep their shares, and the realised share of the
-#'   fixed part follows from them. `truth$beta` holds them on the scale of
-#'   the linear predictor.
-#' @param scale What a coefficient in `beta` means: `"raw"`, the change in
-#'   the linear predictor per unit of the column, or `"sd"`, standard
-#'   deviations of the outcome with nothing planted (its latent scale) per
-#'   standard deviation of the column over the drawn rows.
-#' @param prevalence Optional share of ones for a binomial outcome, in
-#'   (0, 1). The intercept is the one at which the mean of the success
-#'   probabilities over the drawn rows equals it; `intercept` cannot be
-#'   given with it.
+#'   `c(x2 = 0.5, x5 = -0.3)`. The names are columns `x1` to `xp`, and the
+#'   columns given a non-zero value are the true predictors. Cannot be
+#'   combined with `n_true`, `support`, `effects`, `signs`, `tail`, `r2` or
+#'   pairs. The other variance components are as for `r2 = 0`, and the main
+#'   effects are added on top. Stored in `truth$beta` on the linear-predictor
+#'   scale.
+#' @param scale How a coefficient in `beta` is read. `"raw"`: change in the
+#'   linear predictor per unit of the column. `"sd"`: change, in standard
+#'   deviations of the latent outcome before main effects, per standard
+#'   deviation of the column.
+#' @param prevalence Optional proportion of 1s in a binomial outcome, in
+#'   (0, 1). The intercept is chosen to make the mean success probability
+#'   equal `prevalence`. Cannot be combined with `intercept`.
 #'
 #' @returns An object of class `fs_sim`: a list holding `problem`, an
 #'   [fs_problem()], and `truth`, an object of class `fs_truth` with

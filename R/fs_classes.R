@@ -426,18 +426,18 @@ print.fs_sim <- function(x, ...) {
 }
 
 
-#' Compare a simulated dataset with what was asked of it
+#' Summarise a simulated dataset
 #'
 #' @description
-#' Puts the variance shares that were requested beside those realised over
-#' the drawn rows, describes the outcome, gives the correlations among the
-#' planted columns and, for [fs_implant()] with a real outcome `y` in modes
-#' `"simulate"` and `"spike"`, the same description of `y`.
+#' Gives the requested and realised variance shares, summary statistics of
+#' the outcome, and the correlations among the true predictors. For
+#' [fs_implant()] with a real outcome `y` in modes `"simulate"` and
+#' `"spike"`, it also summarises `y`.
 #'
-#' A realised share is the variance of a part of the linear predictor over
-#' the rows, divided by the total variance the truth records on that scale.
-#' A requested share is `NA` where none was requested: a part sized by
-#' stated coefficients, or a group variance taken from `y`.
+#' A realised share is the variance of one part of the linear predictor
+#' over the rows, divided by the total latent variance in `truth$variance`.
+#' A requested share is `NA` for main effects set by `beta` and for a group
+#' variance estimated from `y`.
 #'
 #' @param object An `fs_sim` from [fs_design()], [fs_implant()] or
 #'   [fs_plant()].
@@ -447,7 +447,7 @@ print.fs_sim <- function(x, ...) {
 #'   data frame of `part`, `requested` and `realised`), `outcome` (mean,
 #'   SD, minimum, maximum, and the prevalence of a binomial outcome or the
 #'   mean of a count), `real_y` (the same for `y`, or `NULL`),
-#'   `correlation` (among up to ten planted columns, or `NULL`), `family`
+#'   `correlation` (among up to ten true predictors, or `NULL`), `family`
 #'   and `n`.
 #'
 #' @examples
@@ -506,7 +506,7 @@ print.summary.fs_sim <- function(x, ...) {
     cat("Real outcome y: ", .fs_format_numbers(x$real_y), "\n", sep = "")
   }
   if (!is.null(x$correlation)) {
-    cat("Correlations among the planted columns:\n")
+    cat("Correlations among the true predictors:\n")
     out <- utils::capture.output(print(round(x$correlation, 2L)))
     cat(paste0("  ", out), sep = "\n")
   }

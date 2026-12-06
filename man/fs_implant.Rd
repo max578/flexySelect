@@ -39,16 +39,17 @@ fs_implant(
 )
 }
 \arguments{
-\item{x}{Numeric matrix or data frame of the predictors. In a data
-frame, factor, character and logical columns become indicator columns
-with treatment contrasts (the first level is the reference), named as
-\code{\link[stats:model.matrix]{stats::model.matrix()}} names them, and the indicators of one column
-form one block; \code{truth$sources} then names the column each came from.}
+\item{x}{Numeric matrix or data frame of the predictors. In a data frame,
+factor, character and logical columns become indicator columns with
+treatment contrasts (the first level is the reference), named as
+\code{\link[stats:model.matrix]{stats::model.matrix()}} names them. The indicators from one column share
+a block (see \code{block}), and \code{truth$sources} records the column each came
+from.}
 
 \item{y}{The real outcome, one value per row of \code{x}, or the name of a
-column of the data frame \code{x}, which is then not a candidate. Needed by
-every mode except \code{"simulate"}, which uses it for calibration when
-given.}
+column of the data frame \code{x}, which is then left out of the predictors.
+Required except in mode \code{"simulate"}, where it is optional and calibrates
+the new outcome.}
 
 \item{mode}{\code{"simulate"}, \code{"spike"}, \code{"null"} or \code{"decoys"}.}
 
@@ -57,13 +58,14 @@ of \code{y} otherwise: \code{"gaussian"}, \code{"binomial"}, \code{"poisson"} or
 \code{"negbin"}. \code{"spike"} takes \code{"gaussian"} only.}
 
 \item{groups}{Optional grouping of the rows, one value per row, or the
-name of a column of the data frame \code{x}, which is then not a candidate.}
+name of a column of the data frame \code{x}, which is then left out of the
+predictors.}
 
 \item{outcome}{\code{"sparse"} or \code{"dense"}.}
 
-\item{n_true}{Number of true predictors under \code{"sparse"}, in modes
-\code{"simulate"} and \code{"spike"}. In \code{"simulate"}, \code{n_true = 0} with \code{r2 = 0}
-draws a calibrated outcome with nothing planted.}
+\item{n_true}{Number of true predictors (with \code{outcome = "sparse"}, in
+modes \code{"simulate"} and \code{"spike"}). In \code{"simulate"}, \code{n_true = 0} with
+\code{r2 = 0} gives an outcome with no true predictors.}
 
 \item{support}{Placement of the true predictors, as in \code{\link[=fs_design]{fs_design()}}.}
 
@@ -76,9 +78,9 @@ data frame, one block per column before expansion.}
 
 \item{signs}{\code{"random"} or \code{"positive"}.}
 
-\item{r2}{Share of variance the planted signal explains, in modes
-\code{"simulate"} and \code{"spike"}. Modes \code{"null"} and \code{"decoys"} plant
-nothing and ignore \code{n_true} and \code{r2}.}
+\item{r2}{Share of variance the true predictors explain, in modes
+\code{"simulate"} and \code{"spike"}; ignored in modes \code{"null"} and \code{"decoys"}.
+Default 0.3 (\code{\link[=fs_design]{fs_design()}} uses 0.5).}
 
 \item{r2_group}{Share of variance of the group intercepts in
 \code{"simulate"} when it is not calibrated from \code{y}.}
@@ -117,29 +119,26 @@ when \code{slope} is given.}
 \item{seed}{Integer seed. The caller's random-number state is put back.}
 
 \item{beta}{Optional named vector of main effects in modes \code{"simulate"}
-and \code{"spike"}, as in \code{c(nitro_x_LO = 0.3, bv = 0)}; the names are
-columns of \code{x} (after a data frame's expansion), and the support is
-read from the non-zero ones. It replaces \code{n_true}, \code{support},
-\code{effects}, \code{signs}, \code{outcome} and \code{r2}, which cannot be given with it,
-and pairs, shapes and a confounder are not combined with it in this
-version. The effects sit on top of the outcome with nothing planted:
-for a Gaussian outcome with \code{y}, the residual and group variances are
-those of the null fit of \code{y}; in \code{"spike"}, \code{y} itself. The realised
-share of the fixed part follows from the effects. \code{truth$beta} holds
-them on the scale of the linear predictor.}
+and \code{"spike"}, as in \code{c(nitro_x_LO = 0.3, bv = 0)}. The names are columns
+of \code{x} (after a data frame is expanded), and the columns given a non-zero
+value are the true predictors. Cannot be combined with \code{n_true},
+\code{support}, \code{effects}, \code{signs}, \code{outcome}, \code{r2}, pairs, shapes or a
+confounder. The other variance components are those of the outcome
+simulated without main effects, and the main effects are added on top.
+With a Gaussian \code{y}, the residual and group variances are estimated from
+\code{y} (intercept-only model, with group intercepts if \code{groups} is given);
+in mode \code{"spike"} they are those of \code{y} itself. Stored in \code{truth$beta} on
+the linear-predictor scale.}
 
-\item{scale}{What a coefficient in \code{beta} means: \code{"raw"}, the change in
-the linear predictor per unit of the column, or \code{"sd"}, standard
-deviations of the outcome with nothing planted per standard deviation
-of the column over the rows.}
+\item{scale}{How a coefficient in \code{beta} is read, as in \code{\link[=fs_design]{fs_design()}}.}
 
-\item{prevalence}{Optional share of ones for a binomial outcome drawn in
-\code{"simulate"} without \code{y}, in (0, 1). The intercept is the one at which
-the mean of the success probabilities over the rows equals it. With
-\code{y}, the intercept comes from \code{y}, and \code{prevalence} cannot be given.}
+\item{prevalence}{Optional proportion of 1s in a binomial outcome drawn
+in mode \code{"simulate"} without \code{y}, in (0, 1). The intercept is chosen to
+make the mean success probability equal \code{prevalence}. Not allowed when
+\code{y} is given, because \code{y} sets the intercept.}
 
-\item{theta}{Size parameter of a negative binomial outcome, whose
-variance is \eqn{\mu + \mu^2 / \theta}; used by \code{"negbin"} only.}
+\item{theta}{Size parameter of a negative binomial outcome, with variance
+\eqn{\mu + \mu^2 / \theta}; family \code{"negbin"} only.}
 }
 \value{
 An object of class \code{fs_sim}, as from \code{\link[=fs_design]{fs_design()}}, whose truth

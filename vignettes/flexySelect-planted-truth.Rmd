@@ -56,20 +56,23 @@ the example runs in seconds.
 ```{r candidates}
 n_c <- (d$nitro - mean(d$nitro)) / 100
 bv_c <- (d$bv - mean(d$bv)) / 10
-x <- cbind(
+cand <- data.frame(
   nitro = n_c,
   nitro_sq = n_c^2,
   bv = bv_c,
-  topo_HT = as.numeric(d$topo == "HT"),
-  topo_LO = as.numeric(d$topo == "LO"),
-  topo_W = as.numeric(d$topo == "W"),
-  year_2001 = as.numeric(d$year == 2001L),
+  topo = d$topo,
+  year = factor(d$year),
   nitro_x_LO = n_c * (d$topo == "LO"),
   nitro_x_HT = n_c * (d$topo == "HT"),
   nitro_x_bv = n_c * bv_c
 )
+x <- model.matrix(~ ., cand)[, -1L]
 round(cor(x)[c("nitro", "nitro_x_LO", "nitro_x_HT"), ], 2)
 ```
+
+`fs_problem()` needs a numeric matrix, so `x` is built with
+`model.matrix()`. `fs_implant()` below takes the data frame `cand`
+directly.
 
 The candidates are far from independent: each interaction is correlated
 with nitrogen, and the landscape indicators with the interactions built on
@@ -103,11 +106,11 @@ stated truth. With `mode = "simulate"`, it picks `n_true` of the columns as
 true predictors, gives them effects, and adds noise. Given the real yield as
 `y`, the new outcome has the mean and variance of the real one. The effect
 size is `r2`, the share of the outcome's variance that the planted effects
-explain.
+explain. Given a data frame, it builds the same indicators itself.
 
 ```{r implant}
-sim <- fs_implant(x, y = d$yield, n_true = 3L, r2 = 0.02, seed = 1L)
-sim$truth$support
+sim <- fs_implant(cand, y = d$yield, n_true = 3L, r2 = 0.02, seed = 1L)
+sim$truth$terms
 ```
 
 Every selector can now be scored against `sim$truth`, because the true
@@ -123,7 +126,7 @@ value. `fs_study()` writes the plan, with the replicate count and the seed,
 and `fs_run()` runs it.
 
 ```{r study}
-grid <- fs_grid(fs_implant, x = x, y = d$yield, n_true = 3L,
+grid <- fs_grid(fs_implant, x = cand, y = d$yield, n_true = 3L,
   r2 = c(0.005, 0.02, 0.08))
 grid
 study <- fs_study(
@@ -163,6 +166,17 @@ falsely.
 Twenty replicates keep this page fast. A study to report runs more, and
 `fs_study(mcse = )` chooses the count that reaches a stated precision.
 
+# Which function plants the truth
+
+| You want | Function |
+|---|---|
+| A standard benchmark: `n`, `p`, correlation, R² | `fs_design()` |
+| To compare selectors on your own data | `fs_implant()` |
+| To see which controls a selector keeps for a treatment effect | `fs_plant()`, with `fs_regime()` |
+| A study across effect size, `n` and selectors | `fs_grid()`, `fs_study()`, `fs_run()` |
+
+`?fs_planting` gives the same choice, with examples.
+
 # Other ways to set the effect size
 
 | Generator | Effect size | Pattern across true predictors |
@@ -173,6 +187,8 @@ Twenty replicates keep this page fast. A study to report runs more, and
 | `fs_grid()` on a regime | an edge coefficient, as `"X->Y" = c(0, 0.2)` | one coefficient per edge |
 
 Any of them can be crossed in `fs_grid()` in the same way as `r2` above.
+`fs_design()` and `fs_implant()` also accept the coefficients directly, as
+`beta = c(nitro_x_LO = 0.3)`.
 
 # References
 

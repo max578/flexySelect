@@ -25,8 +25,8 @@ expanded as in \code{\link[=fs_implant]{fs_implant()}}), or an \code{fs_clone_da
 the complete-case set. \code{NULL} with \code{regime}.}
 
 \item{treatment}{The treatment, one value per row of \code{x}, or the name of
-a column of the data frame \code{x}, which is then not a candidate. Taken
-from \code{x} when it is an \code{fs_clone_data}.}
+a column of the data frame \code{x}, which is then left out of the predictors.
+Taken from \code{x} when \code{x} is an \code{fs_clone_data}.}
 
 \item{effect}{Planted effect in outcome standard deviations: one value
 for one outcome, or two for two outcomes planted jointly. Names, when
@@ -37,7 +37,8 @@ given, name the outcomes.}
 takes \code{"rise"} or \code{"none"}.}
 
 \item{groups}{Optional grouping of the rows, or the name of a column of
-the data frame \code{x}. Taken from \code{x} when it is an \code{fs_clone_data}.}
+the data frame \code{x}, which is then left out of the predictors. Taken from
+\code{x} when \code{x} is an \code{fs_clone_data}.}
 
 \item{r2_group}{Share of the outcome variance between groups, in [0, 1).}
 

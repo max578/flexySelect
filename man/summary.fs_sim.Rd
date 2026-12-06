@@ -2,7 +2,7 @@
 % Please edit documentation in R/fs_classes.R
 \name{summary.fs_sim}
 \alias{summary.fs_sim}
-\title{Compare a simulated dataset with what was asked of it}
+\title{Summarise a simulated dataset}
 \usage{
 \method{summary}{fs_sim}(object, ...)
 }
@@ -17,19 +17,19 @@ An object of class \code{summary.fs_sim}: a list with \code{shares} (a
 data frame of \code{part}, \code{requested} and \code{realised}), \code{outcome} (mean,
 SD, minimum, maximum, and the prevalence of a binomial outcome or the
 mean of a count), \code{real_y} (the same for \code{y}, or \code{NULL}),
-\code{correlation} (among up to ten planted columns, or \code{NULL}), \code{family}
+\code{correlation} (among up to ten true predictors, or \code{NULL}), \code{family}
 and \code{n}.
 }
 \description{
-Puts the variance shares that were requested beside those realised over
-the drawn rows, describes the outcome, gives the correlations among the
-planted columns and, for \code{\link[=fs_implant]{fs_implant()}} with a real outcome \code{y} in modes
-\code{"simulate"} and \code{"spike"}, the same description of \code{y}.
+Gives the requested and realised variance shares, summary statistics of
+the outcome, and the correlations among the true predictors. For
+\code{\link[=fs_implant]{fs_implant()}} with a real outcome \code{y} in modes \code{"simulate"} and
+\code{"spike"}, it also summarises \code{y}.
 
-A realised share is the variance of a part of the linear predictor over
-the rows, divided by the total variance the truth records on that scale.
-A requested share is \code{NA} where none was requested: a part sized by
-stated coefficients, or a group variance taken from \code{y}.
+A realised share is the variance of one part of the linear predictor
+over the rows, divided by the total latent variance in \code{truth$variance}.
+A requested share is \code{NA} for main effects set by \code{beta} and for a group
+variance estimated from \code{y}.
 }
 \examples{
 sim <- fs_design(n = 200L, p = 10L, n_true = 3L, r2 = 0.4, seed = 1L)

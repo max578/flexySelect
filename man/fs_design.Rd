@@ -84,7 +84,8 @@ effects and needs \code{r2 = 0}.}
 \item{tail}{Rate of the weak geometric tail after the support, in [0,
 1). Above zero it needs \code{support = "first"}.}
 
-\item{r2}{Share of latent variance explained by the main effects.}
+\item{r2}{Share of latent variance explained by the main effects. Default
+0.5 (\code{\link[=fs_implant]{fs_implant()}} uses 0.3).}
 
 \item{n_pairs}{Number of interacting pairs.}
 
@@ -129,24 +130,21 @@ binomial families.}
 \item{seed}{Integer seed for the draw.}
 
 \item{beta}{Optional named vector of main effects, as in
-\code{c(x2 = 0.5, x5 = -0.3)}; the names are the columns \code{x1} to \code{xp}, and
-the support is read from them. It replaces \code{n_true}, \code{support},
-\code{effects}, \code{signs}, \code{tail} and \code{r2}, which cannot be given with it, and
-pairs are not combined with it in this version. The effects sit on top
-of the outcome with nothing planted, whose group, slope, relationship
-and residual parts keep their shares, and the realised share of the
-fixed part follows from them. \code{truth$beta} holds them on the scale of
-the linear predictor.}
+\code{c(x2 = 0.5, x5 = -0.3)}. The names are columns \code{x1} to \code{xp}, and the
+columns given a non-zero value are the true predictors. Cannot be
+combined with \code{n_true}, \code{support}, \code{effects}, \code{signs}, \code{tail}, \code{r2} or
+pairs. The other variance components are as for \code{r2 = 0}, and the main
+effects are added on top. Stored in \code{truth$beta} on the linear-predictor
+scale.}
 
-\item{scale}{What a coefficient in \code{beta} means: \code{"raw"}, the change in
-the linear predictor per unit of the column, or \code{"sd"}, standard
-deviations of the outcome with nothing planted (its latent scale) per
-standard deviation of the column over the drawn rows.}
+\item{scale}{How a coefficient in \code{beta} is read. \code{"raw"}: change in the
+linear predictor per unit of the column. \code{"sd"}: change, in standard
+deviations of the latent outcome before main effects, per standard
+deviation of the column.}
 
-\item{prevalence}{Optional share of ones for a binomial outcome, in
-(0, 1). The intercept is the one at which the mean of the success
-probabilities over the drawn rows equals it; \code{intercept} cannot be
-given with it.}
+\item{prevalence}{Optional proportion of 1s in a binomial outcome, in
+(0, 1). The intercept is chosen to make the mean success probability
+equal \code{prevalence}. Cannot be combined with \code{intercept}.}
 }
 \value{
 An object of class \code{fs_sim}: a list holding \code{problem}, an

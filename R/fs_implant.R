@@ -83,25 +83,27 @@
 #' total stays exact. In `"spike"`, the shares are of the new outcome's
 #' variance, the planted parts taken as independent of `y`.
 #'
-#' @param x Numeric matrix or data frame of the predictors. In a data
-#'   frame, factor, character and logical columns become indicator columns
-#'   with treatment contrasts (the first level is the reference), named as
-#'   [stats::model.matrix()] names them, and the indicators of one column
-#'   form one block; `truth$sources` then names the column each came from.
+#' @param x Numeric matrix or data frame of the predictors. In a data frame,
+#'   factor, character and logical columns become indicator columns with
+#'   treatment contrasts (the first level is the reference), named as
+#'   [stats::model.matrix()] names them. The indicators from one column share
+#'   a block (see `block`), and `truth$sources` records the column each came
+#'   from.
 #' @param y The real outcome, one value per row of `x`, or the name of a
-#'   column of the data frame `x`, which is then not a candidate. Needed by
-#'   every mode except `"simulate"`, which uses it for calibration when
-#'   given.
+#'   column of the data frame `x`, which is then left out of the predictors.
+#'   Required except in mode `"simulate"`, where it is optional and calibrates
+#'   the new outcome.
 #' @param mode `"simulate"`, `"spike"`, `"null"` or `"decoys"`.
 #' @param family Response family of the planted outcome in `"simulate"`, and
 #'   of `y` otherwise: `"gaussian"`, `"binomial"`, `"poisson"` or
 #'   `"negbin"`. `"spike"` takes `"gaussian"` only.
 #' @param groups Optional grouping of the rows, one value per row, or the
-#'   name of a column of the data frame `x`, which is then not a candidate.
+#'   name of a column of the data frame `x`, which is then left out of the
+#'   predictors.
 #' @param outcome `"sparse"` or `"dense"`.
-#' @param n_true Number of true predictors under `"sparse"`, in modes
-#'   `"simulate"` and `"spike"`. In `"simulate"`, `n_true = 0` with `r2 = 0`
-#'   draws a calibrated outcome with nothing planted.
+#' @param n_true Number of true predictors (with `outcome = "sparse"`, in
+#'   modes `"simulate"` and `"spike"`). In `"simulate"`, `n_true = 0` with
+#'   `r2 = 0` gives an outcome with no true predictors.
 #' @param support Placement of the true predictors, as in [fs_design()].
 #' @param block Optional integer block of each column, used by `support` and
 #'   by grouped selectors. Each column is its own block when `NULL`. For a
@@ -109,9 +111,9 @@
 #' @param effects `"equal"`, `"gaussian"` or `"decreasing"`, as in
 #'   [fs_design()].
 #' @param signs `"random"` or `"positive"`.
-#' @param r2 Share of variance the planted signal explains, in modes
-#'   `"simulate"` and `"spike"`. Modes `"null"` and `"decoys"` plant
-#'   nothing and ignore `n_true` and `r2`.
+#' @param r2 Share of variance the true predictors explain, in modes
+#'   `"simulate"` and `"spike"`; ignored in modes `"null"` and `"decoys"`.
+#'   Default 0.3 ([fs_design()] uses 0.5).
 #' @param r2_group Share of variance of the group intercepts in
 #'   `"simulate"` when it is not calibrated from `y`.
 #' @param n_decoys Number of decoy columns in `"decoys"`, by default the
@@ -134,26 +136,23 @@
 #'   when `slope` is given.
 #' @param seed Integer seed. The caller's random-number state is put back.
 #' @param beta Optional named vector of main effects in modes `"simulate"`
-#'   and `"spike"`, as in `c(nitro_x_LO = 0.3, bv = 0)`; the names are
-#'   columns of `x` (after a data frame's expansion), and the support is
-#'   read from the non-zero ones. It replaces `n_true`, `support`,
-#'   `effects`, `signs`, `outcome` and `r2`, which cannot be given with it,
-#'   and pairs, shapes and a confounder are not combined with it in this
-#'   version. The effects sit on top of the outcome with nothing planted:
-#'   for a Gaussian outcome with `y`, the residual and group variances are
-#'   those of the null fit of `y`; in `"spike"`, `y` itself. The realised
-#'   share of the fixed part follows from the effects. `truth$beta` holds
-#'   them on the scale of the linear predictor.
-#' @param scale What a coefficient in `beta` means: `"raw"`, the change in
-#'   the linear predictor per unit of the column, or `"sd"`, standard
-#'   deviations of the outcome with nothing planted per standard deviation
-#'   of the column over the rows.
-#' @param prevalence Optional share of ones for a binomial outcome drawn in
-#'   `"simulate"` without `y`, in (0, 1). The intercept is the one at which
-#'   the mean of the success probabilities over the rows equals it. With
-#'   `y`, the intercept comes from `y`, and `prevalence` cannot be given.
-#' @param theta Size parameter of a negative binomial outcome, whose
-#'   variance is \eqn{\mu + \mu^2 / \theta}; used by `"negbin"` only.
+#'   and `"spike"`, as in `c(nitro_x_LO = 0.3, bv = 0)`. The names are columns
+#'   of `x` (after a data frame is expanded), and the columns given a non-zero
+#'   value are the true predictors. Cannot be combined with `n_true`,
+#'   `support`, `effects`, `signs`, `outcome`, `r2`, pairs, shapes or a
+#'   confounder. The other variance components are those of the outcome
+#'   simulated without main effects, and the main effects are added on top.
+#'   With a Gaussian `y`, the residual and group variances are estimated from
+#'   `y` (intercept-only model, with group intercepts if `groups` is given);
+#'   in mode `"spike"` they are those of `y` itself. Stored in `truth$beta` on
+#'   the linear-predictor scale.
+#' @param scale How a coefficient in `beta` is read, as in [fs_design()].
+#' @param prevalence Optional proportion of 1s in a binomial outcome drawn
+#'   in mode `"simulate"` without `y`, in (0, 1). The intercept is chosen to
+#'   make the mean success probability equal `prevalence`. Not allowed when
+#'   `y` is given, because `y` sets the intercept.
+#' @param theta Size parameter of a negative binomial outcome, with variance
+#'   \eqn{\mu + \mu^2 / \theta}; family `"negbin"` only.
 #'
 #' @returns An object of class `fs_sim`, as from [fs_design()], whose truth
 #'   records the mode in `spec$mode`, and `shapes` and `confounder` when
@@ -803,12 +802,11 @@ fs_implant <- function(
 
 #' Simulate or spike with stated main effects
 #'
-#' The stated coefficients sit on top of the outcome with nothing planted,
-#' and the realised share of the fixed part follows from them. That outcome
-#' is the null fit of `y` (Gaussian with `y`), `y` itself in "spike", and
-#' otherwise the group, slope and residual parts on the latent scale.
-#' Under `scale = "sd"` a coefficient is in standard deviations of that
-#' outcome per standard deviation of its column.
+#' The main effects add to the outcome without them: the one-way null fit
+#' of `y` (Gaussian with `y`), `y` itself in "spike", and otherwise the
+#' group, slope and residual parts on the latent scale. Under
+#' `scale = "sd"` a coefficient is in standard deviations of that outcome
+#' per standard deviation of its column.
 #' @noRd
 #' @keywords internal
 .fs_implant_stated <- function(x, y, mode, family, groups, beta, scale,
