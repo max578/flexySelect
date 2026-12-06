@@ -8,7 +8,7 @@ fs_implant(
   x,
   y = NULL,
   mode = c("simulate", "spike", "null", "decoys"),
-  family = c("gaussian", "binomial", "poisson"),
+  family = c("gaussian", "binomial", "poisson", "negbin"),
   groups = NULL,
   outcome = c("sparse", "dense"),
   n_true = 5L,
@@ -34,7 +34,8 @@ fs_implant(
   seed,
   beta = NULL,
   scale = c("raw", "sd"),
-  prevalence = NULL
+  prevalence = NULL,
+  theta = 2
 )
 }
 \arguments{
@@ -52,8 +53,8 @@ given.}
 \item{mode}{\code{"simulate"}, \code{"spike"}, \code{"null"} or \code{"decoys"}.}
 
 \item{family}{Response family of the planted outcome in \code{"simulate"}, and
-of \code{y} otherwise: \code{"gaussian"}, \code{"binomial"} or \code{"poisson"}.
-\code{"spike"} takes \code{"gaussian"} only.}
+of \code{y} otherwise: \code{"gaussian"}, \code{"binomial"}, \code{"poisson"} or
+\code{"negbin"}. \code{"spike"} takes \code{"gaussian"} only.}
 
 \item{groups}{Optional grouping of the rows, one value per row, or the
 name of a column of the data frame \code{x}, which is then not a candidate.}
@@ -61,7 +62,8 @@ name of a column of the data frame \code{x}, which is then not a candidate.}
 \item{outcome}{\code{"sparse"} or \code{"dense"}.}
 
 \item{n_true}{Number of true predictors under \code{"sparse"}, in modes
-\code{"simulate"} and \code{"spike"}.}
+\code{"simulate"} and \code{"spike"}. In \code{"simulate"}, \code{n_true = 0} with \code{r2 = 0}
+draws a calibrated outcome with nothing planted.}
 
 \item{support}{Placement of the true predictors, as in \code{\link[=fs_design]{fs_design()}}.}
 
@@ -132,9 +134,12 @@ deviations of the outcome with nothing planted per standard deviation
 of the column over the rows.}
 
 \item{prevalence}{Optional share of ones for a binomial outcome drawn in
-\code{"simulate"} without \code{y}, in (0, 1). The intercept is solved so that the
-mean of the success probabilities over the rows equals it. With \code{y},
-the intercept comes from \code{y}, and \code{prevalence} cannot be given.}
+\code{"simulate"} without \code{y}, in (0, 1). The intercept is the one at which
+the mean of the success probabilities over the rows equals it. With
+\code{y}, the intercept comes from \code{y}, and \code{prevalence} cannot be given.}
+
+\item{theta}{Size parameter of a negative binomial outcome, whose
+variance is \eqn{\mu + \mu^2 / \theta}; used by \code{"negbin"} only.}
 }
 \value{
 An object of class \code{fs_sim}, as from \code{\link[=fs_design]{fs_design()}}, whose truth

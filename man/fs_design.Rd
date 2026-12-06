@@ -144,7 +144,7 @@ deviations of the outcome with nothing planted (its latent scale) per
 standard deviation of the column over the drawn rows.}
 
 \item{prevalence}{Optional share of ones for a binomial outcome, in
-(0, 1). The intercept is solved so that the mean of the success
+(0, 1). The intercept is the one at which the mean of the success
 probabilities over the drawn rows equals it; \code{intercept} cannot be
 given with it.}
 }

@@ -94,13 +94,14 @@
 #'   given.
 #' @param mode `"simulate"`, `"spike"`, `"null"` or `"decoys"`.
 #' @param family Response family of the planted outcome in `"simulate"`, and
-#'   of `y` otherwise: `"gaussian"`, `"binomial"` or `"poisson"`.
-#'   `"spike"` takes `"gaussian"` only.
+#'   of `y` otherwise: `"gaussian"`, `"binomial"`, `"poisson"` or
+#'   `"negbin"`. `"spike"` takes `"gaussian"` only.
 #' @param groups Optional grouping of the rows, one value per row, or the
 #'   name of a column of the data frame `x`, which is then not a candidate.
 #' @param outcome `"sparse"` or `"dense"`.
 #' @param n_true Number of true predictors under `"sparse"`, in modes
-#'   `"simulate"` and `"spike"`.
+#'   `"simulate"` and `"spike"`. In `"simulate"`, `n_true = 0` with `r2 = 0`
+#'   draws a calibrated outcome with nothing planted.
 #' @param support Placement of the true predictors, as in [fs_design()].
 #' @param block Optional integer block of each column, used by `support` and
 #'   by grouped selectors. Each column is its own block when `NULL`. For a
@@ -148,9 +149,11 @@
 #'   deviations of the outcome with nothing planted per standard deviation
 #'   of the column over the rows.
 #' @param prevalence Optional share of ones for a binomial outcome drawn in
-#'   `"simulate"` without `y`, in (0, 1). The intercept is solved so that the
-#'   mean of the success probabilities over the rows equals it. With `y`,
-#'   the intercept comes from `y`, and `prevalence` cannot be given.
+#'   `"simulate"` without `y`, in (0, 1). The intercept is the one at which
+#'   the mean of the success probabilities over the rows equals it. With
+#'   `y`, the intercept comes from `y`, and `prevalence` cannot be given.
+#' @param theta Size parameter of a negative binomial outcome, whose
+#'   variance is \eqn{\mu + \mu^2 / \theta}; used by `"negbin"` only.
 #'
 #' @returns An object of class `fs_sim`, as from [fs_design()], whose truth
 #'   records the mode in `spec$mode`, and `shapes` and `confounder` when
@@ -177,7 +180,7 @@ fs_implant <- function(
   x,
   y = NULL,
   mode = c("simulate", "spike", "null", "decoys"),
-  family = c("gaussian", "binomial", "poisson"),
+  family = c("gaussian", "binomial", "poisson", "negbin"),
   groups = NULL,
   outcome = c("sparse", "dense"),
   n_true = 5L,
@@ -203,12 +206,14 @@ fs_implant <- function(
   seed,
   beta = NULL,
   scale = c("raw", "sd"),
-  prevalence = NULL
+  prevalence = NULL,
+  theta = 2
 ) {
   given <- c(n_true = !missing(n_true), support = !missing(support),
     effects = !missing(effects), signs = !missing(signs), r2 = !missing(r2),
     outcome = !missing(outcome))
   scale_given <- !missing(scale)
+  theta_given <- !missing(theta)
   mode <- match.arg(mode)
   family <- match.arg(family)
   outcome <- match.arg(outcome)
@@ -253,6 +258,14 @@ fs_implant <- function(
   .check_fs_implant_args(mode, family, y, n, groups, block, p, n_true,
     outcome, r2, r2_group, n_decoys, seed, stated)
   .fs_check_prevalence(prevalence, family, "fs_implant()")
+  if (theta_given && family != "negbin") {
+    stop(call. = FALSE, "fs_implant(): `theta` applies to a negative ",
+      "binomial outcome. Set `family = \"negbin\"`, or drop `theta`.")
+  }
+  if (family == "negbin" && (!is.numeric(theta) || length(theta) != 1L ||
+      is.na(theta) || !is.finite(theta) || theta <= 0)) {
+    stop(call. = FALSE, "fs_implant(): `theta` must be one positive number.")
+  }
   if (!is.null(prevalence) && (mode != "simulate" || !is.null(y))) {
     stop(call. = FALSE, "fs_implant(): `prevalence` sets the intercept of ",
       "a new outcome drawn without `y`; ", if (!is.null(y)) {
@@ -286,6 +299,9 @@ fs_implant <- function(
   if (!is.null(prevalence)) {
     spec$prevalence <- prevalence
   }
+  if (family == "negbin") {
+    spec$theta <- theta
+  }
 
   .fb_sel_with_seed(seed, {
 
@@ -301,12 +317,12 @@ fs_implant <- function(
     # The mode -------------------------------------------------------------------
     built <- if (stated) {
       .fs_implant_stated(x, y, mode, family, groups, beta, scale, r2_group,
-        extra, prevalence)
+        extra, prevalence, theta)
     } else {
       switch(mode,
         simulate = .fs_implant_simulate(x, y, family, groups, outcome,
           n_true, support, block, effects, signs, r2, r2_group, extra,
-          prevalence),
+          prevalence, theta),
         spike = .fs_implant_spike(x, y, outcome, n_true, support, block,
           effects, signs, r2, extra),
         null = .fs_implant_null(x, y, groups),
@@ -476,7 +492,15 @@ fs_implant <- function(
   # "null" and "decoys" plant nothing, so `n_true` and `r2` are not theirs;
   # a stated `beta` sets both.
   plants <- mode %in% c("simulate", "spike") && !stated
-  if (plants && outcome == "sparse" && !.fs_is_count(n_true, 1L)) {
+  # "simulate" may plant nothing, with `n_true` and `r2` both zero.
+  empty_ok <- plants && mode == "simulate" && outcome == "sparse"
+  if (empty_ok && .fs_is_count(n_true, 0L) && is.numeric(r2) &&
+      length(r2) == 1L && !is.na(r2)) {
+    .fs_check_coupled(n_true > 0L, r2, "r2", 0.3, "`n_true` is",
+      "set `n_true` to 1 or more")
+  }
+  if (plants && outcome == "sparse" &&
+      !.fs_is_count(n_true, if (empty_ok) 0L else 1L)) {
     stop(call. = FALSE, "`n_true` must be a positive whole number.")
   }
   if (plants && outcome == "sparse" && n_true > p) {
@@ -484,7 +508,7 @@ fs_implant <- function(
       "). Set `n_true` to ", p, " or fewer.")
   }
   if (plants && (!is.numeric(r2) || length(r2) != 1L || is.na(r2) ||
-      r2 <= 0 || r2 >= 1)) {
+      r2 < 0 || (r2 == 0 && !empty_ok) || r2 >= 1)) {
     stop(call. = FALSE, "`r2` must be a number in (0, 1).")
   }
   if (!is.numeric(r2_group) || length(r2_group) != 1L || is.na(r2_group) ||
@@ -664,7 +688,8 @@ fs_implant <- function(
 #' @keywords internal
 .fs_implant_simulate <- function(x, y, family, groups, outcome, n_true,
                                  support, block, effects, signs, r2,
-                                 r2_group, extra, prevalence = NULL) {
+                                 r2_group, extra, prevalence = NULL,
+                                 theta = Inf) {
   n <- nrow(x)
   raw <- .fs_implant_raw_beta(ncol(x), outcome, n_true, support, block,
     effects, signs)
@@ -687,19 +712,20 @@ fs_implant <- function(
       1
     } else {
       .fs_residual_variance(family,
-        count_mean = if (family == "poisson") {
+        count_mean = if (family %in% c("poisson", "negbin")) {
           if (is.null(y)) 5 else mean(y)
         } else {
           5
         },
-        theta = Inf)
+        theta = if (family == "negbin") theta else Inf)
     }
     total <- var_residual / (1 - shares - r2_group)
     var_group <- r2_group * total
     centre <- switch(family,
       gaussian = 0,
       binomial = if (is.null(y)) 0 else stats::qlogis(mean(y)),
-      poisson = log(if (is.null(y)) 5 else mean(y)) -
+      poisson = ,
+      negbin = log(if (is.null(y)) 5 else mean(y)) -
         (shares + r2_group) * total / 2
     )
   }
@@ -731,7 +757,8 @@ fs_implant <- function(
   y_new <- switch(family,
     gaussian = eta + stats::rnorm(n, sd = sqrt(var_residual)),
     binomial = stats::rbinom(n, 1L, stats::plogis(eta)),
-    poisson = stats::rpois(n, exp(eta))
+    poisson = stats::rpois(n, exp(eta)),
+    negbin = stats::rnbinom(n, size = theta, mu = exp(eta))
   )
   variance <- c(fixed = r2 * total, group = var_group,
     residual = var_residual)
@@ -782,7 +809,8 @@ fs_implant <- function(
 #' @noRd
 #' @keywords internal
 .fs_implant_stated <- function(x, y, mode, family, groups, beta, scale,
-                               r2_group, extra, prevalence = NULL) {
+                               r2_group, extra, prevalence = NULL,
+                               theta = Inf) {
   n <- nrow(x)
   support <- unname(which(beta != 0))
   beta <- unname(beta)
@@ -804,8 +832,12 @@ fs_implant <- function(
       1
     } else {
       .fs_residual_variance(family,
-        count_mean = if (family == "poisson" && !is.null(y)) mean(y) else 5,
-        theta = Inf)
+        count_mean = if (family %in% c("poisson", "negbin") && !is.null(y)) {
+          mean(y)
+        } else {
+          5
+        },
+        theta = if (family == "negbin") theta else Inf)
     }
     total <- var_residual / (1 - extra$r2_slope - r2_group)
     var_group <- r2_group * total
@@ -832,7 +864,8 @@ fs_implant <- function(
   centre <- switch(family,
     gaussian = if (is.null(y)) 0 else mean(y),
     binomial = if (is.null(y)) 0 else stats::qlogis(mean(y)),
-    poisson = log(if (is.null(y)) 5 else mean(y)) -
+    poisson = ,
+    negbin = log(if (is.null(y)) 5 else mean(y)) -
       (var_fixed + var_slope + var_group) / 2
   )
   random <- list(group = NULL)
@@ -856,7 +889,8 @@ fs_implant <- function(
   y_new <- switch(family,
     gaussian = eta + stats::rnorm(n, sd = sqrt(var_residual)),
     binomial = stats::rbinom(n, 1L, stats::plogis(eta)),
-    poisson = stats::rpois(n, exp(eta))
+    poisson = stats::rpois(n, exp(eta)),
+    negbin = stats::rnbinom(n, size = theta, mu = exp(eta))
   )
   variance <- c(fixed = var_fixed, group = var_group,
     residual = var_residual)
