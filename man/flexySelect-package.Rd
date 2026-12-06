@@ -13,6 +13,14 @@ a penalised path on the design whitened by each fold's covariance
 (\code{\link[=fb_resamples]{fb_resamples()}}) and the decision rule (\code{\link[=fb_decision]{fb_decision()}}). It reads the
 fit only through the extension API of flexyBayes.
 }
+\seealso{
+Useful links:
+\itemize{
+  \item \url{https://github.com/max578/flexySelect}
+  \item Report bugs at \url{https://github.com/max578/flexySelect/issues}
+}
+
+}
 \author{
 \strong{Maintainer}: Max Moldovan \email{max.moldovan@adelaide.edu.au} (\href{https://orcid.org/0000-0001-9680-8474}{ORCID})
 
