@@ -419,3 +419,23 @@ test_that("the declines line reads a user method's own `protects`", {
     n_sim = 3L, seed = 1L)
   expect_output(print(s), "Declines    1 of 2 selectors .*\\(top_two\\)")
 })
+
+test_that("planning a study loads no selector's package", {
+  # fs_study() once called fs_methods(), whose `available` column loads every
+  # backend: about 90 namespaces and 2.5 s before the first replicate.
+  skip_if_not_installed("callr")
+  skip_if_not_installed("glmnet")
+  loaded <- callr::r(function(path) {
+    if (file.exists(file.path(path, "DESCRIPTION"))) {
+      pkgload::load_all(path, quiet = TRUE)
+    } else {
+      library(flexySelect)
+    }
+    before <- "glmnet" %in% loadedNamespaces()
+    fs_study("x", fs_grid(fs_design, n = 60L, p = 6L),
+      methods = "forward_stepwise", n_sim = 3L, seed = 1L)
+    c(before = before, after = "glmnet" %in% loadedNamespaces())
+  }, args = list(path = test_path("..", "..")))
+  expect_false(loaded[["before"]])
+  expect_false(loaded[["after"]])
+})

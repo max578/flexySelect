@@ -585,7 +585,7 @@ print.fs_study <- function(x, ...) {
     stop(call. = FALSE, "fs_study(): `methods` must have distinct ids; ",
       "repeated: ", paste(unique(ids[duplicated(ids)]), collapse = ", "), ".")
   }
-  registered <- fs_methods("all")$id
+  registered <- names(.fs_registry())
   bad <- setdiff(ids[!user], registered)
   if (length(bad)) {
     stop(call. = FALSE, "fs_study(): not registered methods: ",
@@ -628,10 +628,9 @@ print.fs_study <- function(x, ...) {
 #' @noRd
 #' @keywords internal
 .fs_study_protects <- function(x) {
-  reg <- fs_methods("all")
+  reg <- .fs_registry()
   vapply(x$methods, function(id) {
-    m <- x$user_methods[[id]]
-    if (is.null(m)) reg$protects[match(id, reg$id)] else isTRUE(m$protects)
+    isTRUE((x$user_methods[[id]] %||% reg[[id]])$protects)
   }, logical(1L))
 }
 

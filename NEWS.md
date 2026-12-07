@@ -1,3 +1,10 @@
+# flexySelect 0.4.1
+
+* `fs_study()` no longer loads the package of every registered selector.
+  It loaded about 90 packages to check two columns of `fs_methods()`, which
+  took 2.5 s or more before the first replicate ran. It now reads the
+  registry, and a study loads only the packages of the selectors it runs.
+
 # flexySelect 0.4.0
 
 Every call that worked in 0.3.2 draws the same data.
