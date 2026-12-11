@@ -1,3 +1,8 @@
+# flexySelect (development version)
+
+* Attaching the package prints a message: this is a development release, all
+  exports are experimental, and it is not on CRAN.
+
 # flexySelect 0.4.1
 
 * `fs_study()` no longer loads the package of every registered selector.

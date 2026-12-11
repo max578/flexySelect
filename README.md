@@ -1,6 +1,10 @@
 
 # flexySelect <img src="man/figures/logo.png" align="right" height="139" alt="flexySelect logo" />
 
+<!-- badges: start -->
+[![Lifecycle: experimental](https://img.shields.io/badge/lifecycle-experimental-orange.svg)](https://lifecycle.r-lib.org/articles/stages.html#experimental)
+<!-- badges: end -->
+
 `flexySelect` selects predictors from a candidate set and tests selection
 methods on data where the true predictors are known. `fs_select()` runs
 any of the methods listed by `fs_methods()` through one interface, and

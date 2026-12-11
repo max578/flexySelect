@@ -14,6 +14,14 @@
   S7::methods_register()
 }
 
+.onAttach <- function(libname, pkgname) {
+  packageStartupMessage(
+    pkgname, " ", utils::packageVersion(pkgname), "\n",
+    "  Development release: all exports are experimental, and it is not on CRAN. ",
+    "See system.file(\"KNOWN_ISSUES.md\", package = \"flexySelect\")."
+  )
+}
+
 # S7 (>= 1.0.0) leaves a placeholder under the name of each external generic
 # given a method here; it is removed once every method is recorded.
 S7::S7_on_build()
