@@ -250,13 +250,9 @@
   ]
   labels <- vapply(folds, function(s) as.character(s$label), character(1L))
   stats::setNames(lapply(labels, function(label) {
-    held <- strsplit(
-      as.character(chosen$terms[as.character(chosen$fold) == label]),
-      ", ",
-      fixed = TRUE
-    )
-    held <- unlist(held)
-    held[nzchar(held)]
+    as.character(unlist(
+      chosen$support[as.character(chosen$fold) == label]
+    ))
   }), labels)
 }
 
@@ -848,9 +844,12 @@
         )
       }
       protected_labels <- kept_names
-      protected_formula <- stats::as.formula(paste0(
-        "~ ", paste(c("1", kept_names), collapse = " + ")
-      ))
+      attr(protected_labels, "intercept") <- attr(
+        spec$protected_labels, "intercept"
+      )
+      protected_formula <- stats::as.formula(
+        paste("~", .fb_sel_fixed_rhs(protected_labels))
+      )
       protected_names <- stats::setNames(
         kept_names[match(protected_block, kept)],
         protected_block
@@ -871,10 +870,9 @@
     fixed <- .fb_sel_bayes_fixed(
       spec$response, protected_labels, column_names, spec$offsets
     )
-    rhs <- stats::as.formula(paste0(
-      "~ ",
-      paste(c("1", protected_labels, column_names), collapse = " + ")
-    ))
+    rhs <- stats::as.formula(
+      paste("~", .fb_sel_fixed_rhs(protected_labels, column_names))
+    )
     fit_seed <- base_seed + 1000L * f + 1L
     t_fit <- proc.time()
     fit <- .fb_sel_bayes_refit(

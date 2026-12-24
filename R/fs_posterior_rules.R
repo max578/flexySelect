@@ -14,7 +14,13 @@
 #   (2004), Biostatistics 5(2), 155-176, doi:10.1093/biostatistics/5.2.155.
 # * "savs": the signal adaptive variable selector, which sparsifies a point
 #   estimate with per-column thresholds 1 / beta_j^2 (equation 2 of Ray, P.
-#   and Bhattacharya, A. (2018), arXiv:1810.09004).
+#   and Bhattacharya, A. (2018), arXiv:1810.09004). The rule compares
+#   |beta_j| times the squared norm of column j with 1 / beta_j^2, which is
+#   free of neither the unit of the response nor the unit and origin of the
+#   column. It is therefore applied on one scale: columns centred and scaled
+#   to unit variance (divisor n), and a Gaussian response at unit standard
+#   deviation. For a binomial or Poisson response only the columns are
+#   standardised.
 
 #' Select columns from a posterior by a named rule
 #'
@@ -26,11 +32,14 @@
 #' @param x The design matrix the coefficients belong to.
 #' @param level Credible level for `"credible"`.
 #' @param q Bayesian false-discovery rate for `"bfdr"`.
+#' @param y_scale The standard deviation of a Gaussian response, which
+#'   `"savs"` divides the coefficients by; 1 for the other families.
 #' @returns The selected columns as sorted integer indices.
 #' @noRd
 #' @keywords internal
 .fs_posterior_set <- function(rule, pip = NULL, draws = NULL, beta = NULL,
-                              x = NULL, level = 0.95, q = 0.1) {
+                              x = NULL, level = 0.95, q = 0.1,
+                              y_scale = 1) {
   rules <- c("median", "credible", "bfdr", "savs")
   if (!is.character(rule) || length(rule) != 1L || !rule %in% rules) {
     stop(call. = FALSE, "The posterior rule must be one of ",
@@ -80,7 +89,8 @@
         stop(call. = FALSE, "Rule \"savs\" needs `x`, the design matrix ",
           "with one column per coefficient.")
       }
-      which(.fs_savs(beta, x) != 0)
+      std <- .fs_d_standardise(x)
+      which(.fs_savs(beta * std$scale / y_scale, std$x) != 0)
     }
   )
   as.integer(unname(out))

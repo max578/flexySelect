@@ -1,7 +1,5 @@
 # The reference fit --- the posterior a penalised selection decides from
 #
-# Contract: SPEC_bayesian_selection_v5_2026-09-12.md section 5.
-#
 # The reference model is the base model's random and residual structure,
 # its protected fixed effects under their own priors, and the candidate
 # block under a compiled joint shrinkage prior. It is a RE-EMISSION of the
@@ -66,14 +64,75 @@
   labels
 }
 
-# The protected fixed terms, as written in the base model's formula.
+# The protected fixed terms, as written in the base model's formula. For a
+# base without an intercept the labels carry the attribute
+# `intercept = FALSE`, which `.fb_sel_fixed_rhs()` reads.
 .fb_sel_protected_labels <- function(ir) {
   labels <- vapply(
     ir$fixed_terms %||% list(),
     function(t) t$label %||% t$var %||% NA_character_,
     character(1L)
   )
-  labels[!is.na(labels) & nzchar(labels)]
+  labels <- labels[!is.na(labels) & nzchar(labels)]
+  if (isFALSE(ir$intercept)) {
+    attr(labels, "intercept") <- FALSE
+  }
+  labels
+}
+
+# The right-hand side, as text, of a formula rebuilt from the protected
+# labels and further terms. A base without an intercept gets none here.
+.fb_sel_fixed_rhs <- function(protected_labels, more = character(0)) {
+  right <- c(as.character(protected_labels), more)
+  if (isFALSE(attr(protected_labels, "intercept"))) {
+    right <- c("0", right)
+  }
+  if (length(right) > 0L) paste(right, collapse = " + ") else "1"
+}
+
+# Does the column space of a protected design hold the constant? Where it
+# does not, subtracting a candidate column's mean changes the model.
+.fb_sel_spans_constant <- function(X) {
+  if ("(Intercept)" %in% colnames(X)) {
+    return(TRUE)
+  }
+  X <- X[stats::complete.cases(X), , drop = FALSE]
+  if (ncol(X) == 0L || nrow(X) == 0L) {
+    return(FALSE)
+  }
+  max(abs(qr.resid(qr(X), rep(1, nrow(X))))) < 1e-7
+}
+
+# The candidate formula, marked where the candidates have another number of
+# columns beside the protected terms than on their own. In `~ 0 + z + f` with
+# a numeric `z`, the factor `f` has one column per level and `~ f` one fewer;
+# in `~ g + f + f:g` the interaction has fewer than in `~ f + f:g`. The
+# penalty's blocks index the joint coding, so the folds take it as well: the
+# attribute `beside` tells `.fb_sel_design()`.
+.fb_sel_code_candidates <- function(candidates, protected_labels, data) {
+  labels <- attr(stats::terms(candidates, data = data), "term.labels")
+  beside <- .fb_sel_fixed_rhs(protected_labels)
+  # A candidate absent from the data, or named among the protected terms,
+  # refuses by name later on.
+  if (length(labels) == 0L ||
+        !all(all.vars(candidates) %in% names(data)) ||
+        any(.fb_sel_label_key(labels) %in% .fb_sel_label_key(protected_labels))) {
+    return(candidates)
+  }
+  alone <- sum(colnames(.fb_sel_design(candidates, data)$X) != "(Intercept)")
+  marked <- candidates
+  attr(marked, "beside") <- beside
+  if (ncol(.fb_sel_design(marked, data)$X) == alone) {
+    return(candidates)
+  }
+  marked
+}
+
+# A term's label with the variables of an interaction in one order.
+.fb_sel_label_key <- function(labels) {
+  vapply(strsplit(as.character(labels), ":", fixed = TRUE), function(v) {
+    paste(sort(v), collapse = ":")
+  }, character(1L))
 }
 
 # The left-hand side of a grouped slope term, with or without the

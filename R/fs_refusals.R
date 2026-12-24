@@ -18,9 +18,8 @@
       "fs_select(): method `%s` fits %s responses, and the problem's ",
       "response is %s."
     ),
-    registered_in_adr = "selection zoo plan v0.3 section 4",
     plan_field = "fs_method",
-    since_version = "0.1.0.9000"
+    since_version = "0.2.0"
   )
 
   .register_selection_refusal(
@@ -34,26 +33,24 @@
       "fs_select(): method `%s` needs package `%s`, which is not installed. ",
       "Install it with install.packages(\"%s\")."
     ),
-    registered_in_adr = "selection zoo plan v0.1 section 7, adapter check 4",
     plan_field = "fs_method",
-    since_version = "0.1.0.9000"
+    since_version = "0.2.0"
   )
 
   .register_selection_refusal(
     reason_code = "selection_method_route_unavailable",
     description = paste0(
       "fs_select(): the problem has random effects (groups, random slopes ",
-      "or a relationship matrix) that the method's route does not carry. ",
-      "Native methods fit any of them; a method on another route runs only ",
-      "when it declares every structure the problem has in `carries`."
+      "or a relationship matrix) that the method does not carry. On every ",
+      "route, a method runs only when it declares every structure the ",
+      "problem has in `carries`."
     ),
     message_template = paste0(
-      "fs_select(): method `%s` is on the %s route, which does not carry ",
-      "the random effects of an fs_problem in this version (%s)."
+      "fs_select(): method `%s` is on the %s route and does not carry ",
+      "these random effects of the fs_problem: %s."
     ),
-    registered_in_adr = "selection zoo plan v0.3 section 4",
     plan_field = "fs_method",
-    since_version = "0.1.0.9000"
+    since_version = "0.2.0"
   )
 
   .register_selection_refusal(
@@ -67,9 +64,8 @@
       "fs_select(): method `%s` needs these random effects, which the ",
       "fs_problem lacks: %s."
     ),
-    registered_in_adr = "selection zoo plan v0.3 section 4",
     plan_field = "fs_method",
-    since_version = "0.1.0.9000"
+    since_version = "0.2.0"
   )
 
   .register_selection_refusal(
@@ -83,9 +79,8 @@
       "fs_select(): method `%s` fits one of these random effects at a ",
       "time, and the fs_problem has all of them: %s."
     ),
-    registered_in_adr = "selection zoo plan v0.3 section 4",
     plan_field = "fs_method",
-    since_version = "0.1.0.9000"
+    since_version = "0.2.0"
   )
 
   .register_selection_refusal(
@@ -100,9 +95,8 @@
       "fs_select(): method `%s` cannot keep the protected columns of the ",
       "fs_problem (%s) in its fits."
     ),
-    registered_in_adr = "plan/study_layer_build_plan_v0.1_2026-12-01.md B-c",
     plan_field = "fs_method",
-    since_version = "0.2.2.9000"
+    since_version = "0.3.0"
   )
 
   .register_selection_refusal(
@@ -117,9 +111,53 @@
       "fs_select(): method `%s` penalises column blocks, and every block ",
       "of the problem holds one column."
     ),
-    registered_in_adr = "selection zoo plan v0.3 section 4",
     plan_field = "fs_method",
-    since_version = "0.1.0.9000"
+    since_version = "0.2.0"
+  )
+
+  .register_selection_refusal(
+    reason_code = "selection_method_columns_too_few",
+    description = paste0(
+      "fs_select(): the problem has fewer candidate columns than the ",
+      "method can work with: the backend needs at least two, or no number ",
+      "of columns per subsample meets the error target. The method is not ",
+      "run."
+    ),
+    message_template = paste0(
+      "fs_select(): method `%s` needs at least %s columns, and it was ",
+      "given %s."
+    ),
+    plan_field = "fs_method",
+    since_version = "0.5.0"
+  )
+
+  .register_selection_refusal(
+    reason_code = "selection_method_columns_constant",
+    description = paste0(
+      "fs_select(): every candidate column of the problem holds a single ",
+      "value, so no column can explain the response. No method is run."
+    ),
+    message_template = paste0(
+      "fs_select(): method `%s` has nothing to select from: each of the %s ",
+      "candidate columns of the fs_problem holds a single value."
+    ),
+    plan_field = "fs_problem",
+    since_version = "0.5.0"
+  )
+
+  .register_selection_refusal(
+    reason_code = "selection_nested_fold_ordering_failed",
+    description = paste0(
+      "fs_nested(): a criterion that uses folds orders the columns again on ",
+      "the training rows of each fold, and the base method stopped with an ",
+      "error on one of them. No error is estimated from the other folds."
+    ),
+    message_template = paste0(
+      "fs_select(): criterion \"%s\" orders the columns inside each fold, ",
+      "and method `%s` failed on the training rows of fold %s: %s"
+    ),
+    plan_field = "fs_nested",
+    since_version = "0.5.0"
   )
 
   .register_selection_refusal(
@@ -133,25 +171,23 @@
       "fs_select(): method `%s` returned neither a path nor scores, so it ",
       "gives no order to nest candidates by."
     ),
-    registered_in_adr = "plan/fs_nested_criteria_v0.1_2026-11-19.md section 2",
     plan_field = "fs_nested",
-    since_version = "0.1.0.9000"
+    since_version = "0.2.0"
   )
 
   .register_selection_refusal(
     reason_code = "selection_nested_size_cap",
     description = paste0(
       "fs_nested(): every nested candidate is larger than the size cap, the ",
-      "smaller of max_size and n - 1 less the random-effect parameters, so ",
-      "no candidate can be refitted."
+      "smaller of max_size and half of n - 1 less the random-effect ",
+      "parameters, so no candidate can be refitted."
     ),
     message_template = paste0(
       "fs_select(): the nested candidates of method `%s` stop at %s ",
       "columns, which leaves no candidate to refit."
     ),
-    registered_in_adr = "plan/fs_nested_criteria_v0.1_2026-11-19.md section 2",
     plan_field = "fs_nested",
-    since_version = "0.1.0.9000"
+    since_version = "0.2.0"
   )
 
   .register_selection_refusal(
@@ -165,9 +201,8 @@
       "fs_from_clone(): the clone was made in \"%s\" mode. Only a \"null\" ",
       "clone keeps no value of the real table."
     ),
-    registered_in_adr = "plan/causal_regimes_plan_v0.1_2026-11-26.md section 3",
     plan_field = "fs_from_clone",
-    since_version = "0.2.0.9000"
+    since_version = "0.3.0"
   )
 
   .register_selection_refusal(
@@ -177,9 +212,8 @@
       "clone."
     ),
     message_template = "fs_from_clone(): the clone has no column `%s`.",
-    registered_in_adr = "plan/causal_regimes_plan_v0.1_2026-11-26.md section 3",
     plan_field = "fs_from_clone",
-    since_version = "0.2.0.9000"
+    since_version = "0.3.0"
   )
 
   .register_selection_refusal(
@@ -192,9 +226,8 @@
       "fs_from_clone(): the treatment `%s` takes %s distinct value(s) on ",
       "the rows kept, and an effect needs at least two."
     ),
-    registered_in_adr = "plan/causal_regimes_plan_v0.2_2026-11-27.md section 0",
     plan_field = "fs_from_clone",
-    since_version = "0.2.0.9000"
+    since_version = "0.3.0"
   )
 
   .register_selection_refusal(
@@ -203,13 +236,12 @@
       "fs_plant(): the planted effect, its shape, the group share or the ",
       "residual correlation is outside what can be planted: one or two ",
       "finite effects, a known shape (\"rise\" or \"none\" for a ",
-      "two-valued treatment), r2_group in [0, 1), and rho in (-1, 1) and ",
-      "zero for one outcome."
+      "two-valued treatment), r2_group in [0, 1) and zero without groups, ",
+      "and rho in (-1, 1) and zero for one outcome."
     ),
     message_template = "fs_plant(): %s",
-    registered_in_adr = "plan/causal_regimes_plan_v0.1_2026-11-26.md section 3",
     plan_field = "fs_plant",
-    since_version = "0.2.0.9000"
+    since_version = "0.3.0"
   )
 
   .register_selection_refusal(
@@ -221,9 +253,8 @@
       "not finite."
     ),
     message_template = "fs_regime(): %s",
-    registered_in_adr = "plan/causal_m2m3_plan_v0.1_2026-11-28.md section 2",
     plan_field = "fs_regime",
-    since_version = "0.2.0.9000"
+    since_version = "0.3.0"
   )
 
   .register_selection_refusal(
@@ -236,9 +267,8 @@
     message_template = paste0(
       "fs_regime(): the parents of %s explain a variance of 1 or more."
     ),
-    registered_in_adr = "plan/causal_m2m3_plan_v0.1_2026-11-28.md section 2",
     plan_field = "fs_regime",
-    since_version = "0.2.0.9000"
+    since_version = "0.3.0"
   )
 
   .register_selection_refusal(
@@ -251,8 +281,20 @@
     message_template = paste0(
       "fs_effect(): the %s effect in regime `%s` has no valid adjustment set."
     ),
-    registered_in_adr = "plan/causal_m2m3_plan_v0.1_2026-11-28.md section 2",
     plan_field = "fs_effect",
-    since_version = "0.2.0.9000"
+    since_version = "0.3.0"
+  )
+
+  .register_selection_refusal(
+    reason_code = "causal_optimal_set_not_determined",
+    description = paste0(
+      "fs_run(): the reference \"optimal\" was asked for in a regime whose ",
+      "estimand is identified but whose optimal set is not determined: the ",
+      "estimand is a direct effect, or the graph does not give the set and ",
+      "the regime has more observed controls than are searched."
+    ),
+    message_template = "fs_run(): mechanism `%s` has %s",
+    plan_field = "fs_run",
+    since_version = "0.5.0"
   )
 }

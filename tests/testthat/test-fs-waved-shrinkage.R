@@ -30,19 +30,30 @@ direct_bayesreg <- function(problem, prior, seed, ctl = fast_br) {
   list(draws = t(fit$beta), mean = as.vector(fit$mu.beta))
 }
 
-# The direct BGLR call, written out.
+# Columns centred and scaled to unit variance, divisor n
+std_cols <- function(x) {
+  xc <- sweep(x, 2L, colMeans(x))
+  sc <- sqrt(colMeans(xc^2))
+  list(x = sweep(xc, 2L, sc, "/"), scale = unname(sc))
+}
+
+# The direct BGLR call on standardised columns, written out; the estimates are
+# the means of the draws, on the scale of the columns given.
 direct_bglr <- function(problem, model, seed, ctl = fast_bg) {
   set.seed(seed)
   d <- tempfile("direct_bglr_")
   dir.create(d)
   on.exit(unlink(d, recursive = TRUE))
   pre <- file.path(d, "b_")
+  std <- std_cols(problem$x)
   fit <- BGLR::BGLR(problem$y,
-    ETA = list(list(X = problem$x, model = model, saveEffects = TRUE)),
+    ETA = list(list(X = std$x, model = model, saveEffects = TRUE)),
     nIter = ctl$n_iter, burnIn = ctl$burn_in, thin = ctl$thin,
     saveAt = pre, verbose = FALSE)
-  list(draws = BGLR::readBinMat(paste0(pre, "ETA_1_b.bin")),
-    mean = as.vector(fit$ETA[[1L]]$b), pip = as.vector(fit$ETA[[1L]]$d))
+  draws <- sweep(BGLR::readBinMat(paste0(pre, "ETA_1_b.bin")), 2L,
+    std$scale, "/")
+  list(draws = draws, mean = colMeans(draws),
+    pip = as.vector(fit$ETA[[1L]]$d))
 }
 
 run_fs <- function(problem, method, tun, seed = 7L) {
@@ -76,7 +87,8 @@ test_that("bayesreg methods match a direct call and the credible rule", {
     # the savs rule on the same posterior
     res_s <- run_fs(sim$problem, case[[1]], c(fast_br, list(rule = "savs")))
     expect_identical(res_s$selected,
-      .fs_posterior_set("savs", beta = ref$mean, x = sim$problem$x),
+      .fs_posterior_set("savs", beta = ref$mean, x = sim$problem$x,
+        y_scale = sd(sim$problem$y)),
       label = lab)
     # a different level moves the credible set as the helper says
     res_l <- run_fs(sim$problem, case[[1]],
@@ -130,7 +142,8 @@ test_that("BGLR methods match a direct call and every rule", {
       res_r <- run_fs(p, case[[1]], c(fast_bg, list(rule = rule)))
       expect_identical(res_r$selected,
         .fs_posterior_set(rule, pip = ref$pip, draws = ref$draws,
-          beta = ref$mean, x = p$x, level = 0.95, q = 0.1),
+          beta = ref$mean, x = p$x, level = 0.95, q = 0.1,
+          y_scale = sd(p$y)),
         label = paste(lab, rule))
     }
     res_q <- run_fs(p, case[[1]], c(fast_bg, list(rule = "bfdr", q = 0.4)))

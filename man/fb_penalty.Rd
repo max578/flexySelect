@@ -23,7 +23,13 @@ a relevel that changes no model.}
 \item{scaling}{\code{"train_fold_standardize"} (the default) learns each
 candidate column's centre and scale inside the training rows of every
 fold and states the prior on the standardised column; \code{"none"} states it
-on the column as supplied.}
+on the column as supplied. On the Bayesian route a factor contrast, an
+interaction and any other derived term stay on their own scale, and so
+does a numeric candidate that another term of the model reads, such as
+\code{x1} beside \code{x1:x2}, \code{I(x1^2)}, an offset in \code{x1} or a random slope on
+\code{x1}. The certificate names these columns. Centre and scale such a
+column in the data to state its prior on the standardised scale. For a
+base without an intercept the columns are scaled and not centred.}
 }
 \value{
 An \code{fb_penalty} object: a list carrying \verb{$specs} (the parsed
@@ -62,7 +68,9 @@ the dependency, and \code{matches()} covers the use.
 
 Later specifications override earlier ones for the coordinates they name,
 so \code{term(everything()) ~ ridge(scale = 1)} followed by
-\code{term(x1) ~ laplace(scale = 0.5)} is the ordinary idiom. Two selectors of
+\code{term(x1) ~ laplace(scale = 0.5)} is the ordinary idiom. The order written
+is what counts: a broad specification written last replaces a narrow one
+before it. Two selectors of
 equal breadth naming one coordinate leave no order and are refused.
 \code{term(...) ~ none()} marks a candidate explicitly unpenalised.
 }
@@ -94,8 +102,12 @@ mean of a Laplace prior is not a lasso estimate, for exactly the reason
 stays refused; that corner is \code{ridge()}, which already has its own name
 and its own row above.
 
-The \code{lambda} of \code{elastic_net()} is used as the prior's rate on the
-Bayesian route (\code{workflow = "bayes"}). It does not set the chosen point
+On the Bayesian route (\code{workflow = "bayes"}) \code{elastic_net(lambda, alpha)}
+adds \code{-n * lambda * (alpha * sum(abs(b)) + (1 - alpha) / 2 * sum(b^2))}
+to the log posterior, where \code{n} is the number of resampling units of the
+rows fitted, or the number of rows where no unit is declared. The rate on
+\verb{|b|} is therefore \code{n * lambda * alpha}, and it changes with the number of
+units in a fold's training rows. \code{lambda} does not set the chosen point
 on the penalised optimiser (\code{workflow = "penalized_optimizer"}, and the
 \code{glmnet} arm of \code{benchmark = TRUE}). That point is tuned on the path that
 \code{\link[=fb_decision]{fb_decision()}} sets with \code{n_lambda} and \code{lambda_min_ratio}. There,
@@ -112,16 +124,18 @@ posterior it returns. It holds on the fixed-covariance, fixed-sigma
 substrate the exact-limit bridges test, and it is that substrate the
 equivalence level \code{map_exact_fixed_covariance} names. \code{elastic_net}
 carries the same caveat and one more: relative to a Gaussian likelihood
-its effective penalty is multiplied by \code{sigma}, which the optimiser it is
+its effective penalty is multiplied by \code{sigma^2}, which the optimiser it is
 compared against does not have.
 
 \code{regularized_horseshoe()} and \code{r2d2()} are class-wide in brms: they apply
 to every population-level coefficient except the intercept, and brms
 refuses a coefficient-specific row alongside them. A model with protected
-fixed effects beyond the intercept therefore refuses, and names both ways
-forward: a family that targets blocks exactly, or \code{scope = "all_fixed"},
-under which the protected coefficients also sit under the global-local
-prior and the certificate records the approximation.
+fixed effects beyond the intercept therefore refuses, and names three ways
+forward: a family that targets blocks exactly; \code{scope = "block"}, described
+below; or \code{scope = "all_fixed"}, under which the protected coefficients also
+sit under the global-local prior and the certificate records the
+approximation. Every candidate must
+be named under that scope too, since brms would shrink an unnamed one.
 
 \code{scope = "block"} keeps the protected coefficients outside the prior. The
 reference model is written as the brms non-linear formula

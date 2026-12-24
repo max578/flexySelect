@@ -12,19 +12,16 @@
 \item{level}{\code{"column"} (the default), one row per design column, or
 \code{"group"}, one row per declared group of penalised columns.}
 
-\item{...}{Ignored.
-Where \code{refit = list(method = "bayes")} refitted each fold's frozen
-support, \code{value_folds_in_support} counts the folds whose refit held the
-column, and \code{value_in_block} says whether its term is in the block the
-block share is stated for.}
+\item{...}{Ignored.}
 }
 \value{
 A \code{data.frame}. At \code{level = "column"}, one row per design column:
 the column, the formula term it came from, its role, its block and
 family, whether the decision retained it, and, where a reference
 posterior was fitted, its posterior mean and standard deviation on the
-scientific scale. Beside them, the penalised path's \code{folds_available},
-\code{folds_entered}, \code{path_entry_s}, \code{path_exit_s}, \code{path_reentries},
+scientific scale. Beside them, \code{folds_selected}, and the penalised
+path's \code{folds_available}, \code{folds_entered}, \code{path_entry_s},
+\code{path_exit_s}, \code{path_reentries},
 \code{entry_s_median}, \code{entry_s_q25}, \code{entry_s_q75}, \code{entry_s_iqr} and the
 three stability columns, all \code{NA} for a protected column and on a run
 with no penalised path, with the path itself in the attributes
@@ -39,14 +36,20 @@ group record in the attribute \code{support_path_by_fold}.
 Tidy a selection into one row per candidate coefficient
 }
 \details{
-Retention is read at the vocabulary the decision actually chose in. A
-projection, a \code{full} decision and an optimiser support all choose FORMULA
-TERMS -- \code{f}, \code{x1:f} -- while the design carries contrast columns --
-\code{fB}, \code{x1:fB}. Matching a chosen term against a column name reports every
-factor and interaction column as dropped however the decision went, so
-the term recorded on the column map is what the match is made against. A
-posterior threshold is the one decision that chooses coefficient by
-coefficient, and its retention is matched on the column.
+Retention is read at the vocabulary the decision chose in. A projection
+and a \code{full} decision choose formula terms, \code{f} or \code{x1:f}, and every
+design column of a chosen term, \code{fB} or \code{x1:fB}, is retained. A posterior
+threshold and the penalised optimiser choose design columns one by one,
+and retention is read on the column.
+
+Under \code{workflow = "penalized_optimizer"} a penalised column is retained
+when at least one fold's solution holds it at the chosen tuning point: the
+chosen set is the union of the folds' supports. \code{folds_selected} counts
+the folds that hold it there, out of \code{folds_available}, so a column held
+on one fold and a column held on all of them can be told apart. The union
+grows with the number of folds and repeats, most of all under
+\code{rule = "min"}. A candidate that no penalty covers is in every fold's
+model: it is retained, and its \code{folds_selected} is \code{NA}.
 
 Where a penalised optimiser ran -- as the workflow, or as the \code{glmnet} arm
 of \code{benchmark = TRUE} -- each row also carries what that path did with the
@@ -92,4 +95,9 @@ carries \code{stability_available}, the subsamples that could estimate it,
 \code{stability_max_frequency}, its largest selection frequency at or above the
 chosen tuning point, and \code{stability_selected}, whether that frequency
 reaches the cutoff.
+
+Where \code{refit = list(method = "bayes")} refitted each fold's frozen
+support, \code{value_folds_in_support} counts the folds whose refit held the
+column, and \code{value_in_block} says whether its term is in the block the
+block share is stated for.
 }

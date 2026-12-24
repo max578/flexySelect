@@ -22,7 +22,8 @@ subset is tried.}
 A data frame with one row per set: \code{set} (a label such as
 \code{"{Z, W}"}), \code{controls} (a list column with the set), \code{size},
 \code{valid}, \code{optimal}, \code{slope}, \code{bias}, \code{avar}, and with \code{n} also \code{se}
-and \code{rmse}. The attribute \code{"optimal"} holds the optimal set, or \code{NULL}.
+and \code{rmse}. The attribute \code{"optimal"} holds the optimal set, or \code{NULL}
+when there is none or it was not determined.
 }
 \description{
 For every set of observed controls of a regime, or for the sets given,
@@ -62,12 +63,20 @@ nodes only, it is that set, and it is the optimal set whatever the
 coefficients. With hidden nodes the best set can depend on the
 coefficients (their example 5, p.597). Otherwise,
 and whenever a selection node is in every fit, it is found by trying
-every valid set of at most \code{max_controls} controls. A regime whose
-estimand is not identified has no optimal set.
+every set of the observed controls, when there are at most
+\code{max_controls} of them. With more, the optimal set is not determined:
+\code{optimal} is \code{NA} on the valid sets and the attribute is \code{NULL}. A regime
+whose estimand is not identified has no optimal set.
+
+When the graph has no path from the treatment to the outcome, the effect
+is zero and the definition of \eqn{O(X, Y)} does not apply. The set is then
+the outcome's parents if they are observed and no descendant of the outcome
+is, which is \eqn{O(X, Y)} once an edge of coefficient 0 joins the
+treatment to the outcome. Otherwise it is found by the search.
 
 \strong{Sets.} With \code{sets = NULL}, every subset of the observed controls when
 there are at most \code{max_controls} of them; otherwise the empty set, all
-controls, the adjustment sets dagitty returns and the optimal set.
+controls, the minimal adjustment sets of the regime and the optimal set.
 }
 \examples{
 if (requireNamespace("dagitty", quietly = TRUE)) {

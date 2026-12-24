@@ -13,17 +13,25 @@ fs_select(problem, method, ..., seed = NULL)
 \code{\link[=fs_methods]{fs_methods()}}.}
 
 \item{...}{Tuning values that replace the method's defaults, named as in
-its \code{tuning} list.}
+its \code{tuning} list, which \code{\link[=fs_methods]{fs_methods()}} shows for the shipped methods.}
 
 \item{seed}{Optional integer seed. When given, the method runs under it
-and the caller's random-number state is put back afterwards.}
+and the caller's random-number state is put back afterwards. The
+generator under the seed is R's default whatever \code{\link[=RNGkind]{RNGkind()}} the caller
+uses, so one seed gives one result.}
 }
 \value{
 An object of class \code{fs_result}: a list with \code{method} (its id),
 \code{status} (\code{"selected"} or \code{"declined"}), \code{selected} (column indices),
-\code{scores}, \code{score_type}, \code{estimates}, \code{converged} (\code{FALSE} when the
-method's backend reports that its fit did not converge, which leaves
-the status \code{"selected"}; \code{NA} when the backend does not report it),
+\code{scores}, \code{score_type}, \code{estimates} (\code{NULL} for a method that gives
+none; \code{lassonet} and \code{vgate} fit a network, in which a column has no
+single coefficient that is its effect), \code{converged} (\code{FALSE} when the
+method's backend reports that its fit did not converge, or, for the
+gates trained in the package (\code{stg}, \code{l0_hard_concrete}, \code{vgate}), when
+a gate was still moving as training ended, which leaves the status
+\code{"selected"}; \code{NA} when the backend does not report it, as for the
+samplers, and for \code{lassonet}, whose path takes a fixed, small number of
+steps at each penalty),
 \code{reason_code}, \code{message},
 \code{condition} (the refusal condition of a decline), \code{runtime} in seconds
 \code{provenance} (the tuning in force, the seed and the versions of the
@@ -39,14 +47,17 @@ typed decline when the method's declarations rule the problem out.
 \details{
 Before running, the method is declined when the problem's family is not
 among its \code{families}, when a \code{backend} package is not installed, or when
-the problem has a random structure that the method neither fits on the
-native route nor names in \code{carries}, or lacks a structure the method names
-in \code{requires}. A refusal the method raises while
+the problem has a random structure that the method does not name in
+\code{carries}, whatever its route, or lacks a structure the method names
+in \code{requires}. Every method is declined when no candidate column varies.
+A refusal the method raises while
 running (a condition of class \code{flexybayes_refusal}) is a decline as well.
 A decline is returned as an \code{fs_result} with status \code{"declined"}, the
 registered reason code and the refusal condition. Any other error inside
-the method is not caught here; \code{\link[=fs_benchmark]{fs_benchmark()}} records it as a status
-row.
+the method is not caught here, and output that breaks the contract of
+\code{\link[=fs_method]{fs_method()}} (a column outside the problem, a missing score or estimate,
+a probability outside 0 to 1) is an error too; \code{\link[=fs_benchmark]{fs_benchmark()}} records
+both as a status row.
 }
 \examples{
 sim <- fs_design(n = 200L, p = 20L, n_true = 3L, r2 = 0.5, seed = 1L)

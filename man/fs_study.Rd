@@ -86,13 +86,15 @@ generator and its state are left as they were.
 \strong{Your own methods.} \code{methods} takes \code{\link[=fs_method]{fs_method()}} objects beside the
 ids of registered methods, so a selector from another package, wrapped
 in one call, runs in a study like the registered ones. Its id must
-differ from every registered id. Its declarations and the code of its
+differ from every registered id and, for the target \code{"effect"}, from the
+names of the references. Its declarations and the code of its
 \code{run} function enter the plan hash; values its function finds in its
 enclosing environment do not.
 
 \strong{Hash.} The md5 of a canonical text form of the plan (its fields
 sorted, every number written to 17 significant digits). The same plan
-gives the same hash in any session.
+gives the same hash in any session, and a whole number counts the same
+written as \code{60} or as \code{60L}.
 }
 \examples{
 if (requireNamespace("dagitty", quietly = TRUE)) {

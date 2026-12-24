@@ -1,7 +1,7 @@
-# fs_wavee_native.R -- false discovery rate control by data splitting:
-# mirror statistics from a single split (DS) and inclusion rates aggregated
-# over repeated splits (MDS), written natively in R with glmnet for the
-# lasso step.
+# fs_wavee_native.R -- selection by data splitting with a false discovery
+# rate target that the source controls asymptotically: mirror statistics
+# from a single split (DS) and inclusion rates aggregated over repeated
+# splits (MDS), written natively in R with glmnet for the lasso step.
 #
 # Dai, C., Lin, B., Xing, X. and Liu, J.S. (2023), False Discovery Rate
 # Control via Data Splitting, Journal of the American Statistical
@@ -48,7 +48,7 @@
 #   stats 4.6.1: lm.fit(x, y, offset = NULL, method = "qr", tol = 1e-07,
 #     singular.ok = TRUE, ...).
 
-#' Data-splitting FDR control with mirror statistics (single split, DS)
+#' Data splitting with mirror statistics (single split, DS)
 #'
 #' One random half-split, Lasso+OLS coefficients, mirror statistics and the
 #' cutoff of Algorithm 1. Scores are the mirror statistics, a ranking;
@@ -56,15 +56,15 @@
 #' columns, returned to the scale of the unstandardised columns, and zero
 #' elsewhere. The method claims no error-rate control: the paper's control
 #' for a single split is asymptotic, and the empirical FDR measured here sat
-#' above the nominal level in every design tried. `mirror_mds` carries the
-#' FDR claim.
+#' above the nominal level in every design tried.
 #' @noRd
 #' @keywords internal
 .fs_method_mirror_ds <- function() {
   fs_method(
     id = "mirror_ds",
     name = "Data-splitting mirror statistics (single split)",
-    run = .fs_run_mirror_ds,
+    # mirror statistics need columns that vary
+    run = .fs_on_varying(.fs_run_mirror_ds),
     families = "gaussian",
     route = "whitened",
     output = "ranking",
@@ -74,32 +74,40 @@
     # paper's cross-validation and the cv.glmnet default
     tuning = list(fdr = 0.1, mirror = "sum", nfolds = 10L),
     # No claim: finite-sample FDR 0.103 to 0.165 at q = 0.1 in the designs
-    # tried; mirror_mds carries the FDR claim
+    # tried
     controls = NA_character_
   )
 }
 
 
-#' Data-splitting FDR control by inclusion rates (multiple splits, MDS)
+#' Data splitting by inclusion rates (multiple splits, MDS)
 #'
 #' `splits` independent DS replications aggregated by Algorithm 2. Scores
 #' are the inclusion rates, a ranking and not a probability (Section 2.2 of
 #' the paper: a column always selected among 20 has rate 1/20). There are no
 #' estimates, since no single fit underlies the selection.
+#'
+#' The method claims no error-rate control. The paper's control is
+#' asymptotic, and at the defaults (`fdr = 0.1`, 50 splits) with 200 rows,
+#' 40 independent Gaussian columns and slopes of 0.5, the measured FDR was
+#' 0.67 with no true column (61 data sets, standard error 0.06), 0.17 with 5
+#' (59, 0.02) and 0.08 with 12 (50, 0.01). With few true columns the rate is
+#' well above `fdr`.
 #' @noRd
 #' @keywords internal
 .fs_method_mirror_mds <- function() {
   fs_method(
     id = "mirror_mds",
     name = "Data-splitting mirror statistics (multiple splits)",
-    run = .fs_run_mirror_mds,
+    run = .fs_on_varying(.fs_run_mirror_mds),
     families = "gaussian",
     route = "whitened",
     output = "ranking",
     backend = "glmnet",
     # splits = 50 is the number of replications the paper uses (Section 4.1)
     tuning = list(fdr = 0.1, mirror = "sum", nfolds = 10L, splits = 50L),
-    controls = "FDR"
+    # No claim: the measured rates are in the block above
+    controls = NA_character_
   )
 }
 
@@ -210,13 +218,23 @@
 
   b2 <- numeric(p)
   if (length(kept)) {
-    design <- cbind(1, xs[second, kept, drop = FALSE])
-    ols <- stats::lm.fit(design, y[second])
-    if (ols$rank < ncol(design)) {
+    if (length(kept) >= length(second)) {
       stop(call. = FALSE, "The lasso on the first half kept ", length(kept),
         " columns, and least squares on the second half (", length(second),
         " rows) cannot estimate them all; the data-splitting method needs ",
         "a screen that keeps fewer columns than half the rows.")
+    }
+    design <- cbind(1, xs[second, kept, drop = FALSE])
+    ols <- stats::lm.fit(design, y[second])
+    if (ols$rank < ncol(design)) {
+      aliased <- kept[is.na(ols$coefficients[-1L])]
+      stop(call. = FALSE, "The lasso on the first half kept collinear ",
+        "columns: on the second half, ",
+        paste0("`", colnames(xs)[aliased], "`", collapse = ", "),
+        if (length(aliased) == 1L) " is a" else " are",
+        " linear combination", if (length(aliased) == 1L) "" else "s",
+        " of the other columns kept, so least squares cannot estimate ",
+        "every effect. Drop the redundant columns.")
     }
     b2[kept] <- ols$coefficients[-1L]
   }
@@ -243,6 +261,7 @@
 #' @keywords internal
 .fs_run_mirror_ds <- function(problem, tuning) {
   y <- problem$y
+  .fs_need_columns(ncol(problem$x), "mirror_ds")
   .fs_mirror_check(tuning, length(y))
   sc <- .fs_mirror_scale(problem$x)
   split <- .fs_mirror_split(sc$x, y, tuning$mirror, tuning$nfolds)
@@ -261,6 +280,7 @@
 #' @keywords internal
 .fs_run_mirror_mds <- function(problem, tuning) {
   y <- problem$y
+  .fs_need_columns(ncol(problem$x), "mirror_mds")
   .fs_mirror_check(tuning, length(y))
   splits <- tuning$splits
   if (!is.numeric(splits) || length(splits) != 1L || is.na(splits) ||

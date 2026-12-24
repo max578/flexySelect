@@ -1,7 +1,5 @@
 # The two decisions that are not the projection.
 #
-# Contract: SPEC_bayesian_selection_v5_2026-09-12.md section 6.2.
-#
 # `full` and `posterior_threshold` share the projection's return shape as far
 # as the shape is meaningful, and are explicit about the fields they cannot
 # fill. A decision object whose `chosen_terms` is populated by one route and
@@ -29,6 +27,7 @@
     chosen_vocabulary = "term",
     forced_terms = as.character(protected_terms %||% character(0)),
     chosen_size = length(candidate_terms %||% character(0)),
+    chosen_candidates = length(candidate_terms %||% character(0)),
     label = paste0(
       "the reference posterior under the joint shrinkage prior, with no ",
       "selection: every candidate is retained and shrunk"
@@ -69,7 +68,8 @@
                                         blocks,
                                         decision,
                                         candidate_terms = NULL,
-                                        protected_terms = NULL) {
+                                        protected_terms = NULL,
+                                        candidate_coefficients = NULL) {
   spec <- .fb_sel_decision_spec(decision)
   effect_size <- spec$effect_size
   if (!is.numeric(effect_size) || length(effect_size) != 1L ||
@@ -93,9 +93,15 @@
   }
 
   draws <- .fb_brms_draws_matrix(brmsfit)
-  coef_names <- unique(unlist(
-    lapply(blocks %||% list(), function(b) b$coef_names),
-    use.names = FALSE
+  # Every candidate is thresholded. One that no specification of the penalty
+  # names is in no block: it was fitted without shrinkage on its own scale,
+  # so the back-transformation leaves its draws as they are.
+  coef_names <- unique(c(
+    unlist(
+      lapply(blocks %||% list(), function(b) b$coef_names),
+      use.names = FALSE
+    ),
+    candidate_coefficients
   ))
   if (length(coef_names) == 0L) {
     stop(
@@ -104,7 +110,7 @@
       call. = FALSE
     )
   }
-  # Only the columns the blocks name, plus the intercept the
+  # Only the candidate columns, plus the intercept the
   # back-transformation moves with them.
   keep <- colnames(draws) %in% c(paste0("b_", coef_names), "b_Intercept")
   scaled <- .fb_pen_back_transform(draws[, keep, drop = FALSE], blocks)
@@ -127,6 +133,7 @@
     chosen_vocabulary = "coefficient",
     forced_terms = as.character(protected_terms %||% character(0)),
     chosen_size = sum(retained),
+    chosen_candidates = sum(retained),
     coefficients = data.frame(
       coefficient = names(probability),
       probability = unname(probability),

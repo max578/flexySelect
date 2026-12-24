@@ -936,8 +936,8 @@
 #
 # The column history `.fb_sel_glmnet_support_history()` writes is the finer
 # statement and it is kept; this is the same membership summed to the group,
-# because a group lasso's answer is about groups. The two statements
-# U-SEL-PATH separated are separated here too: `available` is whether the
+# because a group lasso's answer is about groups. Two statements
+# are kept apart, as in the column history: `available` is whether the
 # fold could estimate any member of the group at all, and `in_support` is
 # whether the group carried a non-zero coefficient at that point. A group no
 # fold could estimate is reported unavailable rather than never selected.

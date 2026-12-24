@@ -122,7 +122,8 @@ test_that("mirror_mds matches replications written out under one seed", {
 # 2.2 and 3.1) and its cutoff has no "+1" in the numerator, so at the sizes
 # a test can afford the DS estimate sits close to q: it is held to q plus
 # two standard errors. MDS, which the paper reports below DS (Section 4.1),
-# is held to q itself.
+# is held to q itself on this dense design. With few or no relevant columns
+# its rate is above q, which is why neither method claims control.
 empirical_fdr <- function(method, n, p, n_true, r2, ...) {
   fdp <- vapply(seq_len(50L), function(r) {
     sim <- fs_design(n = n, p = p, n_true = n_true, r2 = r2,
@@ -186,10 +187,14 @@ test_that("bad tuning values stop with a message naming the argument", {
   expect_error(fs_select(pr, mds, splits = "a"), "`splits`")
 })
 
-test_that("a constant column stops with a message", {
+test_that("a constant column is not selected and does not stop the method", {
+  skip_if_not_installed("glmnet")
   pr <- fs_design(n = 100L, p = 6L, n_true = 2L, seed = 1L)$problem
   pr$x[, 4L] <- 1
-  expect_error(fs_select(pr, .fs_method_mirror_ds()), "constant")
+  res <- fs_select(pr, .fs_method_mirror_ds(), seed = 1L)
+  expect_identical(res$status, "selected")
+  expect_false(4L %in% res$selected)
+  expect_identical(res$scores[4L], 0)
 })
 
 test_that("each mirror statistic runs on the declared family", {
@@ -208,9 +213,9 @@ test_that("each mirror statistic runs on the declared family", {
   }
 })
 
-test_that("only mirror_mds claims FDR control; both declare backend, route", {
+test_that("neither method claims FDR control; both declare backend, route", {
   expect_identical(.fs_method_mirror_ds()$controls, NA_character_)
-  expect_identical(.fs_method_mirror_mds()$controls, "FDR")
+  expect_identical(.fs_method_mirror_mds()$controls, NA_character_)
   for (m in list(.fs_method_mirror_ds(), .fs_method_mirror_mds())) {
     expect_identical(m$route, "whitened")
     expect_identical(m$carries, character(0L))

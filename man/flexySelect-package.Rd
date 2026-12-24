@@ -4,15 +4,73 @@
 \name{flexySelect-package}
 \alias{flexySelect}
 \alias{flexySelect-package}
-\title{flexySelect: penalised selection over flexyBayes mixed models}
+\title{flexySelect: select predictors and test selectors against a planted truth}
 \description{
-Selects among candidate fixed effects of a model fitted with flexyBayes:
-a penalised path on the design whitened by each fold's covariance
-(\code{\link[=fb_select]{fb_select()}}), the joint shrinkage priors it is declared with
-(\code{\link[=fb_penalty]{fb_penalty()}}), the resampling scheme it is scored on
-(\code{\link[=fb_resamples]{fb_resamples()}}) and the decision rule (\code{\link[=fb_decision]{fb_decision()}}). It reads the
-fit only through the extension API of flexyBayes.
+Selects predictors from a candidate set with many methods behind one
+interface, and tests the methods on data where the true predictors are
+known. Every function whose name starts with \code{fs_} works on a response and
+a matrix or data frame of candidates. The functions whose names start with
+\code{fb_} select fixed effects of a mixed model fitted with 'flexyBayes'.
 }
+\section{Selecting predictors}{
+
+\code{\link[=fs_problem]{fs_problem()}} holds a response and its candidate predictors, and
+\code{\link[=fs_select]{fs_select()}} runs one method on it. \code{\link[=fs_methods]{fs_methods()}} lists the methods, and
+\code{\link[=fs_method]{fs_method()}} wraps one of your own. \code{\link[=fs_stabilise]{fs_stabilise()}} repeats a method on
+subsamples and \code{\link[=fs_stability]{fs_stability()}} measures how much its selections agree.
+\code{\link[=fs_nested]{fs_nested()}} chooses the number of predictors by an information
+criterion, and \code{\link[=fs_lift]{fs_lift()}} carries a Gaussian method to binomial and count
+responses.
+}
+
+\section{Data with a known truth}{
+
+\code{\link[=fs_design]{fs_design()}} simulates predictors and a response, \code{\link[=fs_implant]{fs_implant()}} plants
+effects into your own data, and \code{\link[=fs_plant]{fs_plant()}} plants a treatment effect.
+\code{\link[=fs_score]{fs_score()}} compares a selection with the truth, and \code{\link[=fs_benchmark]{fs_benchmark()}}
+runs several methods on the same simulations. \link{fs_planting} says which
+generator suits which question.
+}
+
+\section{Simulation studies}{
+
+\code{\link[=fs_grid]{fs_grid()}} crosses settings, \code{\link[=fs_study]{fs_study()}} writes the plan of a study and
+\code{\link[=fs_run]{fs_run()}} runs it. \code{\link[=fs_ademp]{fs_ademp()}} summarises the results.
+}
+
+\section{Choosing controls for a causal effect}{
+
+\code{\link[=fs_regime]{fs_regime()}} builds a linear model from a causal graph, \code{\link[=fs_regimes]{fs_regimes()}}
+lists the published examples, and \code{\link[=fs_adjustment]{fs_adjustment()}} gives the bias and
+the standard error of each set of controls. \code{\link[=fs_effect]{fs_effect()}} estimates a
+planted effect given a selection, and \code{\link[=fs_effect_ademp]{fs_effect_ademp()}} summarises its
+performance.
+}
+
+\section{Fixed effects of a mixed model}{
+
+\code{\link[=fb_select]{fb_select()}} chooses among candidate fixed effects of a model fitted with
+'flexyBayes', which stay beside the fixed effects already in it.
+\code{\link[=fb_penalty]{fb_penalty()}} states the shrinkage prior on the candidates,
+\code{\link[=fb_resamples]{fb_resamples()}} the folds they are scored on, and \code{\link[=fb_decision]{fb_decision()}} the
+rule that chooses.
+}
+
+\section{Stability}{
+
+The package is experimental, and a function, an argument or a default can
+change between minor versions. \code{NEWS.md} lists every such change under
+"Changed behaviour". Methods whose \code{maturity} in \code{\link[=fs_methods]{fs_methods()}} is
+\code{"experimental"} can also be withdrawn.
+}
+
+\section{Vignettes}{
+
+\code{browseVignettes("flexySelect")} lists worked examples of selecting for a
+mixed model, of testing selectors on a field trial's design, and of
+choosing controls for a treatment effect.
+}
+
 \seealso{
 Useful links:
 \itemize{

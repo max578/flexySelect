@@ -15,12 +15,24 @@ run only when asked for by name.}
 A data frame with one row per method and columns \code{id}, \code{name},
 \code{route}, \code{families} (comma-separated), \code{output}, \code{backend}
 (comma-separated, empty for none), \code{protects} (whether it keeps a
-problem's protected columns), \code{maturity} and \code{available} (whether
-every backend package is installed).
+problem's protected columns), \code{maturity}, \code{available} (whether
+every backend package is installed), \code{controls} (the error rate the
+method claims to control, \code{NA} for none) and \code{tuning} (its tuning
+values and their defaults, empty for none).
 }
 \description{
 Lists the registry: every method \code{\link[=fs_select]{fs_select()}} and \code{\link[=fs_benchmark]{fs_benchmark()}} can
 be given by its identifier.
+}
+\details{
+The \code{tuning} column gives the names and defaults of the values that
+\code{\link[=fs_select]{fs_select()}} takes in \code{...}. A selection or stopping rule is one of them
+where the method has a choice, for example \code{rule = "1se"} for the
+one-standard-error rule. The \code{controls} column gives the error rate a
+method claims to control, at the target its tuning states: \code{"FDR"} is the
+false-discovery rate and \code{"PFER"} the expected number of false
+selections. The claim is that of the method's source under its own
+assumptions.
 }
 \examples{
 \donttest{

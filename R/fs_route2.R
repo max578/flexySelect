@@ -132,7 +132,10 @@
   }
 
   # Folds by whole group when the problem has groups ---------------------------
-  d <- data.frame(y = problem$y, x, check.names = FALSE)
+  # The two parts of the elastic net scale differently with the response, so
+  # its solution depends on the unit of `y`; the other penalties' do not.
+  y_scale <- if (family == "elastic_net") .fs_d_y_scale(problem) else 1
+  d <- data.frame(y = problem$y / y_scale, x, check.names = FALSE)
   protected <- ~1
   if (!is.null(problem$protect)) {
     kept <- paste0(".p", seq_len(ncol(problem$protect)))
@@ -187,7 +190,7 @@
     selected = which(scores > 0),
     scores = scores,
     score_type = "ranking",
-    estimates = unname(as.numeric(est)),
+    estimates = unname(as.numeric(est)) * y_scale,
     path = support_path
   )
 }

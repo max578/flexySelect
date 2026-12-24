@@ -12,7 +12,8 @@ outcome from \code{n}, \code{p}, the correlation of the predictors, the number o
 true predictors and their share of variance.
 \item \strong{Which selector to trust on your own data.} \code{\link[=fs_implant]{fs_implant()}} keeps your
 predictors (a matrix or a data frame) and simulates a new outcome with
-the mean and variance of your outcome \code{y}. Give \code{n_true} and \code{r2}, or
+the mean and variance of your outcome \code{y}, the prevalence of a binary
+\code{y}, or about the mean of a count. Give \code{n_true} and \code{r2}, or
 name the coefficients in \code{beta}.
 \item \strong{Which controls to keep for a treatment effect.} \code{\link[=fs_plant]{fs_plant()}} plants
 a treatment effect in your data. With a causal graph from

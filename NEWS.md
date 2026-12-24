@@ -1,7 +1,164 @@
-# flexySelect (development version)
+# flexySelect 0.5.0
 
-* Attaching the package prints a message: this is a development release, all
-  exports are experimental, and it is not on CRAN.
+Several results were wrong and are corrected. Results from the functions
+named below can differ from those of 0.4.1.
+
+## Fixed
+
+Simulated truth and scoring:
+
+* `fs_implant()` and `fs_plant()` refuse a `seed` under which the noise is a
+  copy of a column of `x`. This happens when `x` was drawn under the same
+  seed.
+* `fs_implant()` warns when the true predictors differ more than tenfold in
+  standard deviation, because effects are sized per unit of each column. The
+  remedy is `scale(x)`. `summary()` gives the variance share of each term.
+* `fs_score()`, `fs_effect()`, `fs_problem()`, `fs_design()` and
+  `fs_implant()` refuse more kinds of malformed input, and name the argument.
+  `fs_score()` and `fs_effect()` take the result of `fs_select()` directly.
+
+Causal effects:
+
+* `fs_adjustment()` marks the valid set with the smallest variance as optimal
+  when the graph has no path from the treatment to the outcome. It marked the
+  empty set, which was not valid.
+* When a sample is selected on a node (preset `"cinelli_15"`), the valid sets
+  hold together with that node. The empty set was used before.
+* With more controls than `max_controls`, `fs_adjustment()` gives `NA` where
+  it did not determine the optimal set, and `fs_run()` declines that arm.
+* `fs_effect()` stops when the covariates determine the treatment or leave no
+  residual degrees of freedom. `fs_effect_ademp()` reports one row per planted
+  value, where it pooled different values.
+* `fs_plant()` refuses `r2_group` above zero without `groups`.
+
+Selection methods:
+
+* `sparsegl` penalises the stated blocks when their columns are not adjacent.
+* `slope` chooses its penalty by the deviance for binomial and Poisson
+  responses. It often selected nothing before.
+* `marginal_bh` holds its false discovery rate for Poisson responses when
+  other predictors also act on the count.
+* `glmm_lasso` scores each penalty by the BIC of a refitted mixed model. It
+  selected columns from data without signal.
+* `buildmer_step` keeps strong columns when the group variance is estimated
+  at zero.
+* `mcp`, `scad`, `group_mcp` and `group_scad` return the coefficients of the
+  chosen penalty when the backend skips points of its error curve.
+* Selections by `sis`, `l0_learn`, `adaptive_lasso`, `elastic_net`,
+  `ss_lasso`, `sparse_vb`, `varbvs`, `vgate`, `lassonet`, `glmm_lasso`,
+  `bayes_b`, `bayes_c` and `spike_slab` no longer depend on the unit or origin
+  of the data. With a yield in kg/ha, `sis` could keep every column. Rule `"savs"` is applied to standardised data.
+* Constant columns, and problems with too few columns for a method, no longer
+  stop with a backend error. More methods report `converged`.
+
+`fb_select()`:
+
+* `tidy()` reports the selected columns of a factor or an interaction as
+  retained, and finds the estimates of coefficients that brms renames.
+* The penalised optimiser keeps column names that contain a comma, honours
+  `fb_penalty(scaling = "none")`, and accepts `term(x) ~ none()`.
+* `fb_decision(rule = "tolerance")` allows a loss up to the minimum plus
+  `tolerance`. It multiplied the minimum before.
+* `plan = TRUE` never runs the analysis, and `budget` is checked first.
+* A base without an intercept, such as `y ~ 0 + z`, keeps none in any fold or
+  refit. Its candidates are scaled and not centred, and a first candidate
+  factor has a coefficient for every level.
+* `covariance = "reml_plugin"` scores the full benchmark model under variances
+  estimated with its candidates. They were estimated without them, which
+  understated the gain in `nlpd` from strong candidates.
+* `rmse` is a root mean squared error. It was a mean over units of each unit's
+  own root, which with row folds is the mean absolute error.
+* The projection is cross-validated on the folds `fb_resamples()` declares.
+  Rows were split at random, so held-out sites were partly seen in training.
+* The Bayesian workflow reports the right coefficients when a candidate is
+  also part of another term, such as `x1` beside `x1:x2` or `I(x1^2)`.
+* The projection search reaches every candidate when the base has a random
+  slope. `"posterior_threshold"` judges a candidate no penalty names.
+* Rows with a missing response are left out by the Bayesian workflow. One such
+  row made every score `NA`. A missing value in a candidate, or a row without
+  a unit, is refused by row. The projection refuses a missing response before
+  it fits.
+* Candidates are coded beside the base's own terms on every route. With a base
+  `y ~ g` and candidates `f + f:g`, the penalised path left a column
+  unpenalised.
+* A base with a residual variance per section is refused where the folds would
+  use one variance.
+* Stratified folds number `v` and differ by at most one unit.
+* The intercept of a penalised path is on the scale of the data, as its slopes
+  are.
+* The plan and `budget` count every fit the call makes.
+
+Wrappers and studies:
+
+* `fs_nested()` does not choose a refit with as many coefficients as rows. With
+  50 rows and 100 columns it returned 49 columns. Its fold-based criteria order
+  the columns again inside each fold.
+* `fs_nested()` can wrap a method that has a tuning value named `gamma`, and
+  records its grid of mixing values as `alpha`.
+* `fs_stabilise()` declines where its base method would.
+* A plan's hash sees the method inside a wrapper, and is the same for `60` and
+  `60L`. A study is no longer resumed from another one's results.
+* One seed gives one result whatever `RNGkind()` the caller uses. Results under
+  R's default generator are unchanged.
+* One method's missing score, or one data set that cannot be drawn, is recorded
+  as an error or `"failed"` and the rest of the study runs.
+* `fs_run()` reports fits that did not converge, in `status`, `cells` and
+  print.
+* `fs_study()` refuses a method named as one of its reference arms when
+  `target = "effect"`.
+* `fs_accept()` compares sides of different sizes with splits in the same
+  ratio. With 20 predictors, 60 real rows and a sound clone of 300 it rejected
+  53% of clones at level 0.05, and now rejects 8%.
+* `fs_accept()` leaves a column out of the comparison of moments, with a
+  warning, when some splits of the real data hold one value of it.
+* `fs_transfer()` keeps groups, slopes, relationship matrix and protected
+  columns in every run. Its threshold comes from splits in the ratio of the
+  two sides. With 60 real rows and a sound clone of 300, or the reverse, it
+  rejected 20% of clones at level 0.05, and now rejects 12% and 3% (standard
+  errors 4% and 2%).
+* `fs_select()` declines a problem whose candidate columns are all constant.
+
+## Changed behaviour
+
+* `fs_implant()` with a binomial `y` keeps the prevalence of `y`.
+* `fs_score()` gives `f1` 0 when nothing is selected although true predictors
+  exist, and `mcc` 0 when nothing or everything is selected. Both were
+  missing. A selected proxy counts as a false positive under
+  `proxy_rule = "causal"`. With a weak tail, `fdp`, `precision` and `f1` are
+  missing.
+* `fs_implant()` never makes a constant column a true predictor, and leaves
+  columns that are constant within groups out of scoring in mode `"null"`.
+  Names of columns made from a data frame have no backticks.
+* `mirror_mds` no longer declares false discovery rate control. See
+  `KNOWN_ISSUES.md` for the measured rates.
+* `marginal_bh` uses the score test for binomial and Poisson responses. Its
+  scores change, and Gaussian results do not.
+* `lassonet` returns no `estimates`, `glmm_lasso` needs 'lme4', and the
+  methods that now standardise give slightly different numbers.
+  `glinternet` reports each slope at the mean of the other columns.
+* `fs_effect()` with two outcomes returns three more columns:
+  `resid_outcomes`, `resid_cor` and `rho`.
+* `print()` and `glance()` of a penalised optimiser run give the loss of the
+  chosen point. `tidy()` gains `folds_selected`.
+* The package needs R 4.2.0 or later, as its import 'S7' does.
+* Attaching a development version prints a message that all exports are
+  experimental. A release prints nothing.
+* A checkpoint directory of `fs_run()` made by an earlier version cannot be
+  resumed. Start a new directory.
+* Under `covariance = "base_model"`, a base with a `vm()`, `ped()` or
+  single-trial autoregressive term needs `prediction = "known_cluster"`.
+* A numeric candidate that another term reads keeps its own scale on the
+  Bayesian workflow, and so does its prior. A horseshoe or R2D2 prior over it
+  is refused.
+* Penalties tuned on `rmse`, projection results and stratified folds can
+  change. `fb_select()` warns when there are fewer units than folds.
+* `fs_nested()` offers sizes up to about half the number of rows, and runs the
+  base method once more per fold.
+* The statistic `outcome_fit` of `fs_accept()` uses adjusted shares of
+  variance.
+* New columns: `chosen_candidates` in `glance()`, `controls` and `tuning` in
+  `fs_methods()`, `converged` and `n_warnings` in the `status` of `fs_run()`,
+  and `not_converged` in its `cells`.
 
 # flexySelect 0.4.1
 

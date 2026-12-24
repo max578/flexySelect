@@ -1,10 +1,6 @@
 # select_plan.R: fb_select(plan = TRUE), the plan of a selection without
-# fitting.
-
-#
-# Contract: SPEC_bayesian_selection_v5_2026-09-12.md section 4.5 -- "fb_plan()
-# reports the prior route and the projection structure verdict before
-# anything runs, so a refusal is visible at plan time."
+# fitting: the prior route and the projection structure verdict, reported
+# before anything runs, so that a refusal is visible at plan time.
 #
 # `fb_select(..., plan = TRUE)` lands here. Everything it reports is derived
 # from the parsed model, the resolved prior blocks and the executed structure
@@ -30,19 +26,40 @@
                                stability = NULL,
                                covariance = NA_character_,
                                ablation = NULL,
-                               path_grid = NULL) {
+                               path_grid = NULL,
+                               extra_fits = 0L) {
   n_folds <- if (is.null(resamples)) {
     NA_integer_
-  } else if (identical(resamples$scheme, "explicit")) {
-    length(unique(resamples$fold_id))
   } else {
-    as.integer(resamples$v) * as.integer(resamples$repeats)
+    .fb_sel_n_folds(resamples, base$data)
   }
   per_fit <- .fb_select_base_seconds(base)
+  # The whole-sample reference model is fitted only on the Bayesian route
+  # with a prior. The base is already fitted and is not counted.
+  bayes <- identical(axes$workflow, "bayes")
+  reference_fits <- if (bayes && length(blocks) > 0L) 1L else 0L
   n_fits <- if (is.na(n_folds)) {
     NA_integer_
   } else {
-    as.integer(n_folds) * as.integer(fits_per_fold) + 1L
+    as.integer(n_folds) * as.integer(fits_per_fold) + reference_fits +
+      as.integer(extra_fits)
+  }
+  cost_note <- if (bayes) {
+    paste0(
+      "the per-fit figure is the base model's own recorded wall time; the ",
+      "reference model carries a wider fixed part and a shrinkage prior, ",
+      "so this is a floor"
+    )
+  } else if (identical(n_fits, 0L)) {
+    paste0(
+      "no engine model is fitted: each fold is solved in closed form or by ",
+      "the penalised optimiser, and that time is not estimated"
+    )
+  } else {
+    paste0(
+      "the per-fit figure is the base model's own recorded wall time; the ",
+      "folds' closed-form and penalised solves are not counted"
+    )
   }
 
   routes <- vapply(blocks %||% list(), function(b) b$route, character(1L))
@@ -110,11 +127,7 @@
       n_fits = n_fits,
       seconds = if (is.na(n_fits)) NA_real_ else per_fit * n_fits,
       source = "base_model_run_time",
-      note = paste0(
-        "the per-fit figure is the base model's own recorded wall time; the ",
-        "reference model carries a wider fixed part and a shrinkage prior, ",
-        "so this is a floor"
-      )
+      note = cost_note
     ),
     # Subsample stability of the penalised path, where one runs: the
     # declared settings and the count of penalised fits they cost beside the
@@ -157,7 +170,7 @@
 #' @export
 print.fb_select_plan <- function(x, ...) {
   s <- x$selection
-  cat("== flexyBayes selection plan ", strrep("=", 28), "\n", sep = "")
+  cat("== flexySelect selection plan ", strrep("=", 27), "\n", sep = "")
   .fb_print_structure_gate(s$structure_gate)
   cat("  Workflow:     ", s$workflow, "\n", sep = "")
   cat("  Provider:     ", s$provider, "\n", sep = "")

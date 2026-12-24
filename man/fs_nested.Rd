@@ -24,12 +24,16 @@ fs_nested(
 \item{alpha}{Optional numeric vector of elastic-net mixing values in
 \verb{(0, 1]}, one base run per value. \code{NULL} runs the base method once.}
 
-\item{max_size}{Largest number of columns in a candidate.}
+\item{max_size}{Largest number of columns in a candidate. The cap set by
+the number of rows (see Details) holds whatever its value.}
 
 \item{cv_folds}{Number of folds for \code{"cv_min"}, \code{"cv_1se"} and
 \code{"size_stability"}.}
 
-\item{gamma}{Weight of the model-space term of \code{"ebic"}, at least 0.}
+\item{gamma}{Weight of the model-space term of \code{"ebic"}, at least 0. It is
+the wrapped method's tuning value \code{gamma}, or \code{ebic_gamma} when the base
+method has a \code{gamma} of its own (as \code{mcp} and \code{scad} do), which then
+keeps its name.}
 }
 \value{
 An object of class \code{fs_method}, with identifier
@@ -54,7 +58,9 @@ path nor scores is declined.
 With \code{alpha} given, the base method is run once per mixing value (it
 must have an \code{alpha} tuning parameter), the candidates of all runs are
 pooled, a support met under several values is refitted once, and the
-criterion chooses across the pool.
+criterion chooses across the pool. The grid is the wrapped method's
+\code{alpha} tuning value, so it is recorded with the result and \code{alpha} given
+to \code{\link[=fs_select]{fs_select()}} replaces it.
 
 Refits: \code{stats::lm()} or \code{stats::glm()} without random effects;
 \code{lme4::lmer(REML = FALSE)} or \code{lme4::glmer()} with grouped intercepts (and
@@ -67,40 +73,63 @@ chosen.
 
 The first candidate is the intercept-only model (with the problem's
 random structure), so a design with no signal can return the empty set.
-Candidates stop at \code{min(max_size, n - 1 - r)} columns, with \code{r} the number
-of random-effect variance and covariance parameters; a problem whose cap
-is below zero leaves no candidate, not even the intercept-only model, and
-is declined.
+Candidates stop at \code{min(max_size, floor((n - 1 - r) / 2))} columns, with
+\code{n} the number of rows refitted (the training rows of the smallest fold
+for the criteria that use folds) and \code{r} the number of random-effect
+variance and covariance parameters. A refit so has at least as many
+residual degrees of freedom as columns. Close to \code{n} columns the residual
+variance goes to zero and the likelihood to infinity, and any information
+criterion would choose the largest refit. A problem whose cap is below
+zero leaves no candidate, not even the intercept-only model, and is
+declined. Where the cap removed candidates and the criterion chooses the
+largest one left, the curve was still falling at the cap: the run warns,
+and the size is that of the cap and not a choice of the criterion. This is
+common with \code{"aic"} when the columns are as many as the rows, and with
+\code{"bic"} after an ordering that is itself fitted to the response, such as
+forward selection; \code{"ebic"} is the criterion for such designs.
 
 Criteria, by \code{maturity}:
 \itemize{
 \item established: \code{"aic"}; \code{"bic"}, whose sample size is the number of rows
 (as \code{stats::BIC()} of an lme4 fit); \code{"ebic"}, the extended BIC of Chen
-and Chen (2008) with weight \code{gamma} on \code{log(choose(p, k))}, the
+and Chen (2008) with weight \code{gamma} on \code{2 * log(choose(p, k))}, the
 choice when the number of columns is near or above the number of rows;
 \code{"caic"}, the corrected conditional AIC of Greven and Kneib (2010)
 from \code{cAIC4::cAIC()}, for Gaussian, Poisson and Bernoulli responses
 (it refits once per observation for the last two, and is slow), equal
 to \code{"aic"} for a refit without random effects; \code{"cv_min"} and
-\code{"cv_1se"}, the K-fold cross-validated deviance of the refit (folds by
+\code{"cv_1se"}, the K-fold cross-validated deviance (folds by
 whole groups when the problem has groups, predictions at population
 level) at its minimum and under the one-standard-error rule.
 \item experimental: \code{"size_stability"}, the candidate of the size the BIC
-chooses most often across the K folds; \code{"alpha_agreement"}, the
+chooses most often across the training rows of the K folds;
+\code{"alpha_agreement"}, the
 support the BIC chooses under the most mixing values of \code{alpha}.
 }
 
 A method wrapped with an experimental criterion is experimental.
 
-The criterion values of the refits ignore that the ordering was chosen
-from the same data. They choose a model; they are not a test of one.
+The three criteria that use folds run the base method again on the
+training rows of each fold, so the held-out rows take no part in the
+ordering they judge. A candidate of \code{k} columns is judged in a fold by the
+largest nested set of that fold with at most \code{k} columns, and a support
+that several mixing values give by the best of them. The base method runs
+\code{1 + cv_folds} times per mixing value. Where it stops with an error on the
+training rows of a fold, the wrapped method declines.
+
+The information criteria ignore that the ordering was chosen from the
+same data, and the cross-validated deviance of the chosen candidate is the
+smallest of several. The values choose a model; they are not a test of
+one, nor an estimate of its error on new data.
 
 Scores are the inverse entry rank (\code{1} for the first entry, \code{1 / 2} for
 the second, \code{0} for a column that never enters), so the ordering is scored
 on its own. Estimates are the coefficients of the chosen refit, on the
 linear-predictor scale. The run also returns, under \code{nested}, the
-criterion curve, the chosen size, the counts of exits, joint entries and
-refits that did not converge, and the sample size the BIC used.
+criterion curve, the chosen size, the size cap (\code{size_cap}) and whether
+the choice sits at it with larger candidates removed (\code{at_cap}), the
+counts of exits, joint entries and refits that did not converge, and the
+sample size the BIC used.
 }
 \examples{
 sim <- fs_design(n = 150L, p = 12L, n_true = 3L, r2 = 0.5, seed = 1L)

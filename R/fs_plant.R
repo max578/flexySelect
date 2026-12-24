@@ -35,7 +35,10 @@
 #'   * `"none"`: \eqn{f(u) = 0}.
 #'
 #' Every shape is 0 at the lowest dose and at most 1, so `effect` is the
-#' largest gain over the lowest dose. A factor with more than two levels is
+#' largest gain of the curve over the lowest dose. `"optimum"` reaches it at
+#' 60% of the range only: when no dose lies there, the largest planted
+#' contrast is smaller, and `truth$causal$contrast` states it. A factor with
+#' more than two levels is
 #' declined: in a null clone its codes are a random permutation and carry
 #' no order.
 #'
@@ -84,9 +87,14 @@
 #'   the data frame `x`, which is then left out of the predictors. Taken from
 #'   `x` when `x` is an `fs_clone_data`.
 #' @param r2_group Share of the outcome variance between groups, in \[0, 1).
+#'   Above zero it needs `groups`.
 #' @param rho Correlation of the two outcomes' residuals. Zero for one
 #'   outcome.
 #' @param seed Integer seed. The caller's random-number state is put back.
+#'   Use a seed other than the one `x` or `treatment` was drawn under:
+#'   under the same seed the outcome's noise can be a copy of a predictor. A
+#'   draw whose noise repeats a column of `x`, or a numeric treatment, is
+#'   refused.
 #' @param regime An `fs_regime`, or the name of a preset of [fs_regimes()],
 #'   to draw every node of. The other arguments except `n` and `seed` are
 #'   then left at their defaults.
@@ -101,6 +109,7 @@
 #'   [fs_effect_ademp()] summarises the estimates over replicates.
 #'
 #' @examples
+#' set.seed(100L)
 #' x <- matrix(stats::rnorm(400L), ncol = 2L)
 #' dose <- rep(c(0, 40, 80, 120), each = 50L)
 #' sim <- fs_plant(x, dose, effect = c(yield = 0.5, protein = 0.3),
@@ -185,7 +194,8 @@ fs_plant <- function(
       "value per row of `x`.")
   }
   shape <- if (missing(shape)) "rise" else shape
-  plan <- .fs_plant_plan(treatment, effect, shape, r2_group, rho)
+  plan <- .fs_plant_plan(treatment, effect, shape, r2_group, rho,
+    has_groups = !is.null(groups))
   if (is.null(colnames(x))) {
     colnames(x) <- paste0("x", seq_len(ncol(x)))
   }
@@ -201,6 +211,7 @@ fs_plant <- function(
   mu <- matrix(mu, nrow = n)
   y <- .fb_sel_with_seed(seed, {
     e <- matrix(stats::rnorm(n * k), nrow = n)
+    .check_fs_plant_noise(e, x, treatment)
     if (k == 2L) {
       e[, 2L] <- rho * e[, 1L] + sqrt(1 - rho^2) * e[, 2L]
     }
@@ -266,7 +277,8 @@ fs_plant <- function(
 #' Check the treatment and the effect grid of fs_plant(); return the plan
 #' @noRd
 #' @keywords internal
-.fs_plant_plan <- function(treatment, effect, shape, r2_group, rho) {
+.fs_plant_plan <- function(treatment, effect, shape, r2_group, rho,
+                           has_groups) {
   invalid <- function(msg) {
     stop(.fb_refusal_condition("causal_effect_grid_invalid",
       paste0("fs_plant(): ", msg)))
@@ -291,6 +303,10 @@ fs_plant <- function(
   if (!is.numeric(r2_group) || length(r2_group) != 1L || is.na(r2_group) ||
       r2_group < 0 || r2_group >= 1) {
     invalid("`r2_group` must be one number in [0, 1).")
+  }
+  if (r2_group > 0 && !has_groups) {
+    invalid(paste0("`r2_group` above zero needs `groups`. Give `groups`, ",
+      "one value per row of `x`, or set `r2_group = 0`."))
   }
   if (!is.numeric(rho) || length(rho) != 1L || is.na(rho) ||
       abs(rho) >= 1 || (k == 1L && rho != 0)) {
@@ -321,6 +337,32 @@ fs_plant <- function(
   }
   list(effect = unname(effect), outcomes = outcomes, shape = shape,
     levels = as.character(values), level_u = level_u, u = u, dose = dose)
+}
+
+
+#' Refuse noise that repeats a predictor or a numeric treatment
+#'
+#' A generator started at the seed the data were drawn under returns the
+#' same normal values. Fewer than 10 rows are not checked: a correlation of
+#' 0.999 can arise there by chance.
+#' @noRd
+#' @keywords internal
+.check_fs_plant_noise <- function(e, x, treatment) {
+  if (nrow(x) < 10L) {
+    return(invisible(TRUE))
+  }
+  if (is.numeric(treatment)) {
+    x <- cbind(x, "the treatment" = treatment)
+  }
+  # A constant column has no correlation and cannot repeat the noise.
+  r <- suppressWarnings(stats::cor(x, e))
+  same <- which(rowSums(abs(r) > 0.999, na.rm = TRUE) > 0)
+  if (length(same)) {
+    stop(call. = FALSE, "fs_plant(): the noise drawn under `seed` repeats ",
+      paste(colnames(x)[same], collapse = ", "), ", which was drawn under ",
+      "the same seed. Give another `seed`.")
+  }
+  invisible(TRUE)
 }
 
 
@@ -375,8 +417,11 @@ fs_plant <- function(
     beta = beta,
     intercept = 0,
     variance = list(residual = r$resid[[r$outcome]]),
-    spec = list(mode = "regime", regime = r$name %||% "graph", n = n,
-      seed = seed),
+    spec = c(
+      list(mode = "regime", regime = r$name %||% "graph", coef = r$coef),
+      if (length(r$latent)) list(latent = r$latent),
+      list(n = n, seed = seed)
+    ),
     eta = unname(eta)
   )
   truth$causal <- list(

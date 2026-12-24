@@ -59,7 +59,10 @@
 #' (`"threshold"`), or the indicator that exactly one does (`"xor"`). Each
 #' term is standardised over the drawn rows. A product or exclusive-or pair
 #' whose members are not true predictors carries no marginal signal, so the
-#' two columns are invisible one at a time and strong together.
+#' two columns are invisible one at a time and strong together. A member
+#' that is not a true predictor is outside `support`, and [fs_score()] counts
+#' it as a false positive when it is selected, beside the credit it gives in
+#' `member_tpr`.
 #'
 #' **Signal.** Signal is stated as shares of latent variance. With latent
 #' residual variance \eqn{\sigma^2_e} for the family, the total is
@@ -74,9 +77,11 @@
 #' count of about `count_mean`.
 #'
 #' **Random structure.** Group intercepts have population variance
-#' \eqn{r^2_g T}. A random slope on column `slope` across the same groups has
-#' population variance \eqn{r^2_{slope} T}, given the drawn values of that
-#' column. A relationship background is drawn from a normal distribution with
+#' \eqn{r^2_g T}. A random slope on column `slope` across the same groups
+#' contributes population variance \eqn{r^2_{slope} T} to the linear
+#' predictor, given the drawn values \eqn{x} of that column. The slopes
+#' themselves have variance \eqn{r^2_{slope} T / m}, with \eqn{m} the mean of
+#' \eqn{x^2}. A relationship background is drawn from a normal distribution with
 #' covariance proportional to `relmat`, scaled to give variance \eqn{r^2_{rel}
 #' T} at the mean of its diagonal. With `relmat = "linear"` the matrix is the
 #' cross-product of the centred candidate columns, which for marker columns
@@ -245,17 +250,18 @@ fs_design <- function(
     tail = !missing(tail))
   scale_given <- !missing(scale)
   intercept_given <- !missing(intercept)
-  predictors <- match.arg(predictors)
-  support <- match.arg(support)
-  effects <- match.arg(effects)
-  signs <- match.arg(signs)
-  heredity <- match.arg(heredity)
-  pair_form <- match.arg(pair_form)
-  family <- match.arg(family)
+  predictors <- .fs_match_arg(predictors)
+  support <- .fs_match_arg(support)
+  effects <- .fs_match_arg(effects)
+  signs <- .fs_match_arg(signs)
+  heredity <- .fs_match_arg(heredity)
+  pair_form <- .fs_match_arg(pair_form)
+  family <- .fs_match_arg(family)
+  .fs_check_flag(markers, "markers")
   if (missing(seed)) {
     stop(call. = FALSE, "`seed` must be supplied, so that the draw repeats.")
   }
-  scale <- match.arg(scale)
+  scale <- .fs_match_arg(scale)
   stated <- !is.null(beta)
   if (stated) {
     .fs_refuse_with_beta(given, "fs_design()")
@@ -266,8 +272,10 @@ fs_design <- function(
       "`beta`, or drop `scale`.")
   }
   .check_fs_design_sizes(n, p, n_true, block_size, n_groups, n_pairs, seed)
-  shares <- c(fixed = r2, pair = r2_pair, group = r2_group,
+  shares <- list(fixed = r2, pair = r2_pair, group = r2_group,
     slope = r2_slope, relmat = r2_relmat)
+  .check_fs_design_shares(shares)
+  shares <- unlist(shares)
   .check_fs_design_signal(shares, n_true, n_pairs, n_groups, slope, relmat)
   .check_fs_design_law(predictors, rho, p, sigma, maf, n_factors, bandwidth)
   .check_fs_design_effects(tail, support)
@@ -298,7 +306,7 @@ fs_design <- function(
     r2_group = r2_group, slope = slope, r2_slope = r2_slope,
     relmat = relmat, r2_relmat = r2_relmat, intercept = intercept,
     count_mean = count_mean, theta = theta, seed = seed,
-    rng_kind = RNGkind()
+    rng_kind = .fb_sel_with_seed(seed, RNGkind())
   )
   if (stated) {
     spec[c("n_true", "support", "effects", "signs", "tail", "r2")] <- NULL
@@ -445,12 +453,45 @@ fs_design <- function(
 
 # Argument checks ------------------------------------------------------------
 
-#' TRUE when v is one whole number at or above lower
+#' TRUE when v is one whole number from lower to the largest integer
 #' @noRd
 #' @keywords internal
 .fs_is_count <- function(v, lower) {
   is.numeric(v) && length(v) == 1L && !is.na(v) && v == round(v) &&
-    v >= lower
+    v >= lower && v <= .Machine$integer.max
+}
+
+
+#' match.arg() for an argument of the calling function, refused by its name
+#' @noRd
+#' @keywords internal
+.fs_match_arg <- function(value) {
+  arg <- deparse(substitute(value))
+  choices <- eval(formals(sys.function(sys.parent()))[[arg]])
+  if (is.null(value) || identical(value, choices)) {
+    return(choices[[1L]])
+  }
+  hit <- if (is.character(value) && length(value) == 1L) {
+    pmatch(value, choices, nomatch = 0L)
+  } else {
+    0L
+  }
+  if (hit == 0L) {
+    stop(call. = FALSE, "`", arg, "` must be one of ",
+      paste0("\"", choices, "\"", collapse = ", "), ".")
+  }
+  choices[[hit]]
+}
+
+
+#' Check a TRUE or FALSE argument
+#' @noRd
+#' @keywords internal
+.fs_check_flag <- function(value, arg) {
+  if (!is.logical(value) || length(value) != 1L || is.na(value)) {
+    stop(call. = FALSE, "`", arg, "` must be TRUE or FALSE.")
+  }
+  invisible(TRUE)
 }
 
 
@@ -592,7 +633,8 @@ fs_design <- function(
     stop(call. = FALSE, "`n` must be at least 2 and `p` at least 1.")
   }
   if (!.fs_is_count(n_true, 0L) || n_true > p) {
-    stop(call. = FALSE, "`n_true` must be a whole number from 0 to `p`.")
+    stop(call. = FALSE, "`n_true` must be a whole number from 0 to `p` (",
+      p, "). Its default is 5.")
   }
   if (!.fs_is_count(block_size, 1L)) {
     stop(call. = FALSE, "`block_size` must be a positive whole number.")
@@ -610,7 +652,22 @@ fs_design <- function(
 }
 
 
-#' Check the variance shares of an fs_design() call
+#' Check that each variance share is one number in [0, 1)
+#' @noRd
+#' @keywords internal
+.check_fs_design_shares <- function(shares) {
+  ok <- vapply(shares, function(v) {
+    is.numeric(v) && length(v) == 1L && !is.na(v) && v >= 0 && v < 1
+  }, logical(1L))
+  if (!all(ok)) {
+    stop(call. = FALSE, "`r2`, `r2_pair`, `r2_group`, `r2_slope` and ",
+      "`r2_relmat` must each be one number in [0, 1).")
+  }
+  invisible(TRUE)
+}
+
+
+#' Check the variance shares of an fs_design() call against its parts
 #' @noRd
 #' @keywords internal
 .check_fs_design_signal <- function(
@@ -621,10 +678,7 @@ fs_design <- function(
   slope,
   relmat
 ) {
-  ok <- vapply(shares, function(v) {
-    is.numeric(v) && length(v) == 1L && !is.na(v) && v >= 0 && v < 1
-  }, logical(1L))
-  if (!all(ok) || sum(shares) >= 1) {
+  if (sum(shares) >= 1) {
     stop(call. = FALSE, "`r2`, `r2_pair`, `r2_group`, `r2_slope` and ",
       "`r2_relmat` must be in [0, 1) and sum to less than 1.")
   }
@@ -681,10 +735,14 @@ fs_design <- function(
     stop(call. = FALSE, "`bandwidth` must be a whole number from 0.")
   }
   if (predictors == "user") {
-    if (!is.matrix(sigma) || !all(dim(sigma) == p) ||
-        !isSymmetric(unname(sigma)) || any(abs(diag(sigma) - 1) > 1e-8)) {
+    if (!is.matrix(sigma) || !is.numeric(sigma) || anyNA(sigma) ||
+        !all(dim(sigma) == p) || !isSymmetric(unname(sigma)) ||
+        any(abs(diag(sigma) - 1) > 1e-8)) {
       stop(call. = FALSE,
         "`sigma` must be a symmetric `p` by `p` matrix with unit diagonal.")
+    }
+    if (is.null(tryCatch(chol(sigma), error = function(e) NULL))) {
+      stop(call. = FALSE, "`sigma` must be positive definite.")
     }
   }
   if (!is.numeric(maf) || length(maf) != 2L || anyNA(maf) ||

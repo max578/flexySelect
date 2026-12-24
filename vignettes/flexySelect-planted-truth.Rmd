@@ -26,8 +26,8 @@ on it.
 # Data
 
 The Las Rosas trial is a corn field in Córdoba, Argentina. It has six
-nitrogen rates laid out in strips, three replicates, and 3,443 yield-monitor
-records from the 1999 and 2001 harvests (Anselin, Bongiovanni and
+nitrogen rates in each season, laid out in strips, three replicates, and
+3,443 yield-monitor records from the 1999 and 2001 harvests (Anselin, Bongiovanni and
 Lowenberg-DeBoer, 2004). It ships with the 'agridat' package. The data were
 collected to ask whether the yield response to nitrogen changes with
 landscape position and with soil brightness, which is higher on soils low in
@@ -74,14 +74,14 @@ round(cor(x)[c("nitro", "nitro_x_LO", "nitro_x_HT"), ], 2)
 `model.matrix()`. `fs_implant()` below takes the data frame `cand`
 directly.
 
-The candidates are far from independent: each interaction is correlated
-with nitrogen, and the landscape indicators with the interactions built on
-them. Correlated candidates are where selectors part company.
+Some candidates are far from independent. Nitrogen has a correlation of 0.51
+with its product with LO and 0.47 with its product with HT. Correlated
+candidates are where selectors part company.
 
 # Two selectors disagree
 
-`marginal_bh` fits each candidate alone against yield, takes the Wald
-p-value of its slope, and keeps the candidates that pass a Benjamini-Hochberg
+`marginal_bh` tests each candidate alone against yield, by the t-test of its
+slope, and keeps the candidates that pass a Benjamini-Hochberg
 step-up at a false discovery rate `q`. `forward_stepwise` starts from the
 intercept and adds, one at a time, the candidate that lowers the AIC most,
 stopping when none does.
@@ -107,6 +107,11 @@ true predictors, gives them effects, and adds noise. Given the real yield as
 `y`, the new outcome has the mean and variance of the real one. The effect
 size is `r2`, the share of the outcome's variance that the planted effects
 explain. Given a data frame, it builds the same indicators itself.
+
+The planted effects are equal per unit of each column, so a candidate with a
+small standard deviation carries a small share of the variance. That is why
+nitrogen and brightness were rescaled above. Printing the simulated data
+shows the share of each planted term.
 
 ```{r implant}
 sim <- fs_implant(cand, y = d$yield, n_true = 3L, r2 = 0.02, seed = 1L)
@@ -182,7 +187,7 @@ Twenty replicates keep this page fast. A study to report runs more, and
 | Generator | Effect size | Pattern across true predictors |
 |---|---|---|
 | `fs_design()` | `r2`, the share of latent variance | `effects`: equal, Gaussian or decreasing |
-| `fs_implant()` | `r2`, and `r2_pair`, `r2_group`, `r2_slope` | `effects`, as in `fs_design()` |
+| `fs_implant()` | `r2`, and `r2_pair`, `r2_group`, `r2_slope` | `effects`, per unit of each column (rescale with `scale(x)` for effects per standard deviation) |
 | `fs_plant()` | `effect`, in outcome standard deviations | one planted treatment |
 | `fs_grid()` on a regime | an edge coefficient, as `"X->Y" = c(0, 0.2)` | one coefficient per edge |
 

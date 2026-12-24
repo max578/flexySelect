@@ -216,7 +216,10 @@ neither is. The term is the product of the centred members
 (\code{"threshold"}), or the indicator that exactly one does (\code{"xor"}). Each
 term is standardised over the drawn rows. A product or exclusive-or pair
 whose members are not true predictors carries no marginal signal, so the
-two columns are invisible one at a time and strong together.
+two columns are invisible one at a time and strong together. A member
+that is not a true predictor is outside \code{support}, and \code{\link[=fs_score]{fs_score()}} counts
+it as a false positive when it is selected, beside the credit it gives in
+\code{member_tpr}.
 
 \strong{Signal.} Signal is stated as shares of latent variance. With latent
 residual variance \eqn{\sigma^2_e} for the family, the total is
@@ -231,9 +234,11 @@ variance in every family. For count families the intercept gives a mean
 count of about \code{count_mean}.
 
 \strong{Random structure.} Group intercepts have population variance
-\eqn{r^2_g T}. A random slope on column \code{slope} across the same groups has
-population variance \eqn{r^2_{slope} T}, given the drawn values of that
-column. A relationship background is drawn from a normal distribution with
+\eqn{r^2_g T}. A random slope on column \code{slope} across the same groups
+contributes population variance \eqn{r^2_{slope} T} to the linear
+predictor, given the drawn values \eqn{x} of that column. The slopes
+themselves have variance \eqn{r^2_{slope} T / m}, with \eqn{m} the mean of
+\eqn{x^2}. A relationship background is drawn from a normal distribution with
 covariance proportional to \code{relmat}, scaled to give variance \eqn{r^2_{rel}
 T} at the mean of its diagonal. With \code{relmat = "linear"} the matrix is the
 cross-product of the centred candidate columns, which for marker columns

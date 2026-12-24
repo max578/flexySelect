@@ -1,7 +1,5 @@
 # Penalty refusals --- registry population for the joint-prior layer
 #
-# Contract: SPEC_bayesian_selection_v5_2026-09-12.md section 10, Unit A.
-#
 # The same posture as the rest of the selection module: a code is registered
 # when its throwing site lands, and every code here is fired by a test in
 # tests/testthat/test-penalty-grammar.R, test-penalty-compile.R or
@@ -10,9 +8,8 @@
 #
 # Four codes the penalty grammar needs already exist and are reused rather
 # than respelled: grammar_argument_duplicated, grammar_named_argument_unknown,
-# grammar_arity_too_many and grammar_argument_empty. SPEC v3 section 6 names
-# the first of those as the constructor-level refusal, and the defect class is
-# identical -- a call whose arguments do not bind.
+# grammar_arity_too_many and grammar_argument_empty. The fault is the same: a
+# call whose arguments do not bind.
 
 .populate_refusal_registry_penalty <- function() {
   .register_selection_refusal(
@@ -22,9 +19,8 @@
       "formula, or no specification was written at all."
     ),
     message_template = "fb_penalty(): %s",
-    registered_in_adr = "SPEC v5 section 3.2",
     plan_field = "selection_plan",
-    since_version = "0.11.0"
+    since_version = "0.2.0"
   )
 
   .register_selection_refusal(
@@ -37,9 +33,8 @@
       "become three coefficient names in the prior DSL."
     ),
     message_template = "fb_penalty(): %s",
-    registered_in_adr = "SPEC v5 section 3.2",
     plan_field = "selection_plan",
-    since_version = "0.11.0"
+    since_version = "0.2.0"
   )
 
   .register_selection_refusal(
@@ -49,9 +44,8 @@
       "being selected over -- it is absent, or it is protected."
     ),
     message_template = "fb_penalty(): %s",
-    registered_in_adr = "SPEC v5 section 3.2",
     plan_field = "selection_plan",
-    since_version = "0.11.0"
+    since_version = "0.2.0"
   )
 
   .register_selection_refusal(
@@ -61,9 +55,8 @@
       "so the later-overrides-earlier rule cannot say which family applies."
     ),
     message_template = "fb_penalty(): %s",
-    registered_in_adr = "SPEC v5 section 3.2",
     plan_field = "selection_plan",
-    since_version = "0.11.0"
+    since_version = "0.2.0"
   )
 
   .register_selection_refusal(
@@ -73,9 +66,8 @@
       "release compiles."
     ),
     message_template = "fb_penalty(): %s",
-    registered_in_adr = "SPEC v5 section 3.2",
     plan_field = "selection_plan",
-    since_version = "0.11.0"
+    since_version = "0.2.0"
   )
 
   .register_selection_refusal(
@@ -86,9 +78,8 @@
       "and a family without a provider is a promise rather than a method."
     ),
     message_template = "fb_penalty(): %s",
-    registered_in_adr = "SPEC v5 section 8.3",
     plan_field = "selection_plan",
-    since_version = "0.11.0"
+    since_version = "0.2.0"
   )
 
   .register_selection_refusal(
@@ -98,9 +89,8 @@
       "or `p0` was given to a family whose grammar has no such quantity."
     ),
     message_template = "fb_penalty(): %s",
-    registered_in_adr = "SPEC v5 sections 3.2 and 4.3",
     plan_field = "selection_plan",
-    since_version = "0.11.0"
+    since_version = "0.2.0"
   )
 
   .register_selection_refusal(
@@ -111,9 +101,8 @@
       "under two densities is two priors on one coefficient."
     ),
     message_template = "fb_penalty(): %s",
-    registered_in_adr = "SPEC v5 section 3.2",
     plan_field = "selection_plan",
-    since_version = "0.11.0"
+    since_version = "0.2.0"
   )
 
   .register_selection_refusal(
@@ -124,9 +113,8 @@
       "would move under a relevel that changes no model."
     ),
     message_template = "fb_penalty(): %s",
-    registered_in_adr = "SPEC v5 section 10",
     plan_field = "selection_plan",
-    since_version = "0.11.0"
+    since_version = "0.2.0"
   )
 
   .register_selection_refusal(
@@ -138,9 +126,8 @@
       "be shrunk without anyone asking for it."
     ),
     message_template = "fb_penalty(): %s",
-    registered_in_adr = "SPEC v5 section 4.4",
     plan_field = "selection_plan",
-    since_version = "0.11.0"
+    since_version = "0.2.0"
   )
 
   .register_selection_refusal(
@@ -151,9 +138,8 @@
       "as a variable, which brms would read as the part."
     ),
     message_template = "fb_penalty(): %s",
-    registered_in_adr = "Block-scoped class-wide prior (2026-10-01)",
     plan_field = "selection_plan",
-    since_version = "0.15.0"
+    since_version = "0.2.0"
   )
 
   .register_selection_refusal(
@@ -163,9 +149,8 @@
       "fold, so the train-fold standardisation has no scale to divide by."
     ),
     message_template = "fb_penalty(): %s",
-    registered_in_adr = "SPEC v5 section 4.3",
     plan_field = "selection_plan",
-    since_version = "0.11.0"
+    since_version = "0.2.0"
   )
 
   .register_selection_refusal(
@@ -176,7 +161,8 @@
       "design column the reference fit cannot standardise. The reference is ",
       "a re-emission of the formula rather than a design-matrix fit, so a ",
       "factor contrast or an interaction product has no data column to ",
-      "centre and divide, and brms puts ONE global-local prior on the whole ",
+      "centre and divide, a numeric column another term reads would move ",
+      "that term with it, and brms puts ONE global-local prior on the whole ",
       "population-level vector. A shared local scale then treats a 0/1 ",
       "dummy as comparable to a numeric already at unit standard deviation, ",
       "and the shrinkage applied is a property of the contrast coding. The ",
@@ -185,9 +171,8 @@
       "certificate."
     ),
     message_template = "fb_penalty(): %s",
-    registered_in_adr = "SPEC v5 section 4.3",
     plan_field = "selection_plan",
-    since_version = "0.11.0"
+    since_version = "0.2.0"
   )
 
   invisible(NULL)

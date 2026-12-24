@@ -40,12 +40,17 @@ takes \code{"rise"} or \code{"none"}.}
 the data frame \code{x}, which is then left out of the predictors. Taken from
 \code{x} when \code{x} is an \code{fs_clone_data}.}
 
-\item{r2_group}{Share of the outcome variance between groups, in [0, 1).}
+\item{r2_group}{Share of the outcome variance between groups, in [0, 1).
+Above zero it needs \code{groups}.}
 
 \item{rho}{Correlation of the two outcomes' residuals. Zero for one
 outcome.}
 
-\item{seed}{Integer seed. The caller's random-number state is put back.}
+\item{seed}{Integer seed. The caller's random-number state is put back.
+Use a seed other than the one \code{x} or \code{treatment} was drawn under:
+under the same seed the outcome's noise can be a copy of a predictor. A
+draw whose noise repeats a column of \code{x}, or a numeric treatment, is
+refused.}
 
 \item{regime}{An \code{fs_regime}, or the name of a preset of \code{\link[=fs_regimes]{fs_regimes()}},
 to draw every node of. The other arguments except \code{n} and \code{seed} are
@@ -90,7 +95,10 @@ the range;
 }
 
 Every shape is 0 at the lowest dose and at most 1, so \code{effect} is the
-largest gain over the lowest dose. A factor with more than two levels is
+largest gain of the curve over the lowest dose. \code{"optimum"} reaches it at
+60\% of the range only: when no dose lies there, the largest planted
+contrast is smaller, and \code{truth$causal$contrast} states it. A factor with
+more than two levels is
 declined: in a null clone its codes are a random permutation and carry
 no order.
 
@@ -123,6 +131,7 @@ out and every method runs, choosing controls that predict the outcome
 over the treatment, instruments included.
 }
 \examples{
+set.seed(100L)
 x <- matrix(stats::rnorm(400L), ncol = 2L)
 dose <- rep(c(0, 40, 80, 120), each = 50L)
 sim <- fs_plant(x, dose, effect = c(yield = 0.5, protein = 0.3),

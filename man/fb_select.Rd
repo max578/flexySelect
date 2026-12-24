@@ -33,9 +33,13 @@ with residual variance \code{sigma^2 / w} on each training row and \code{sigma^2
 on each held-out row, whose weight the training rows do not give. Each
 fold refit is fitted with the weights of its rows. The projection
 decision refuses a weighted base with \code{selection_weights_not_carried}.
-On the benchmark and optimiser workflows, rows with a missing response,
-such as the cells \code{\link[flexyBayes:fb_complete_grid]{fb_complete_grid()}} adds, are not fitted or scored in
-any fold, and an AR1 x AR1 field keeps its full grid.}
+Rows with a missing response, such as the cells \code{\link[flexyBayes:fb_complete_grid]{fb_complete_grid()}} adds,
+are not fitted or scored in any fold, and an AR1 x AR1 field keeps its
+full grid. A base without an intercept has none in any fold, and its
+candidates are scaled but not centred, unless its fixed effects span the
+intercept, as a factor in \code{y ~ 0 + f} does. Wherever the folds are
+scored the residual must be one variance common to every row, and a base
+with a sectioned residual refuses.}
 
 \item{candidates}{A one-sided formula over columns of the base fit's data.
 A transform whose value on a row depends on other rows, in the
@@ -114,7 +118,12 @@ projection search all consume the random-number stream, and a default
 seed is an unreproducible run that looks reproducible.}
 
 \item{budget}{Seconds. The route refuses before the first fit when the
-estimated cost exceeds it.}
+estimated cost of its engine fits exceeds it. With a penalty the Bayesian
+workflow makes one reference fit, one refit of it per fold where the
+decision is the projection, and two more fits per fold with
+\code{benchmark = TRUE}. The count includes the refits of
+the base model that \code{covariance = "base_model"} makes on each fold.
+Closed-form solves and the penalised path are not counted.}
 
 \item{plan}{\code{TRUE} returns the resolved axes, the prior blocks, the
 projection structure gate and a cost estimate without fitting anything.}
@@ -122,18 +131,27 @@ projection structure gate and a cost estimate without fitting anything.}
 \item{covariance}{The source of the fold covariance V that the benchmark
 and optimiser workflows whiten by and plug in. \code{"reml_plugin"}, the
 default, estimates V by restricted maximum likelihood on each fold's
-training rows, for random intercepts and two-way interactions.
+training rows, for random intercepts and two-way interactions over one
+residual variance. Each model of the unpenalised benchmark is fitted and
+scored under the V estimated with its own fixed effects, or under the
+protected model's on a fold where its fixed and random columns fit the
+training rows exactly. Every point of a penalised path shares the protected model's V,
+so variation the selected candidates explain is counted in V, which
+raises a path point's \code{"nlpd"} when their effects are strong.
 \code{"base_model"} refits the base model on each fold's training rows with
 its own formula, random and residual structure, priors and engine, and
 takes each variance at its posterior mean; it also builds uncorrelated
 random slopes, \code{diag(f):g}, an \code{ar1(row):ar1(col)} field on one trial,
 \code{id(trial):ar1(row):ar1(col)} (one field per trial with shared
 parameters) and \code{vm()} or \code{ped()} known covariances, at the cost of one
-refit per fold.
+refit per fold and one per stability subsample. That refit holds no
+candidate, and every model of the fold, the full benchmark model
+included, is scored under its V. It needs a response that is a column of
+the data and not an expression such as \code{log(y)}.
 The Bayesian workflow integrates the covariance, so the argument applies
 to it only with \code{benchmark = TRUE}. V is formed as a dense matrix only
 while one n by n matrix over the data fits within
-\code{options(flexyBayes.selection_dense_gb = )}, 0.5 GiB (8,192 rows) by
+\code{options(flexySelect.selection_dense_gb = )}, 0.5 GiB (8,192 rows) by
 default. Above that, a V that is block-diagonal over a grouping of its
 random terms is factored block by block, and any other V refuses with
 \code{selection_dense_covariance_too_large}. A V with one field per trial is
@@ -243,7 +261,7 @@ fold covariance remains available through \code{benchmark = TRUE} and is
 labelled \code{unpenalized_benchmark} wherever it appears.
 
 Fold refits run one at a time by default.
-\code{options(flexyBayes.selection_workers = n)} runs \code{n} of them at once, each
+\code{options(flexySelect.workers = n)} runs \code{n} of them at once, each
 in a separate R process started through callr (in Suggests; without it the
 request refuses with \code{isolation_requires_callr}), and divides the OpenMP
 threads between the workers so
@@ -284,9 +302,13 @@ candidates the call held 2.1 GB with one fold at a time and 3.8 GB with
 three at once.
 
 \code{fallback = "none"} is the default. A Bayesian request whose provider is
-absent refuses with \code{selection_provider_absent}, naming the package and
-the install line. \code{fallback = "glmnet"} is a deliberate choice; when it
-fires, \code{workflow} becomes \code{penalized_optimizer}, the object prints the
+absent refuses, naming the package and the install line: with
+\code{selection_fallback_not_authorised} where a penalty was given, so that
+\code{fallback = "glmnet"} could have run the optimiser instead, and with
+\code{selection_provider_absent} where \code{penalty = NULL} leaves no optimiser
+problem to fall back to, or where 'glmnet' is absent too.
+\code{fallback = "glmnet"} is a deliberate choice; when it fires,
+\code{workflow} becomes \code{penalized_optimizer}, the object prints the
 substitution on its first line, and the certificate records
 \code{fallback_fired = TRUE}. There is no configuration that produces a
 penalised-likelihood answer under a Bayesian label.
@@ -312,6 +334,24 @@ Bayesian route drops whole terms and refuses a term aliased only in part, and
 the penalised reference's out-of-fold score refuses any drop, both with
 \code{selection_fold_candidate_drop_not_representable}.
 }
+\section{The support of the penalised optimiser}{
+
+Under \code{workflow = "penalized_optimizer"} the path is solved on every fold,
+and one tuning point is chosen for all of them. The reported support,
+\code{selection$chosen_terms}, is the union over the folds: every design column
+with a non-zero coefficient on at least one fold at that point. No single
+fit need hold the whole set, and the set grows with the number of folds
+and repeats, most of all under \code{rule = "min"}, which admits columns that
+carry no signal. \code{selection$candidate_availability} gives, for each
+penalised column, the number of folds that hold it, and the printed result
+and \code{\link[=tidy.fb_select]{tidy.fb_select()}} show that count beside the column.
+
+A candidate that the penalty writes as \code{~ none()}, or that no
+specification of the penalty names, is fitted without a penalty in every
+fold. It is not part of the chosen support, and \code{\link[=tidy.fb_select]{tidy.fb_select()}} reports
+it as retained.
+}
+
 \section{Aliased protected columns}{
 
 In an unbalanced multi-trial design some cells of a protected interaction
@@ -396,7 +436,10 @@ loss, at the metric the path was tuned on and averaged over repeats, is
 paired with its loss under the full path. \code{tidy(x, level = "group")}
 reports the mean over units of the difference, the unit's loss without the
 block minus with it, so positive means the block lowers the held-out loss,
-and its standard error \code{sd(d_u) / sqrt(U)} over the \code{U} units. A block
+and its standard error \code{sd(d_u) / sqrt(U)} over the \code{U} units. With
+\code{metric = "rmse"} a unit's loss is its first-order contribution to the root
+mean squared error, \verb{rmse + (mse_u - mse) / (2 rmse)}, so that the units
+average to the path's \code{rmse} and \code{d_u} to the difference of the two. A block
 whose removal leaves no penalised column leaves the protected columns,
 fitted by generalised least squares on each fold. A block whose remaining
 penalty the path refuses is reported with the refusal and no difference.
@@ -410,12 +453,15 @@ every row, the scoring unit, the target, the response and the metric, and
 its hash is on the result. The read-out is not nested: each path's tuning
 point is chosen on the out-of-fold scores of all folds, including the fold
 whose units are then scored, and the full and ablated paths share that
-reuse. On the package's synthetic two-block fixture (eight data seeds, both
-rules), choosing the point on inner folds of each training fold instead
-moved a signal block's difference by a median of 0.14 standard errors and
-changed none of 32 verdicts. A block that carries no signal is not read as
-important there, but its difference can be negative beyond one standard
-error: without it the path is tuned to less shrinkage.
+reuse. The standard error does not carry the choice of the point either. On
+the package's synthetic two-block fixture (eight data seeds, both rules, on
+\code{rmse}), a signal block's difference was 4.1 to 7.5 standard errors. The
+difference of a block that carries no signal exceeded one standard error in
+1 of 16 runs, where the one-standard-error rule tuned the two paths to
+neighbouring grid points, so compare \code{selected_s} with \code{full_selected_s}
+before reading a small difference. It can also be negative beyond one
+standard error, where the path without the block is tuned to less
+shrinkage.
 }
 
 \examples{

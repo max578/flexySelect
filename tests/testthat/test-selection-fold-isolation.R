@@ -367,11 +367,6 @@ test_that("new_cluster relabels exactly the grouping columns brms reads off the 
 
 
 test_that("new_cluster relabels a multi-way grouping as brms reads it", {
-  skip(paste0(
-    "fb_refit() on brms stops with an R coercion error for a multi-way ",
-    "grouping term when the model carries the scalar prior_vc_sd ",
-    "(.priors_to_brms legacy specs); reported for flexyBayes"
-  ))
   skip_if_not_installed("brms")
   d <- fbfi_data()
   # Folds on rows split every site across training and assessment rows, so an

@@ -1,8 +1,6 @@
 # Optimiser-provider refusals --- registry population for the penalised
 # optimiser workflow.
 #
-# Contract: SPEC_bayesian_selection_v5_2026-09-12.md section 10.
-#
 # Two codes registered here (the absent-provider and withdrawn-family codes
 # are shared with the Bayesian route and the grammar),
 # each with a triggering test in
@@ -23,8 +21,8 @@
     description = paste0(
       "fb_select(): the internal proximal-gradient or block coordinate ",
       "descent mode finished above its KKT tolerance, so no point is ",
-      "returned. Probe B4 found an optimiser reporting convergence 0.16 ",
-      "away from a lasso optimum; the certificate here is the residual ",
+      "returned. An optimiser can report convergence away from the ",
+      "optimum; the certificate here is the residual ",
       "measured at the returned point, and a point that fails it is ",
       "withheld."
     ),
@@ -32,9 +30,8 @@
       "fb_select(): the proximal-gradient mode stopped with a KKT residual of ",
       "%s, above the tolerance %s."
     ),
-    registered_in_adr = "SPEC v5 section 4.3",
     plan_field = NA_character_,
-    since_version = "0.11.0"
+    since_version = "0.2.0"
   )
 
   .register_selection_refusal(
@@ -51,9 +48,8 @@
       "fb_select(): the penalty blocks cannot be expressed as one glmnet ",
       "problem: %s."
     ),
-    registered_in_adr = "SPEC v3 sections 5.2 and 6",
     plan_field = "selection_plan",
-    since_version = "0.11.0"
+    since_version = "0.2.0"
   )
 
   .register_selection_refusal(
@@ -73,9 +69,8 @@
       "fb_select(): the declared grouping names no group of more than one ",
       "column: %s."
     ),
-    registered_in_adr = "final specification B9",
     plan_field = "selection_plan",
-    since_version = "0.13.0"
+    since_version = "0.2.0"
   )
 
   .register_selection_refusal(
@@ -91,9 +86,8 @@
     ),
     message_template =
       "fb_penalty(): %s has an optimiser provider and no Bayesian one.",
-    registered_in_adr = "final specification B9",
     plan_field = "selection_plan",
-    since_version = "0.13.0"
+    since_version = "0.2.0"
   )
 
   invisible(NULL)

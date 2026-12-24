@@ -40,6 +40,7 @@
 # refusal where half of them is fewer than two.
 .fb_sel_stability_units <- function(data, unit) {
   .fb_sel_require_columns(data, unit, "stability_unit")
+  .fb_sel_require_unit_present(data, unit, "stability_unit")
   key <- if (length(unit) > 0L) {
     .fb_sel_key(data, unit)
   } else {
@@ -165,11 +166,7 @@
 #' @keywords internal
 .fb_sel_stability_plan <- function(decision, resamples, data) {
   settings <- .fb_sel_stability_settings(decision, resamples)
-  n_folds <- if (identical(resamples$scheme, "explicit")) {
-    length(unique(resamples$fold_id))
-  } else {
-    as.integer(resamples$v) * as.integer(resamples$repeats)
-  }
+  n_folds <- .fb_sel_n_folds(resamples, data)
   fits_per_path <- (decision$n_lambda %||% 20L) + 1L
   out <- c(settings, list(
     n_units = NA_integer_,
@@ -211,6 +208,9 @@
 #' @param decision The `fb_decision` carrying the stability settings.
 #' @param resamples The `fb_resamples`, for the default unit.
 #' @param seed The seed the subsamples are drawn under.
+#' @param protected_alias,weights As for the folds of the path.
+#' @param cov_model The folds' `.fb_sel_cov_model()`, refitted on each
+#'   subsample, or `NULL` for the REML plug-in.
 #' @return The stability record: settings, draws, the per-subsample
 #'   coefficient table, frequencies at every point, the per-column and
 #'   per-group summary, the stable sets, the average selected count and the
@@ -230,7 +230,8 @@
                               resamples,
                               seed,
                               protected_alias = "refuse",
-                              weights = NULL) {
+                              weights = NULL,
+                              cov_model = NULL) {
   settings <- .fb_sel_stability_settings(decision, resamples)
   b_count <- settings$subsamples
   units <- .fb_sel_stability_units(data, settings$unit)
@@ -275,6 +276,13 @@
       groupings = groupings, route = "benchmark",
       protected_alias = protected_alias
     )
+    # The covariance comes from the source the folds took theirs from. The
+    # index only sets the refit's seed, clear of the folds' own.
+    fold_cov <- if (is.null(cov_model)) {
+      NULL
+    } else {
+      .fb_sel_cov_fold(cov_model, split, 1000L + b)
+    }
     substrate <- .fb_sel_fold_substrate(
       data,
       split,
@@ -283,9 +291,11 @@
       candidates = candidates,
       random = random,
       prediction = prediction,
+      cov_spec = fold_cov$spec,
       offsets = offsets,
       fold_space = space$folds[[split$label]],
-      weights = weights
+      weights = weights,
+      standardise = .fb_select_standardises(blocks)
     )
     # The cross-validated path's settings, so the subsample walks its grid.
     # The subsample's own tuning decision is scored on the undrawn units and
@@ -394,6 +404,7 @@
     n_units = units$n_units,
     subsample_units = units$subsample_units,
     seed = seed,
+    covariance_source = if (is.null(cov_model)) "reml_plugin" else "base_model",
     region = "grid points with s at or above the chosen tuning point",
     region_s_min = region_s_min,
     draws = data.frame(
@@ -427,8 +438,9 @@
   }
   keep <- c(
     "ran", "subsamples", "cutoff", "unit", "unit_source", "n_units",
-    "subsample_units", "seed", "method", "region", "region_s_min", "stable",
-    "stable_groups", "q_hat", "n_candidates", "pfer_bound", "reason"
+    "subsample_units", "seed", "method", "covariance_source", "region",
+    "region_s_min", "stable", "stable_groups", "q_hat", "n_candidates",
+    "pfer_bound", "reason"
   )
   stability[intersect(keep, names(stability))]
 }

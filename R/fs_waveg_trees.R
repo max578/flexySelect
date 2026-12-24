@@ -29,7 +29,9 @@
 # (ranger: "Default is NULL, which generates the seed from R"; Boruta shuffles
 # with sample() and fru draws from R), so a run under fs_select(seed =) is
 # reproducible. The fru forest is reproducible only on one thread, so Boruta
-# runs with num.threads = 1L.
+# runs with num.threads = 1L. ranger gives the same forest on any number of
+# threads, and it runs on one as well, so that a method never takes more
+# cores than the caller's process.
 
 #' Random-forest permutation importance, selected by its p-values
 #'
@@ -131,13 +133,14 @@
   # column of x, and the columns take positional names because ranger's
   # formula interface refuses names such as `age:sex`.
   x <- problem$x
+  .fs_need_columns(ncol(x), "rf_importance")
   colnames(x) <- paste0(".x", seq_len(ncol(x)))
   dat <- data.frame(.fs_y = .fs_trees_response(problem), as.data.frame(x))
   rf <- ranger::ranger(.fs_y ~ ., data = dat, num.trees = num_trees,
-    importance = "permutation", verbose = FALSE)
+    importance = "permutation", verbose = FALSE, num.threads = 1L)
   pv <- ranger::importance_pvalues(rf, method = "altmann",
     num.permutations = num_perm, formula = .fs_y ~ ., data = dat,
-    verbose = FALSE)
+    verbose = FALSE, num.threads = 1L)
 
   list(selected = which(pv[, "pvalue"] < alpha),
     scores = as.vector(pv[, "importance"]), score_type = "ranking")

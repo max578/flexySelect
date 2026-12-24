@@ -1,8 +1,5 @@
 # Penalty IR --- the joint-prior intermediate representation
 #
-# Contract: SPEC_bayesian_selection_v5_2026-09-12.md sections 4.2, 4.3 and
-# 4.4, Unit A.
-#
 # `fb_prior()` expands a declaration into independent per-coefficient rows,
 # which is exactly right for a coefficient that has its own prior and exactly
 # wrong for a regularised horseshoe: a shared global scale with per-coefficient
@@ -116,7 +113,7 @@
       coordinate_wise = TRUE,
       provider_capabilities = list(brms = TRUE, inla = FALSE, glmnet = FALSE)
     ),
-    # The four grouped families (final specification B9). Their route is
+    # The four grouped families. Their route is
     # `optimizer_only`: each is a penalty with a proximal operator rather
     # than a density brms can be handed, so the Bayesian compiler refuses
     # them by name instead of substituting the nearest prior. `group` is the
@@ -325,7 +322,8 @@ print.fb_prior_blocks <- function(x, ...) {
 #
 # Resolution is v3's rule, unchanged: later specifications override earlier
 # ones for the coordinates they name, and two equally broad selectors
-# matching one coordinate refuse. Breadth is a property of the selector, not
+# matching one coordinate refuse. A later selector overrides whether it is
+# narrower or broader. Breadth is a property of the selector, not
 # of how many columns it happened to hit on this data:
 #
 #   everything()  broadest    -- says nothing about which terms
@@ -432,7 +430,41 @@ print.fb_prior_blocks <- function(x, ...) {
       map$columns$column[fixed_columns]
     )
   )
+  .fb_pen_assert_all_named(blocks, brms_names)
   blocks
+}
+
+
+# Under `scope = "all_fixed"` brms puts the global-local prior on every
+# population-level coefficient. A protected one is there by the caller's
+# declaration; a candidate no specification names would be shrunk on its raw
+# scale without anyone asking for it, so it refuses, as under the other two
+# scopes.
+.fb_pen_assert_all_named <- function(blocks, candidate_names) {
+  all_fixed <- Filter(
+    function(b) identical(b$hyperparameters$scope %||% "", "all_fixed"),
+    blocks
+  )
+  unnamed <- setdiff(
+    candidate_names,
+    unlist(lapply(blocks, function(b) b$coef_names), use.names = FALSE)
+  )
+  if (length(all_fixed) == 0L || length(unnamed) == 0L) {
+    return(invisible(blocks))
+  }
+  stop(.fb_refusal_condition(
+    reason_code = "penalty_block_targeting_unsupported",
+    message = paste0(
+      "fb_penalty(): ", all_fixed[[1L]]$family, "(scope = \"all_fixed\") ",
+      "puts the global-local prior on every population-level coefficient, ",
+      "and these candidates are named by no specification: ",
+      paste(unnamed, collapse = ", "),
+      ". They would be shrunk on their own scale. Name them in the block, ",
+      "for example with term(everything()), or leave them out of ",
+      "`candidates`."
+    ),
+    coefficients = unnamed
+  ))
 }
 
 
@@ -533,9 +565,10 @@ print.fb_prior_blocks <- function(x, ...) {
           "fb_penalty(): specification ", i, " and specification ",
           owner[clash[1L]], " are equally broad selectors and both name ",
           "candidate column(s) ", paste(clash, collapse = ", "),
-          ". Later specifications override earlier ones only when they are ",
-          "narrower; two selectors of the same breadth leave no order. ",
-          "Write one specification per coordinate, or widen one of them."
+          ". A later specification overrides an earlier one, narrower or ",
+          "broader, but two selectors of the same breadth on one coordinate ",
+          "are refused rather than ordered. Write one specification per ",
+          "coordinate, or widen the earlier one."
         ),
         columns = clash
       ))
@@ -642,7 +675,7 @@ print.fb_prior_blocks <- function(x, ...) {
 
 # The hyperparameters that cannot be checked until `p` is known, plus the
 # class-wide targeting rule. `p` is the number of candidate DESIGN COLUMNS,
-# never the number of formula terms (SPEC v5 section 4.3).
+# never the number of formula terms.
 .fb_pen_resolve_hyperparameters <- function(blocks, p) {
   for (i in seq_along(blocks)) {
     b <- blocks[[i]]

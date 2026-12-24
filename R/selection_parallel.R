@@ -4,7 +4,7 @@
 # held-out rows on posterior predictive draws. Measured on a package fixture
 # at the pilot's shape -- 10,890 rows, 82 candidates, 3 folds -- one call
 # costs 103 s against a 2.9 s base fit, and posterior sampling is about 82
-# per cent of each fit (review/units/P1-FIX_2026-09-16). The folds do not
+# per cent of each fit. The folds do not
 # read each other, so that wall time is a scheduling property rather than a
 # property of the estimator, and this file runs the folds at the same time.
 #

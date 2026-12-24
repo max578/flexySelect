@@ -1,8 +1,5 @@
 # fb_select() --- the public verb
 #
-# Contract: SPEC_bayesian_selection_v5_2026-09-12.md sections 2, 3.1, 5, 6, 8
-# and 9.
-#
 # The partition principle, which is why this function exists in this shape.
 # The base model, the extended base model and a penalised selection are ONE
 # computation under three partitions of the design:
@@ -37,6 +34,10 @@
 #      never from an argument. The public argument that used to name the
 #      covariance estimand said `plugin_mean_covariance` while the folds used
 #      `reml_plugin_covariance`; the field is now read from the fold.
+
+
+# The version of the contract a certificate and a path are written under.
+.FB_SEL_CONTRACT <- "5"
 
 
 # --- the gate -------------------------------------------------------- #
@@ -257,12 +258,12 @@
     )
   } else if (green) {
     paste0(
-      "every structural feature of the reference model has an executed ",
-      "projection gate behind it, so the decision is the projection"
+      "the projection supports every structural feature of the reference ",
+      "model, so the decision is the projection"
     )
   } else {
     paste0(
-      "the projection structure gate is red (", verdict,
+      "the projection does not support this model's structure (", verdict,
       "), so the decision is `full`: the reference posterior under the ",
       "shrinkage prior, with no selection. Naming decision = ",
       "\"projection\" explicitly refuses instead, with the feature that ",
@@ -382,12 +383,21 @@
 # did not move, and the certificate records the departure by name. Silently
 # dividing the coefficient of an unstandardised column by a standard
 # deviation would be a wrong answer with a right-looking provenance.
+#
+# The same holds the other way round. The formula is evaluated on the data
+# frame the constants were applied to, so moving `x1` there also moves
+# `x1:x2`, `I(x1^2)`, a protected `g:x1`, an offset in `x1` and a random
+# slope on `x1`, and none of those has a back-transformation. A numeric
+# candidate another term reads is therefore left on its own scale as well.
 #' Resolve a penalty against the rows given
 #'
 #' @param data The rows every constant is learned on.
 #' @param candidates,penalty,protected_labels As for `fb_select()`.
 #' @param calibration A `.fb_select_calibration_n()` record for `data`.
 #' @param workflow The workflow whose representation is being prepared.
+#' @param base_ir The base's parsed model, or `NULL`. The Bayesian
+#'   representation reads its intercept and the variables of its offsets and
+#'   random slopes.
 #' @return The resolved blocks, the workflow representation, the column map
 #'   and the constants `.fb_select_apply_candidate_transform()` reads.
 #' @noRd
@@ -400,25 +410,39 @@
                                                workflow = c(
                                                  "bayes",
                                                  "penalized_optimizer"
-                                               )) {
+                                               ),
+                                               base_ir = NULL) {
   workflow <- match.arg(workflow)
+  bayes <- identical(workflow, "bayes")
   candidate_labels <- attr(
     stats::terms(candidates, data = data),
     "term.labels"
   )
-  fixed_rhs <- c(protected_labels, candidate_labels)
-  map_formula <- stats::as.formula(paste0(
-    "~ ",
-    if (length(fixed_rhs) > 0L) paste(fixed_rhs, collapse = " + ") else "1"
-  ))
+  # The map's columns are the columns of the reference fit in its own order,
+  # and the elastic net is aimed by position in it. Without an intercept the
+  # first factor keeps every level, so the map is built without one too.
+  no_intercept <- bayes && isFALSE(base_ir$intercept)
+  map_formula <- stats::as.formula(
+    paste("~", .fb_sel_fixed_rhs(protected_labels, candidate_labels))
+  )
   map <- .fb_sel_term_map(map_formula, data)
   part <- .fb_sel_partition_design(map, protected = protected_labels)
 
   blocks <- .fb_pen_resolve(penalty, map, protected = protected_labels)
   blocks <- .fb_pen_scaling(blocks, part$Xp, train_rows = seq_len(nrow(data)))
+  # With no constant among the protected columns a centred candidate is
+  # another model, so the columns are scaled and not centred.
+  if (!.fb_sel_spans_constant(part$X0)) {
+    blocks <- lapply(blocks, function(b) {
+      b$centre[] <- 0
+      b
+    })
+  }
 
   # Which candidate design columns ARE a plain numeric data column, and so
-  # can be standardised in the data the reference fit is emitted on.
+  # can be standardised in the data the reference fit is emitted on. The
+  # optimiser works on the design matrix, whose every candidate column its
+  # folds standardise, so nothing is left alone there.
   candidate_names <- colnames(part$Xp)
   scalable <- vapply(
     candidate_names,
@@ -429,12 +453,27 @@
     },
     logical(1L)
   )
+  shared <- if (bayes) {
+    Filter(
+      function(nm) .fb_select_read_elsewhere(nm, map$term_labels, base_ir),
+      candidate_names[scalable]
+    )
+  } else {
+    character(0)
+  }
+  scalable[candidate_names %in% shared] <- FALSE
   left_alone <- character(0)
   for (i in seq_along(blocks)) {
     b <- blocks[[i]]
+    # The reference fit's back-transformation moves a shift into the
+    # intercept. Without one the columns are divided by their scale only,
+    # also beside `0 + f`, whose level coefficients it does not adjust.
+    if (no_intercept) {
+      b$centre[] <- 0
+    }
     for (k in seq_along(b$coef_names)) {
       column <- candidate_names[b$columns[[k]]]
-      if (!isTRUE(scalable[[column]])) {
+      if (bayes && !isTRUE(scalable[[column]])) {
         if (!identical(b$scale[[k]], 1) || !identical(b$centre[[k]], 0)) {
           left_alone <- c(left_alone, column)
         }
@@ -483,17 +522,21 @@
         "brms puts one of them on every population-level coefficient -- and ",
         "these candidate design columns were left on their own scale: ",
         paste(class_wide_unscaled, collapse = ", "),
-        ". They are factor contrasts or interaction products with no data ",
-        "column to centre and divide, so the reference fit, which is a ",
+        ". They are factor contrasts or products with no data column to ",
+        "centre and divide, or numeric columns that another term of the ",
+        "model also reads, which would move with them. The reference fit, ",
+        "which is a ",
         "re-emission of the formula rather than a design-matrix fit, cannot ",
         "standardise them. A shared local-scale prior then treats a 0/1 ",
         "dummy as comparable to a numeric already at unit standard ",
         "deviation, and the shrinkage it applies is a property of the ",
-        "contrast coding rather than of the science. Two ways forward: use ",
+        "contrast coding rather than of the science. Three ways forward: use ",
         "ridge(), laplace() or elastic_net(), which put one prior row on ",
-        "each coefficient and can therefore state a scale per column; or ",
-        "restrict the candidate block to numeric columns, which the ",
-        "re-emission can standardise."
+        "each coefficient and can therefore state a scale per column; ",
+        "restrict the candidate block to numeric columns that no other term ",
+        "reads, which the re-emission can standardise; or standardise the ",
+        "columns in the data yourself, refit the base, and pass ",
+        "scaling = \"none\"."
       ),
       columns = class_wide_unscaled,
       # Not `family`: it partially matches `family_class`, and the value
@@ -505,7 +548,7 @@
   coef_names_all <- .fb_pen_brms_coef_names(
     colnames(map$X)[map$assign != 0L]
   )
-  compiled <- if (identical(workflow, "bayes")) {
+  compiled <- if (bayes) {
     .fb_pen_compile_brms(
       blocks,
       coef_names_all,
@@ -583,9 +626,40 @@
     n_rows = nrow(data),
     constants = constants,
     unscaled_columns = unique(left_alone),
+    shared_columns = intersect(unique(left_alone), shared),
     scope_all_fixed = scope_all_fixed,
     column_map = .fb_select_column_map(part, blocks, protected_labels, map)
   )
+}
+
+
+#' Whether a term other than the candidate itself reads a data column
+#'
+#' @param column A numeric candidate that is a term of its own.
+#' @param term_labels The labels of every fixed term, `column` included.
+#' @param base_ir The base's parsed model, or `NULL`.
+#' @return `TRUE` where another fixed term, an offset, or the inside of a
+#'   random slope reads `column`. A grouping factor does not count: its
+#'   levels are the same after a change of scale.
+#' @noRd
+#' @keywords internal
+.fb_select_read_elsewhere <- function(column, term_labels, base_ir = NULL) {
+  slopes <- lapply(
+    base_ir$random_terms %||% list(),
+    function(t) {
+      c(t$slope_var, if (identical(t$type, "at_simple")) t$outer)
+    }
+  )
+  expressions <- c(
+    setdiff(term_labels, column),
+    base_ir$offsets,
+    unlist(slopes, use.names = FALSE)
+  )
+  any(vapply(
+    expressions,
+    function(label) column %in% all.vars(str2lang(label)),
+    logical(1L)
+  ))
 }
 
 
@@ -638,22 +712,36 @@
   data <- base$data
   calibration <- calibration %||% .fb_select_calibration_n(NULL, data)
   resolved <- .fb_select_fit_candidate_transform(
-    data, candidates, penalty, protected_labels, calibration, workflow
+    data, candidates, penalty, protected_labels, calibration, workflow,
+    base_ir = base$fb
   )
   resolved$reference_data <- .fb_select_apply_candidate_transform(
     data, resolved
   )
 
   approximations <- character(0)
-  if (length(resolved$unscaled_columns) > 0L) {
+  no_data_column <- setdiff(
+    resolved$unscaled_columns, resolved$shared_columns
+  )
+  if (length(no_data_column) > 0L) {
     approximations <- c(approximations, paste0(
       "candidate_columns_not_standardised: ",
-      paste(resolved$unscaled_columns, collapse = ", "),
+      paste(no_data_column, collapse = ", "),
       " are factor contrasts or interaction products with no data column ",
       "to centre and scale, so their prior scale is on their own scale"
     ))
   }
-  if (!identical(calibration$basis, "rows")) {
+  if (length(resolved$shared_columns) > 0L) {
+    approximations <- c(approximations, paste0(
+      "candidate_columns_not_standardised: ",
+      paste(resolved$shared_columns, collapse = ", "),
+      " are read by another term of the model as well, which would move ",
+      "with them, so their prior scale is on their own scale"
+    ))
+  }
+  # The optimiser's penalties read no calibration count.
+  if (identical(workflow, "bayes") &&
+        !identical(calibration$basis, "rows")) {
     approximations <- c(approximations, paste0(
       "calibration_n_at_the_resampling_unit: the prior scales are ",
       "calibrated against ", calibration$n, " units of ",
@@ -667,6 +755,46 @@
   }
   resolved$approximations <- approximations
   resolved
+}
+
+
+#' The blocks a penalty applies to, without those written `~ none()`
+#'
+#' @param blocks Resolved penalty blocks, or `NULL`.
+#' @return The blocks of every family but `none`.
+#' @noRd
+#' @keywords internal
+.fb_select_penalised_blocks <- function(blocks) {
+  Filter(function(block) !identical(block$family, "none"), blocks)
+}
+
+
+#' Whether the folds standardise the candidate columns
+#'
+#' @param blocks Resolved penalty blocks, or `NULL`.
+#' @return `FALSE` where the penalty was declared with `scaling = "none"`.
+#' @noRd
+#' @keywords internal
+.fb_select_standardises <- function(blocks) {
+  !any(vapply(
+    blocks %||% list(),
+    function(block) identical(block$scaling, "none"),
+    logical(1L)
+  ))
+}
+
+
+#' The families of a set of blocks, as one name
+#'
+#' @param blocks Resolved penalty blocks.
+#' @return The distinct families in block order, joined by `" + "`.
+#' @noRd
+#' @keywords internal
+.fb_select_prior_family <- function(blocks) {
+  paste(
+    unique(vapply(blocks, function(b) b$family, character(1L))),
+    collapse = " + "
+  )
 }
 
 
@@ -684,6 +812,18 @@
 #' @noRd
 #' @keywords internal
 .fb_select_compile_optimizer <- function(blocks, coef_names_all) {
+  blocks <- .fb_select_penalised_blocks(blocks)
+  if (length(blocks) == 0L) {
+    stop(.fb_refusal_condition(
+      reason_code = "selection_penalty_spec_malformed",
+      message = paste0(
+        "fb_select(): the penalised optimiser needs at least one penalised ",
+        "candidate, and the penalty leaves every one unpenalised with ",
+        "none(). The unpenalised comparison is workflow = ",
+        "\"unpenalized_benchmark\"."
+      )
+    ))
+  }
   .fb_pen_assert_targeting(blocks, coef_names_all)
   lapply(blocks, function(block) {
     .fb_sel_glmnet_assert_family(block$family)
@@ -731,17 +871,20 @@
 #' carries.
 #'
 #' @param candidates,penalty,protected_labels,resamples As for `fb_select()`.
+#' @param base_ir The base's parsed model, or `NULL`.
 #' @return A function of the analysis rows.
 #' @noRd
 #' @keywords internal
 .fb_select_fold_transform <- function(candidates,
                                       penalty,
                                       protected_labels,
-                                      resamples) {
+                                      resamples,
+                                      base_ir = NULL) {
   function(analysis_data) {
     calibration <- .fb_select_calibration_n(resamples, analysis_data)
     transform <- .fb_select_fit_candidate_transform(
-      analysis_data, candidates, penalty, protected_labels, calibration
+      analysis_data, candidates, penalty, protected_labels, calibration,
+      base_ir = base_ir
     )
     list(
       transform = transform,
@@ -1036,7 +1179,6 @@
     .fb_select_stage_table(
       "decision", list(), table_metric, unavailable = not_assembled
     )
-  bs <- try(.fb_sel_block_structure(base), silent = TRUE)
   # Read with `[[`: a fold object without the record, as on the Bayesian
   # route, would otherwise hand back `covariance_estimand` by partial match.
   cov_record <- cv[["covariance"]]
@@ -1085,19 +1227,13 @@
         # Read from the fold object, never from an argument. A run in which
         # the folds disagreed reports two estimands rather than one of them.
         estimand = cv$covariance_estimand %||% NA_character_,
-        # The builder is a property of the base's own covariance, not of the
-        # request, so it is derived from the fit rather than declared.
-        # A builder assembles a plugged-in V; on a route where the engine
-        # integrates over the covariance there is no V to build and the
-        # field says so rather than naming a builder that never ran.
+        # How the folds factored the plugged-in V, read from the fold object;
+        # on a route where the engine integrates over the covariance there is
+        # no V to build and the field says so.
         builder = if (identical(cv$covariance_estimand, "integrated")) {
           "none: covariance integrated by the engine"
-        } else if (identical(cov_record$source, "base_model")) {
-          cov_record$builder
-        } else if (inherits(bs, "try-error") || !isTRUE(bs$applicable)) {
-          "random_term_reduction"
         } else {
-          "block_cholesky"
+          cov_record$builder %||% NA_character_
         },
         integrated = identical(cv$covariance_estimand, "integrated"),
         # Where a plugged-in V came from, the rule that turned the source's
@@ -1117,6 +1253,9 @@
         # The groups whose weights each fold re-estimated, or NULL.
         weights_by = cov_record$weights_by,
         whitening = cov_record$whitening,
+        # Which covariance scored which model; NA on a route that
+        # integrates V.
+        scored_under = cov_record$scored_under %||% NA_character_,
         equivalence_level = cov_record$equivalence_level %||% NA_character_,
         equivalence_reason = cov_record$equivalence_reason %||% NA_character_,
         folds = cov_record$folds
@@ -1244,7 +1383,7 @@
       # Named because a reader must be able to see what was not exact.
       approximations = as.character(approximations),
       refusals = as.character(refusals),
-      contract = "SPEC_bayesian_selection_v5_2026-09-12"
+      contract = .FB_SEL_CONTRACT
     ),
     class = "fb_select_certificate"
   )
@@ -1371,7 +1510,7 @@
     # The base's own recorded wall time, so the cost estimate costs no fit.
     probe_seconds = .fb_select_base_seconds(base),
     fold_transform = .fb_select_fold_transform(
-      candidates, penalty, protected_labels, resamples
+      candidates, penalty, protected_labels, resamples, base_ir = base$fb
     ),
     derived_models = derived
   )
@@ -1408,6 +1547,15 @@
     )
   )
   if (length(arms) == 0L) {
+    return(empty)
+  }
+  if (all(vapply(
+    arms, function(arm) isFALSE(arm$equivalence_level$bayesian_arm), logical(1L)
+  ))) {
+    empty$reason <- paste0(
+      "no Bayesian arm was run, so there is no posterior mode to compare ",
+      "with the optimiser's solution."
+    )
     return(empty)
   }
   qualifies <- vapply(
@@ -1459,7 +1607,7 @@
 # so one input gives one byte stream under any R version and on any
 # platform. `serialize()` is not used: its header carries the version of R
 # that wrote it. The digest is MD5, through tools::md5sum() over a temporary
-# file (DEC-HASH-01), which needs nothing beyond base R and keeps the R floor.
+# file, which needs nothing beyond base R and keeps the R floor.
 # MD5 identifies the bytes here; it is not used for security, and the
 # contract makes no claim against a constructed collision.
 .FB_SCORE_CONTRACT_VERSION <- 2L
@@ -2257,9 +2405,32 @@
                                  covariance = "reml_plugin",
                                  engine = NULL,
                                  ablation = FALSE,
-                                 protected_alias = "refuse") {
+                                 protected_alias = "refuse",
+                                 bayesian_arm = TRUE) {
   arms <- list()
   refusals <- character(0)
+  path_error <- NULL
+  # A candidate written `~ none()` is in no penalised block, and the path
+  # fits it unpenalised on every fold.
+  standardise <- .fb_select_standardises(blocks)
+  blocks <- .fb_select_penalised_blocks(blocks)
+  if (length(blocks) > 0L) {
+    prior_family <- .fb_select_prior_family(blocks)
+  }
+  # The level of an arm's comparison with the Bayesian answer, where there
+  # is one.
+  comparison_level <- function(provider) {
+    if (!isTRUE(bayesian_arm)) {
+      return(.fb_select_no_bayesian_arm(prior_family, provider))
+    }
+    .fb_sel_equivalence_level(
+      prior_family = prior_family,
+      provider = provider,
+      covariance_fixed = FALSE,
+      sigma_fixed = FALSE,
+      shared_predictive_table = shared_predictive_table
+    )
+  }
   stability_error <- NULL
   ablation_record <- NULL
 
@@ -2304,7 +2475,8 @@
     cov_model = cov_model,
     protected_alias = protected_alias,
     weights = .fb_sel_base_weights(base),
-    fold_weights = fold_weights
+    fold_weights = fold_weights,
+    standardise = standardise
   )
   arms$gls <- list(
     workflow = gls$workflow,
@@ -2315,13 +2487,7 @@
     covariance_source = gls[["covariance"]]$source,
     provider_version = NA_character_,
     provider_lambda_convention = NULL,
-    equivalence_level = .fb_sel_equivalence_level(
-      prior_family = prior_family,
-      provider = gls$provider,
-      covariance_fixed = FALSE,
-      sigma_fixed = FALSE,
-      shared_predictive_table = shared_predictive_table
-    ),
+    equivalence_level = comparison_level(gls$provider),
     metric = gls$metric
   )
 
@@ -2369,6 +2535,7 @@
         error = function(e) e
       )
       if (inherits(path, "condition")) {
+        path_error <- path
         refusals <- c(refusals, paste0(
           (path$reason_code %||% "error"), ": ", conditionMessage(path)
         ))
@@ -2393,13 +2560,7 @@
           clusters_by_model = path$clusters_by_model,
           assessment_predictions = path$fitted_values,
           scoring_unit = if (is.null(cluster_key)) "fold" else resamples$unit,
-          equivalence_level = .fb_sel_equivalence_level(
-            prior_family = prior_family,
-            provider = path$provider,
-            covariance_fixed = FALSE,
-            sigma_fixed = FALSE,
-            shared_predictive_table = shared_predictive_table
-          )
+          equivalence_level = comparison_level(path$provider)
         )
         # Subsample stability of the same path, where it was asked for. A
         # refusal is carried beside a Bayesian answer as the arm's own is,
@@ -2422,7 +2583,8 @@
               resamples = resamples,
               seed = seed,
               protected_alias = protected_alias,
-              weights = .fb_sel_base_weights(base)
+              weights = .fb_sel_base_weights(base),
+              cov_model = cov_model
             ),
             error = function(e) e
           )
@@ -2468,8 +2630,156 @@
 
   list(
     arms = arms, refusals = refusals, folds = gls$folds, cv = gls,
-    stability_error = stability_error, ablation = ablation_record
+    stability_error = stability_error, ablation = ablation_record,
+    path_error = path_error
   )
+}
+
+
+#' The comparison level of an arm in a run with no Bayesian arm
+#'
+#' @param prior_family The penalty family, or families.
+#' @param provider The arm's provider.
+#' @return A record of the shape `.fb_sel_equivalence_level()` returns, with
+#'   `bayesian_arm = FALSE` and no statement about either side's covariance.
+#' @noRd
+#' @keywords internal
+.fb_select_no_bayesian_arm <- function(prior_family, provider) {
+  list(
+    level = "no_identity_expected",
+    reason = paste0(
+      "no Bayesian arm was run, so there is no posterior to compare this arm ",
+      "with. Its covariance is estimated on each fold's training rows and ",
+      "plugged in."
+    ),
+    prior_family = prior_family,
+    provider = provider,
+    covariance_fixed = NA,
+    sigma_fixed = NA,
+    shared_predictive_table = FALSE,
+    bayesian_arm = FALSE
+  )
+}
+
+
+#' The engine refits a closed-form or optimiser run makes on each fold
+#'
+#' A base-model covariance refits the base once per fold, as do weights
+#' re-estimated by group. The Bayesian refit refits each fold's support once,
+#' and once more for each block the ablation drops.
+#'
+#' @param covariance The resolved source of the fold covariance.
+#' @param resamples The `fb_resamples`.
+#' @param value_request The validated `refit` request, or `NULL`.
+#' @param ablation_blocks The number of blocks the ablation drops.
+#' @return A single integer.
+#' @noRd
+#' @keywords internal
+.fb_select_refits_per_fold <- function(covariance,
+                                       resamples,
+                                       value_request = NULL,
+                                       ablation_blocks = 0L) {
+  covariance_refits <- as.integer(identical(covariance, "base_model")) +
+    as.integer(length(resamples$weights_by) > 0L)
+  value_refits <- if (is.null(value_request)) {
+    0L
+  } else {
+    1L + as.integer(ablation_blocks)
+  }
+  covariance_refits + value_refits
+}
+
+
+#' The engine refits stability selection makes, over the whole run
+#'
+#' A base-model covariance is refitted on each subsample, as on each fold.
+#'
+#' @param covariance The resolved source of the fold covariance.
+#' @param decision The resolved `fb_decision`.
+#' @return A single integer.
+#' @noRd
+#' @keywords internal
+.fb_select_stability_refits <- function(covariance, decision) {
+  if (!identical(covariance, "base_model")) {
+    return(0L)
+  }
+  as.integer(decision$stability_subsamples %||% 0L)
+}
+
+
+#' The engine fits a penalised Bayesian run makes on each fold
+#'
+#' The projection refits the reference model once per fold, whether or not
+#' the search is repeated there. `benchmark = TRUE` fits the protected and the
+#' reference model on each fold, and its other arms make the refits
+#' `.fb_select_refits_per_fold()` counts.
+#'
+#' @param decision The resolved `fb_decision`.
+#' @param benchmark Whether the out-of-fold comparison was asked for.
+#' @param covariance,resamples As for `.fb_select_refits_per_fold()`.
+#' @return A single integer.
+#' @noRd
+#' @keywords internal
+.fb_select_bayes_fits_per_fold <- function(decision,
+                                           benchmark,
+                                           covariance,
+                                           resamples) {
+  projection_refits <- as.integer(identical(decision$method, "projection"))
+  if (!isTRUE(benchmark)) {
+    return(projection_refits)
+  }
+  projection_refits + 2L + .fb_select_refits_per_fold(covariance, resamples)
+}
+
+
+#' Hold a closed-form or optimiser run's engine refits to the budget
+#'
+#' @param base The normalised base fit.
+#' @param resamples The `fb_resamples`.
+#' @param refits_per_fold A `.fb_select_refits_per_fold()` count.
+#' @param budget Seconds, or `NULL`.
+#' @param extra_fits A `.fb_select_stability_refits()` count.
+#' @return `NULL`, invisibly, or a `penalty_runtime_budget_exceeded` refusal.
+#' @noRd
+#' @keywords internal
+.fb_select_check_refit_budget <- function(base,
+                                          resamples,
+                                          refits_per_fold,
+                                          budget,
+                                          extra_fits = 0L) {
+  if (is.null(budget)) {
+    return(invisible(NULL))
+  }
+  if (!is.numeric(budget) || length(budget) != 1L || !is.finite(budget)) {
+    stop("`budget` must be a single finite number of seconds.", call. = FALSE)
+  }
+  cost <- .fb_sel_cost_estimate(
+    base,
+    resamples,
+    fits_per_fold = refits_per_fold,
+    probe_seconds = .fb_select_base_seconds(base)
+  )
+  cost$n_fits <- cost$n_fits + extra_fits
+  cost$seconds <- cost$per_fit_seconds * cost$n_fits
+  if (cost$n_fits == 0L || cost$seconds <= budget) {
+    return(invisible(NULL))
+  }
+  stop(.fb_refusal_condition(
+    reason_code = "penalty_runtime_budget_exceeded",
+    message = paste0(
+      "fb_select(): this call needs ", cost$n_fits, " engine refits (",
+      cost$n_folds, " folds x ", refits_per_fold, " refits",
+      if (extra_fits > 0L) {
+        paste0(", and ", extra_fits, " for the stability subsamples")
+      },
+      ") at ",
+      format(round(cost$per_fit_seconds, 2), nsmall = 2L),
+      "s each, an estimated ", format(round(cost$seconds, 1), nsmall = 1L),
+      "s against a budget of ", format(budget), "s. Nothing was fitted. ",
+      "Raise `budget`, cut the fold count, or use covariance = ",
+      "\"reml_plugin\", which refits no engine model for the covariance."
+    )
+  ))
 }
 
 
@@ -2533,7 +2843,7 @@
 #' labelled `unpenalized_benchmark` wherever it appears.
 #'
 #' Fold refits run one at a time by default.
-#' `options(flexyBayes.selection_workers = n)` runs `n` of them at once, each
+#' `options(flexySelect.workers = n)` runs `n` of them at once, each
 #' in a separate R process started through callr (in Suggests; without it the
 #' request refuses with `isolation_requires_callr`), and divides the OpenMP
 #' threads between the workers so
@@ -2574,9 +2884,13 @@
 #' three at once.
 #'
 #' `fallback = "none"` is the default. A Bayesian request whose provider is
-#' absent refuses with `selection_provider_absent`, naming the package and
-#' the install line. `fallback = "glmnet"` is a deliberate choice; when it
-#' fires, `workflow` becomes `penalized_optimizer`, the object prints the
+#' absent refuses, naming the package and the install line: with
+#' `selection_fallback_not_authorised` where a penalty was given, so that
+#' `fallback = "glmnet"` could have run the optimiser instead, and with
+#' `selection_provider_absent` where `penalty = NULL` leaves no optimiser
+#' problem to fall back to, or where 'glmnet' is absent too.
+#' `fallback = "glmnet"` is a deliberate choice; when it fires,
+#' `workflow` becomes `penalized_optimizer`, the object prints the
 #' substitution on its first line, and the certificate records
 #' `fallback_fired = TRUE`. There is no configuration that produces a
 #' penalised-likelihood answer under a Bayesian label.
@@ -2601,6 +2915,22 @@
 #' Bayesian route drops whole terms and refuses a term aliased only in part, and
 #' the penalised reference's out-of-fold score refuses any drop, both with
 #' `selection_fold_candidate_drop_not_representable`.
+#'
+#' @section The support of the penalised optimiser:
+#' Under `workflow = "penalized_optimizer"` the path is solved on every fold,
+#' and one tuning point is chosen for all of them. The reported support,
+#' `selection$chosen_terms`, is the union over the folds: every design column
+#' with a non-zero coefficient on at least one fold at that point. No single
+#' fit need hold the whole set, and the set grows with the number of folds
+#' and repeats, most of all under `rule = "min"`, which admits columns that
+#' carry no signal. `selection$candidate_availability` gives, for each
+#' penalised column, the number of folds that hold it, and the printed result
+#' and [tidy.fb_select()] show that count beside the column.
+#'
+#' A candidate that the penalty writes as `~ none()`, or that no
+#' specification of the penalty names, is fitted without a penalty in every
+#' fold. It is not part of the chosen support, and [tidy.fb_select()] reports
+#' it as retained.
 #'
 #' @section Aliased protected columns:
 #' In an unbalanced multi-trial design some cells of a protected interaction
@@ -2682,7 +3012,10 @@
 #' paired with its loss under the full path. `tidy(x, level = "group")`
 #' reports the mean over units of the difference, the unit's loss without the
 #' block minus with it, so positive means the block lowers the held-out loss,
-#' and its standard error `sd(d_u) / sqrt(U)` over the `U` units. A block
+#' and its standard error `sd(d_u) / sqrt(U)` over the `U` units. With
+#' `metric = "rmse"` a unit's loss is its first-order contribution to the root
+#' mean squared error, `rmse + (mse_u - mse) / (2 rmse)`, so that the units
+#' average to the path's `rmse` and `d_u` to the difference of the two. A block
 #' whose removal leaves no penalised column leaves the protected columns,
 #' fitted by generalised least squares on each fold. A block whose remaining
 #' penalty the path refuses is reported with the refusal and no difference.
@@ -2696,12 +3029,15 @@
 #' its hash is on the result. The read-out is not nested: each path's tuning
 #' point is chosen on the out-of-fold scores of all folds, including the fold
 #' whose units are then scored, and the full and ablated paths share that
-#' reuse. On the package's synthetic two-block fixture (eight data seeds, both
-#' rules), choosing the point on inner folds of each training fold instead
-#' moved a signal block's difference by a median of 0.14 standard errors and
-#' changed none of 32 verdicts. A block that carries no signal is not read as
-#' important there, but its difference can be negative beyond one standard
-#' error: without it the path is tuned to less shrinkage.
+#' reuse. The standard error does not carry the choice of the point either. On
+#' the package's synthetic two-block fixture (eight data seeds, both rules, on
+#' `rmse`), a signal block's difference was 4.1 to 7.5 standard errors. The
+#' difference of a block that carries no signal exceeded one standard error in
+#' 1 of 16 runs, where the one-standard-error rule tuned the two paths to
+#' neighbouring grid points, so compare `selected_s` with `full_selected_s`
+#' before reading a small difference. It can also be negative beyond one
+#' standard error, where the path without the block is tuned to less
+#' shrinkage.
 #'
 #' @param base A fitted flexyBayes model. Its fixed effects are the protected
 #'   block and are never penalised. A base fitted with `weights` is selected
@@ -2709,9 +3045,13 @@
 #'   on each held-out row, whose weight the training rows do not give. Each
 #'   fold refit is fitted with the weights of its rows. The projection
 #'   decision refuses a weighted base with `selection_weights_not_carried`.
-#'   On the benchmark and optimiser workflows, rows with a missing response,
-#'   such as the cells [fb_complete_grid()] adds, are not fitted or scored in
-#'   any fold, and an AR1 x AR1 field keeps its full grid.
+#'   Rows with a missing response, such as the cells [fb_complete_grid()] adds,
+#'   are not fitted or scored in any fold, and an AR1 x AR1 field keeps its
+#'   full grid. A base without an intercept has none in any fold, and its
+#'   candidates are scaled but not centred, unless its fixed effects span the
+#'   intercept, as a factor in `y ~ 0 + f` does. Wherever the folds are
+#'   scored the residual must be one variance common to every row, and a base
+#'   with a sectioned residual refuses.
 #' @param candidates A one-sided formula over columns of the base fit's data.
 #'   A transform whose value on a row depends on other rows, in the
 #'   candidates or in the base's fixed part, is learned inside each fold or
@@ -2779,24 +3119,38 @@
 #'   projection search all consume the random-number stream, and a default
 #'   seed is an unreproducible run that looks reproducible.
 #' @param budget Seconds. The route refuses before the first fit when the
-#'   estimated cost exceeds it.
+#'   estimated cost of its engine fits exceeds it. With a penalty the Bayesian
+#'   workflow makes one reference fit, one refit of it per fold where the
+#'   decision is the projection, and two more fits per fold with
+#'   `benchmark = TRUE`. The count includes the refits of
+#'   the base model that `covariance = "base_model"` makes on each fold.
+#'   Closed-form solves and the penalised path are not counted.
 #' @param plan `TRUE` returns the resolved axes, the prior blocks, the
 #'   projection structure gate and a cost estimate without fitting anything.
 #' @param covariance The source of the fold covariance V that the benchmark
 #'   and optimiser workflows whiten by and plug in. `"reml_plugin"`, the
 #'   default, estimates V by restricted maximum likelihood on each fold's
-#'   training rows, for random intercepts and two-way interactions.
+#'   training rows, for random intercepts and two-way interactions over one
+#'   residual variance. Each model of the unpenalised benchmark is fitted and
+#'   scored under the V estimated with its own fixed effects, or under the
+#'   protected model's on a fold where its fixed and random columns fit the
+#'   training rows exactly. Every point of a penalised path shares the protected model's V,
+#'   so variation the selected candidates explain is counted in V, which
+#'   raises a path point's `"nlpd"` when their effects are strong.
 #'   `"base_model"` refits the base model on each fold's training rows with
 #'   its own formula, random and residual structure, priors and engine, and
 #'   takes each variance at its posterior mean; it also builds uncorrelated
 #'   random slopes, `diag(f):g`, an `ar1(row):ar1(col)` field on one trial,
 #'   `id(trial):ar1(row):ar1(col)` (one field per trial with shared
 #'   parameters) and `vm()` or `ped()` known covariances, at the cost of one
-#'   refit per fold.
+#'   refit per fold and one per stability subsample. That refit holds no
+#'   candidate, and every model of the fold, the full benchmark model
+#'   included, is scored under its V. It needs a response that is a column of
+#'   the data and not an expression such as `log(y)`.
 #'   The Bayesian workflow integrates the covariance, so the argument applies
 #'   to it only with `benchmark = TRUE`. V is formed as a dense matrix only
 #'   while one n by n matrix over the data fits within
-#'   `options(flexyBayes.selection_dense_gb = )`, 0.5 GiB (8,192 rows) by
+#'   `options(flexySelect.selection_dense_gb = )`, 0.5 GiB (8,192 rows) by
 #'   default. Above that, a V that is block-diagonal over a grouping of its
 #'   random terms is factored block by block, and any other V refuses with
 #'   `selection_dense_covariance_too_large`. A V with one field per trial is
@@ -2937,14 +3291,16 @@ fb_select <- function(base,
   value_request <- .fb_sel_value_request(refit, base, candidates)
 
   protected_labels <- .fb_sel_protected_labels(base$fb)
-  protected <- stats::as.formula(paste0(
-    "~ ",
-    if (length(protected_labels) > 0L) {
-      paste(protected_labels, collapse = " + ")
-    } else {
-      "1"
-    }
-  ))
+  protected <- stats::as.formula(
+    paste("~", .fb_sel_fixed_rhs(protected_labels))
+  )
+  candidates <- .fb_sel_code_candidates(
+    candidates, protected_labels, base$data
+  )
+  .fb_sel_warn_few_units(resamples, base$data)
+  if (identical(covariance, "base_model")) {
+    .fb_sel_require_relabelable(base$fb, prediction)
+  }
 
   metric <- decision$metric
 
@@ -3151,6 +3507,30 @@ fb_select <- function(base,
         )
       ))
     }
+    refits_per_fold <- .fb_select_refits_per_fold(covariance, resamples)
+    if (isTRUE(plan)) {
+      return(.fb_plan_selection(
+        base = base,
+        axes = list(
+          workflow = "unpenalized_benchmark",
+          provider = if (identical(covariance, "base_model")) {
+            "gls_base_model"
+          } else {
+            "gls_reml_plugin"
+          },
+          prior = "none",
+          decision = "full"
+        ),
+        structure_gate = structure_gate,
+        resamples = resamples,
+        prediction = prediction,
+        fits_per_fold = refits_per_fold,
+        candidates = candidates,
+        decision_resolution = forced_full,
+        covariance = covariance
+      ))
+    }
+    .fb_select_check_refit_budget(base, resamples, refits_per_fold, budget)
     bench <- .fb_select_benchmark(
       base = base,
       candidates = candidates,
@@ -3228,7 +3608,7 @@ fb_select <- function(base,
         },
         gate_verdict = decision_resolution$gate_verdict,
         reason = paste0(
-          "the penalised optimiser reports the support of its own solution ",
+          "the penalised optimiser reports the supports of its own solutions ",
           "at the chosen lambda; there is no posterior for a projection to ",
           "act on"
         )
@@ -3238,6 +3618,11 @@ fb_select <- function(base,
 
   # --- the Bayesian route, no penalty ------------------------------------- #
   if (is.null(penalty)) {
+    benchmark_refits <- if (isTRUE(benchmark)) {
+      .fb_select_refits_per_fold(covariance, resamples)
+    } else {
+      0L
+    }
     if (isTRUE(plan)) {
       return(.fb_plan_selection(
         base = base,
@@ -3251,11 +3636,24 @@ fb_select <- function(base,
         structure_gate = structure_gate,
         resamples = resamples,
         prediction = prediction,
-        fits_per_fold = 2L,
+        fits_per_fold = 2L + benchmark_refits,
         candidates = candidates,
         decision_resolution = forced_full,
         covariance = covariance
       ))
+    }
+    # The driver below holds its own two models per fold to the budget. The
+    # benchmark's refits come on top, and the total is checked first.
+    if (benchmark_refits > 0L) {
+      .fb_sel_bayes_check_budget(
+        .fb_sel_cost_estimate(
+          base,
+          resamples,
+          fits_per_fold = 2L + benchmark_refits,
+          probe_seconds = .fb_select_base_seconds(base)
+        ),
+        budget
+      )
     }
     cv <- .fb_sel_bayes_cv(
       base = base,
@@ -3354,6 +3752,26 @@ fb_select <- function(base,
     )
   }
 
+  # What the projection cannot take of the folds and of the search size
+  # refuses here, before the plan and before the reference model is sampled.
+  if (identical(decision$method, "projection")) {
+    .fb_sel_require_single_partition(resamples$repeats)
+    .fb_sel_require_nterms_max(
+      decision$nterms_max,
+      c(protected_labels, .fb_sel_random_labels(base$fb))
+    )
+    .fb_sel_require_observed_response(base)
+  }
+  # The engine fits each fold costs, beside the one reference fit.
+  fits_per_fold <- .fb_select_bayes_fits_per_fold(
+    decision, benchmark, covariance, resamples
+  )
+  stability_refits <- if (isTRUE(benchmark)) {
+    .fb_select_stability_refits(covariance, decision)
+  } else {
+    0L
+  }
+
   # The reference model is fitted by brms whatever fitted the base. That is
   # not a substitution: the parsed model is engine-independent, and the
   # reference is a re-emission of it with an extended fixed part and the
@@ -3407,7 +3825,8 @@ fb_select <- function(base,
       structure_gate = structure_gate,
       resamples = resamples,
       prediction = prediction,
-      fits_per_fold = if (isTRUE(decision$validate_search)) 1L else 0L,
+      fits_per_fold = fits_per_fold,
+      extra_fits = stability_refits,
       candidates = candidates,
       compiled = resolved$compiled,
       approximations = approximations,
@@ -3476,11 +3895,11 @@ fb_select <- function(base,
   cost <- .fb_sel_cost_estimate(
     base,
     resamples,
-    fits_per_fold = if (isTRUE(decision$validate_search)) 1L else 0L,
+    fits_per_fold = fits_per_fold,
     probe_seconds = .fb_select_base_seconds(base)
   )
-  # One reference fit on top of the fold refits the projection search makes.
-  cost$n_fits <- cost$n_fits + 1L
+  # The reference fit itself, on every row, and the stability refits.
+  cost$n_fits <- cost$n_fits + 1L + stability_refits
   cost$seconds <- cost$per_fit_seconds * cost$n_fits
   .fb_sel_bayes_check_budget(cost, budget)
 
@@ -3538,7 +3957,10 @@ fb_select <- function(base,
       blocks = resolved$blocks,
       decision = decision,
       candidate_terms = resolved$candidate_labels,
-      protected_terms = protected_labels
+      protected_terms = protected_labels,
+      candidate_coefficients = .fb_pen_brms_coef_names(
+        resolved$candidate_names
+      )
     )
   } else {
     decision_result <- .fb_sel_decision_full(
@@ -3697,12 +4119,13 @@ fb_select <- function(base,
     calibration = calibration,
     workflow = "penalized_optimizer"
   )
-  prior_family <- paste(
-    unique(vapply(resolved$blocks, function(b) b$family, character(1L))),
-    collapse = " + "
-  )
+  # The path reads the penalised blocks. The certificate and the column map
+  # keep the ones written `~ none()` as well.
+  penalised <- resolved
+  penalised$blocks <- .fb_select_penalised_blocks(resolved$blocks)
+  prior_family <- .fb_select_prior_family(penalised$blocks)
   optimizer_provider <- if (all(vapply(
-    resolved$blocks,
+    penalised$blocks,
     function(block) block$family %in% .fb_sel_grouped_families(),
     logical(1L)
   ))) {
@@ -3716,17 +4139,22 @@ fb_select <- function(base,
     prior = prior_family,
     decision = "optimizer_support"
   )
-  .fb_sel_require_stability_family(resolved$blocks, decision)
+  .fb_sel_require_stability_family(penalised$blocks, decision)
+  ablation_plan <- if (isTRUE(ablation)) {
+    .fb_sel_ablation_plan(
+      penalised, candidates, base$data, resamples,
+      refit = !is.null(value_request),
+      n_lambda = decision$n_lambda %||% 20L
+    )
+  } else {
+    NULL
+  }
+  # An ablated block costs one refit of the reduced support on each fold.
+  refits_per_fold <- .fb_select_refits_per_fold(
+    covariance, resamples, value_request, length(ablation_plan$blocks)
+  )
+  stability_refits <- .fb_select_stability_refits(covariance, decision)
   if (isTRUE(plan)) {
-    ablation_plan <- if (isTRUE(ablation)) {
-      .fb_sel_ablation_plan(
-        resolved, candidates, base$data, resamples,
-        refit = !is.null(value_request),
-        n_lambda = decision$n_lambda %||% 20L
-      )
-    } else {
-      NULL
-    }
     return(.fb_plan_selection(
       base = base,
       axes = axes,
@@ -3734,15 +4162,8 @@ fb_select <- function(base,
       structure_gate = structure_gate,
       resamples = resamples,
       prediction = prediction,
-      # A base-model covariance refits the base once per fold; the Bayesian
-      # refit refits each fold's support once, and once more for each block
-      # the ablation drops.
-      fits_per_fold = (if (identical(covariance, "base_model")) 1L else 0L) +
-        (if (is.null(value_request)) {
-          0L
-        } else {
-          1L + length(ablation_plan$blocks)
-        }),
+      fits_per_fold = refits_per_fold,
+      extra_fits = stability_refits,
       candidates = candidates,
       compiled = resolved$compiled,
       approximations = resolved$approximations,
@@ -3752,6 +4173,14 @@ fb_select <- function(base,
       ablation = ablation_plan,
       path_grid = .fb_select_plan_path_grid(decision)
     ))
+  }
+  # Refits that learn a fold's covariance or weights come before the path,
+  # so they are held to the budget here, with the refits of the supports.
+  # The refits of the supports alone are held to it once the path has run.
+  if (.fb_select_refits_per_fold(covariance, resamples) > 0L) {
+    .fb_select_check_refit_budget(
+      base, resamples, refits_per_fold, budget, stability_refits
+    )
   }
   bench <- .fb_select_benchmark(
     base = base,
@@ -3768,8 +4197,14 @@ fb_select <- function(base,
     covariance = covariance,
     engine = engine,
     ablation = ablation,
-    protected_alias = protected_alias
+    protected_alias = protected_alias,
+    bayesian_arm = FALSE
   )
+  # The path is this workflow's answer, so what stopped it is raised as it
+  # was signalled.
+  if (!is.null(bench$path_error)) {
+    stop(bench$path_error)
+  }
   if (is.null(bench$arms$glmnet)) {
     stop(.fb_refusal_condition(
       reason_code = "selection_provider_absent",
@@ -3849,13 +4284,18 @@ fb_select <- function(base,
       decision = "optimizer_support",
       chosen_terms = bench$arms$glmnet$selection$selected_terms %||%
         character(0),
-      chosen_vocabulary = "term",
+      # The path selects design columns, not formula terms.
+      chosen_vocabulary = "coefficient",
       chosen_size = length(
         bench$arms$glmnet$selection$selected_terms %||% character(0)
       ),
+      # The candidates in no penalised block, which every fold fits.
+      unpenalised_terms = resolved$column_map$column[
+        .fb_select_unpenalised(resolved$column_map)
+      ],
       label = paste0(
-        "the support of the penalised optimiser at its chosen lambda; a ",
-        "mode, not a posterior"
+        "the union over the folds of the penalised optimiser's supports at ",
+        "its chosen lambda; a mode on each fold, not a posterior"
       ),
       # Per penalised column: the folds that estimated it, beside the folds
       # whose support held it at the chosen point.
@@ -3879,7 +4319,7 @@ fb_select <- function(base,
   )
   if (keep_fold_data) {
     out <- .fb_sel_keep_fold_data(
-      out, bench, base, resamples, blocks = resolved$blocks,
+      out, bench, base, resamples, blocks = penalised$blocks,
       decision = decision
     )
   }
@@ -4120,8 +4560,7 @@ fb_select <- function(base,
   if ("metric" %in% names(dots)) {
     .fb_warn_deprecated(c(
       paste0(
-        "The `metric` argument of `fb_select()` is deprecated as of ",
-        "flexyBayes 0.11.0."
+        "The `metric` argument of `fb_select()` is deprecated."
       ),
       "Use the `metric` argument of `fb_decision()`."
     ))
@@ -4156,7 +4595,7 @@ fb_select <- function(base,
     .fb_warn_deprecated(c(
       paste0(
         "An estimand string for the `covariance` argument of `fb_select()` ",
-        "is deprecated as of flexyBayes 0.11.0."
+        "is deprecated."
       ),
       paste0(
         "`covariance` names the source of the fold covariance: ",
@@ -4200,6 +4639,8 @@ fb_select <- function(base,
     brms = c("brms", "posterior"),
     inla = "INLA",
     glmnet = "glmnet",
+    # The proximal solver of the grouped families is this package's own.
+    prox = "flexySelect",
     character(0)
   )
   if (!is.null(decision) &&
@@ -4283,6 +4724,7 @@ print.fb_select <- function(x, digits = 4L, ...) {
   # design the scales are stated at the unit, and a reader who saw only the
   # row count would read a different prior.
   if (length(cert$prior_blocks) > 0L &&
+        !identical(x$workflow, "penalized_optimizer") &&
         !identical(cert$calibration_n, cert$n_rows)) {
     cat(
       "  prior n   : calibrated at ", cert$calibration_n, " ",
@@ -4361,11 +4803,31 @@ print.fb_select <- function(x, digits = 4L, ...) {
     cat("\n  decision  : ", x$selection$label %||% x$decision, "\n", sep = "")
     if (!is.null(x$selection$chosen_size)) {
       cat("    size    : ", x$selection$chosen_size, sep = "")
+      if (identical(x$decision, "projection") &&
+            !is.null(x$selection$chosen_candidates)) {
+        cat(" search steps, ", x$selection$chosen_candidates,
+            " candidate(s)", sep = "")
+      }
       if (length(x$selection$chosen_terms) > 0L) {
         cat("  (", paste(x$selection$chosen_terms, collapse = ", "), ")",
             sep = "")
       }
       cat("\n")
+    }
+    # The optimiser's chosen set is a union, so each column is printed with
+    # the number of folds that hold it.
+    held <- x$selection$candidate_availability
+    held <- held[held$column %in% x$selection$chosen_terms, , drop = FALSE]
+    if (is.data.frame(held) && nrow(held) > 0L) {
+      cat("    by fold : ",
+          paste0(held$column, " in ", held$n_selected, " of ", held$n_folds,
+                 collapse = ", "),
+          "\n", sep = "")
+    }
+    if (length(x$selection$unpenalised_terms) > 0L) {
+      cat("    unpenalised, in every fold: ",
+          paste(x$selection$unpenalised_terms, collapse = ", "),
+          "\n", sep = "")
     }
     if (isTRUE(x$projection$settings$optimistic)) {
       cat(
@@ -4381,11 +4843,29 @@ print.fb_select <- function(x, digits = 4L, ...) {
         ", lower is better):\n", sep = "")
     cat("    protected only : ", round(x$increment$protected_only, digits),
         "\n", sep = "")
-    cat("    with candidates: ", round(x$increment$full, digits), "\n",
-        sep = "")
-    cat("    reduction      : ", round(x$increment$improvement, digits),
-        "  (", x$increment$n_units, " independent ",
-        x$increment$se_unit, ")\n", sep = "")
+    chosen <- .fb_select_chosen_loss(x)
+    if (is.null(chosen)) {
+      cat("    with candidates: ", round(x$increment$full, digits), "\n",
+          sep = "")
+      cat("    reduction      : ", round(x$increment$improvement, digits),
+          "  (", x$increment$n_units, " independent ",
+          x$increment$se_unit, ")\n", sep = "")
+    } else {
+      # Two models carry candidates on this route, so each line names its own.
+      cat("    chosen point   : ", round(chosen$score, digits), " (se ",
+          round(chosen$se, digits), ")  the penalised path at its chosen ",
+          "lambda",
+          if (chosen$same_unit) "" else ", scored at the fold",
+          "\n", sep = "")
+      if (chosen$same_unit) {
+        cat("    reduction      : ",
+            round(x$increment$protected_only - chosen$score, digits),
+            "  protected only minus chosen point (", x$increment$n_units,
+            " independent ", x$increment$se_unit, ")\n", sep = "")
+      }
+      cat("    unpenalised    : ", round(x$increment$full, digits),
+          "  every candidate, by generalised least squares\n", sep = "")
+    }
   }
 
   if (!is.null(x$value)) {
@@ -4488,6 +4968,39 @@ print.fb_select <- function(x, digits = 4L, ...) {
 }
 
 
+#' The out-of-fold loss of the point the penalised optimiser chose
+#'
+#' @param x An `fb_select` object.
+#' @return `NULL` where the optimiser is not the workflow; otherwise
+#'   `list(score, se, same_unit)`, `same_unit` saying whether the path was
+#'   scored at the unit of the least-squares models beside it.
+#' @noRd
+#' @keywords internal
+.fb_select_chosen_loss <- function(x) {
+  arm <- x$benchmark$glmnet
+  if (!identical(x$workflow, "penalized_optimizer") ||
+        !isTRUE(arm$selection$ran)) {
+    return(NULL)
+  }
+  scores <- as.data.frame(arm$selection$scores)
+  row <- match(arm$selection$selected_model, scores$model)
+  list(
+    score = scores$score[[row]],
+    se = scores$se[[row]],
+    same_unit = identical(
+      as.integer(scores$n_units[[row]]), as.integer(x$increment$n_units)
+    ) && !identical(arm$scoring_unit, "fold")
+  )
+}
+
+
+# .fb_select_unpenalised() --- the candidates of a column map in no
+# penalised block: written `~ none()`, or named by no specification.
+.fb_select_unpenalised <- function(map) {
+  map$role == "candidate" & (is.na(map$family) | map$family == "none")
+}
+
+
 # One line for the path grid, shared by the fit's print and the plan's.
 .fb_select_path_grid_line <- function(grid) {
   if (length(grid$s) > 0L && all(is.na(grid$s))) {
@@ -4534,14 +5047,20 @@ print.fb_select <- function(x, digits = 4L, ...) {
 #' Tidy a selection into one row per candidate coefficient
 #'
 #' @details
-#' Retention is read at the vocabulary the decision actually chose in. A
-#' projection, a `full` decision and an optimiser support all choose FORMULA
-#' TERMS -- `f`, `x1:f` -- while the design carries contrast columns --
-#' `fB`, `x1:fB`. Matching a chosen term against a column name reports every
-#' factor and interaction column as dropped however the decision went, so
-#' the term recorded on the column map is what the match is made against. A
-#' posterior threshold is the one decision that chooses coefficient by
-#' coefficient, and its retention is matched on the column.
+#' Retention is read at the vocabulary the decision chose in. A projection
+#' and a `full` decision choose formula terms, `f` or `x1:f`, and every
+#' design column of a chosen term, `fB` or `x1:fB`, is retained. A posterior
+#' threshold and the penalised optimiser choose design columns one by one,
+#' and retention is read on the column.
+#'
+#' Under `workflow = "penalized_optimizer"` a penalised column is retained
+#' when at least one fold's solution holds it at the chosen tuning point: the
+#' chosen set is the union of the folds' supports. `folds_selected` counts
+#' the folds that hold it there, out of `folds_available`, so a column held
+#' on one fold and a column held on all of them can be told apart. The union
+#' grows with the number of folds and repeats, most of all under
+#' `rule = "min"`. A candidate that no penalty covers is in every fold's
+#' model: it is retained, and its `folds_selected` is `NA`.
 #'
 #' Where a penalised optimiser ran -- as the workflow, or as the `glmnet` arm
 #' of `benchmark = TRUE` -- each row also carries what that path did with the
@@ -4588,21 +5107,23 @@ print.fb_select <- function(x, digits = 4L, ...) {
 #' chosen tuning point, and `stability_selected`, whether that frequency
 #' reaches the cutoff.
 #'
-#' @param x An `fb_select` object.
-#' @param level `"column"` (the default), one row per design column, or
-#'   `"group"`, one row per declared group of penalised columns.
-#' @param ... Ignored.
 #' Where `refit = list(method = "bayes")` refitted each fold's frozen
 #' support, `value_folds_in_support` counts the folds whose refit held the
 #' column, and `value_in_block` says whether its term is in the block the
 #' block share is stated for.
 #'
+#' @param x An `fb_select` object.
+#' @param level `"column"` (the default), one row per design column, or
+#'   `"group"`, one row per declared group of penalised columns.
+#' @param ... Ignored.
+#'
 #' @returns A `data.frame`. At `level = "column"`, one row per design column:
 #'   the column, the formula term it came from, its role, its block and
 #'   family, whether the decision retained it, and, where a reference
 #'   posterior was fitted, its posterior mean and standard deviation on the
-#'   scientific scale. Beside them, the penalised path's `folds_available`,
-#'   `folds_entered`, `path_entry_s`, `path_exit_s`, `path_reentries`,
+#'   scientific scale. Beside them, `folds_selected`, and the penalised
+#'   path's `folds_available`, `folds_entered`, `path_entry_s`,
+#'   `path_exit_s`, `path_reentries`,
 #'   `entry_s_median`, `entry_s_q25`, `entry_s_q75`, `entry_s_iqr` and the
 #'   three stability columns, all `NA` for a protected column and on a run
 #'   with no penalised path, with the path itself in the attributes
@@ -4630,15 +5151,24 @@ tidy.fb_select <- function(x, level = c("column", "group"), ...) {
     map$term <- map$column
   }
   chosen <- x$selection$chosen_terms %||% character(0)
-  # The decision says which vocabulary its chosen set is written in; only
-  # the posterior threshold chooses coefficients, and everything else
-  # chooses terms. An absent field is a term-level decision, which is what
-  # every route that predates the field was.
+  # The decision says which vocabulary its chosen set is written in. The
+  # optimiser names design columns, and the posterior threshold names the
+  # coefficients of the brms fit, which rewrites a column name that is not a
+  # Stan identifier: `I(x^2)` is `IxE2` there. An absent field is a
+  # term-level decision, which is what every route that predates it was.
+  optimizer <- identical(x$decision, "optimizer_support")
+  engine_names <- ifelse(
+    map$column == "(Intercept)",
+    "Intercept",
+    .fb_pen_brms_coef_names(map$column)
+  )
   vocabulary <- x$selection$chosen_vocabulary %||% "term"
-  retained <- if (identical(vocabulary, "coefficient")) {
-    map$column %in% chosen
-  } else {
+  retained <- if (!identical(vocabulary, "coefficient")) {
     map$term %in% chosen
+  } else if (optimizer) {
+    map$column %in% chosen | .fb_select_unpenalised(map)
+  } else {
+    engine_names %in% chosen
   }
   n <- nrow(map)
   out <- data.frame(
@@ -4657,10 +5187,10 @@ tidy.fb_select <- function(x, level = c("column", "group"), ...) {
   brmsfit <- x$reference$brms
   if (!is.null(brmsfit) && !is.null(x$blocks)) {
     draws <- .fb_brms_draws_matrix(brmsfit)
-    keep <- colnames(draws) %in% c(paste0("b_", map$column), "b_Intercept")
+    keep <- colnames(draws) %in% paste0("b_", c(engine_names, "Intercept"))
     scaled <- .fb_pen_back_transform(draws[, keep, drop = FALSE], x$blocks)
     for (i in seq_len(nrow(out))) {
-      column <- paste0("b_", out$term[[i]])
+      column <- paste0("b_", engine_names[[i]])
       if (column %in% colnames(scaled)) {
         v <- as.numeric(scaled[, column])
         out$estimate[[i]] <- mean(v)
@@ -4691,6 +5221,13 @@ tidy.fb_select <- function(x, level = c("column", "group"), ...) {
   )
   for (field in names(extra)) {
     out[[field]] <- extra[[field]]
+  }
+  # The folds whose solution holds the column at the chosen point.
+  at_choice <- x$benchmark$glmnet$selection$candidate_availability
+  out$folds_selected <- if (is.null(at_choice)) {
+    rep(NA_integer_, n)
+  } else {
+    at_choice$n_selected[match(out$term, at_choice$column)]
   }
   attr(out, "support_path") <- path$points
   attr(out, "support_path_by_fold") <- by_fold
@@ -4827,6 +5364,20 @@ tidy.fb_select <- function(x, level = c("column", "group"), ...) {
 #' `loss_protected_only - loss_full`, positive when the candidates improve
 #' prediction.
 #'
+#' Under `workflow = "penalized_optimizer"`, `loss_full` and `loss_reduction`
+#' are those of the unpenalised model with every candidate, fitted by
+#' generalised least squares on each fold. The optimiser's own loss, at the
+#' point it chose, is `loss_selected`, with its standard error
+#' `loss_selected_se` over the units the path was scored at: the resampling
+#' unit, or the fold where none was declared. Both are `NA` on every other
+#' workflow. `chosen_size` counts the columns held by at least one fold at
+#' that point, which can be more than any one fold holds;
+#' [tidy.fb_select()] gives the number of folds behind each. Under the
+#' projection it counts search steps, the terms forced into every submodel
+#' being one step together. `chosen_candidates` counts the candidates the
+#' Bayesian workflow's decision kept: terms, or coefficients under
+#' `"posterior_threshold"`. It is `NA` where no such decision was made.
+#'
 #' `value_elpd` is the held-out log predictive density summed over the held-out
 #' units, and `value_elpd_se` its standard error across units; `value_formula`
 #' states both. `block_share_median`, `block_share_lower` and
@@ -4875,6 +5426,7 @@ glance.fb_select <- function(x, against = NULL, ...) {
       function(v) any(v > 0L)
     ))
   }
+  chosen <- .fb_select_chosen_loss(x)
   out <- data.frame(
     workflow = x$workflow,
     provider = x$provider,
@@ -4886,7 +5438,10 @@ glance.fb_select <- function(x, against = NULL, ...) {
     loss_protected_only = x$increment$protected_only %||% NA_real_,
     loss_full = x$increment$full %||% NA_real_,
     loss_reduction = x$increment$improvement %||% NA_real_,
+    loss_selected = chosen$score %||% NA_real_,
+    loss_selected_se = chosen$se %||% NA_real_,
     chosen_size = x$selection$chosen_size %||% NA_integer_,
+    chosen_candidates = x$selection$chosen_candidates %||% NA_integer_,
     n_units = x$increment$n_units %||% NA_integer_,
     se_unit = x$increment$se_unit %||% NA_character_,
     n_folds = length(x$folds),
@@ -5336,7 +5891,8 @@ plot.fb_select <- function(x,
 
 #' @export
 print.fb_select_certificate <- function(x, ...) {
-  cat("<fb_select_certificate> ", x$contract, "\n", sep = "")
+  cat("<fb_select_certificate> contract version ", x$contract, "\n",
+      sep = "")
   cat("  axes       : workflow ", x$workflow, " / provider ", x$provider,
       " / prior ", x$prior, " / decision ", x$decision, "\n", sep = "")
   cat("  covariance : ", x$covariance$builder %||% "unknown builder", " / ",
@@ -5383,7 +5939,9 @@ print.fb_select_certificate <- function(x, ...) {
   cat("  seed       : ", x$resampling$seed %||% "none", "\n", sep = "")
   cat(
     "  calibration_n: ", x$calibration_n,
-    if (identical(x$calibration_basis, "resampling_units")) {
+    if (identical(x$workflow, "penalized_optimizer")) {
+      " (not read by the penalised optimiser)"
+    } else if (identical(x$calibration_basis, "resampling_units")) {
       paste0(
         " (", paste(x$calibration_unit, collapse = ", "),
         "; the prior scales are calibrated against these rather than ",

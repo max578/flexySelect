@@ -16,7 +16,8 @@ path of a directory for the checkpoints, created if absent.}
 An object of class \code{fs_run}: a list with \code{hash} (the plan's),
 \code{study}, \code{status} (one row per mechanism, arm and replicate:
 \code{mechanism}, \code{arm}, \code{kind}, \code{replicate}, \code{status}, \code{reason_code},
-\code{message}, \code{n_selected}), \code{estimates} (target \code{"effect"}: the rows of
+\code{message}, \code{n_selected}, and for a selector \code{converged} and
+\code{n_warnings}), \code{estimates} (target \code{"effect"}: the rows of
 \code{\link[=fs_effect]{fs_effect()}} with \code{mechanism}, \code{arm} and \code{replicate}), \code{cells}
 (counts per mechanism and arm), \code{performance}, \code{roles} and \code{checks}
 (\code{NULL} where they do not apply), and \code{runtime} in seconds.
@@ -50,7 +51,15 @@ from \code{fs_score(by = "role")}.
 \code{"declined"} (with the reason code of the typed refusal), \code{"failed"}
 (with the error's message) or \code{"generator_flag"}. Declined and failed
 replicates stay in the table and are counted in \code{cells}, so a measure
-over fewer replicates than were run shows as such.
+over fewer replicates than were run shows as such. A replicate whose data
+could not be drawn is \code{"failed"} for every arm of its mechanism, and the
+other replicates and mechanisms run.
+
+A selector whose backend reports a fit that did not converge keeps its
+selection, as in \code{\link[=fs_benchmark]{fs_benchmark()}}: \code{converged} is \code{FALSE} in its status
+row, \code{not_converged} counts such rows in \code{cells}, and the print shows
+their number. \code{n_warnings} counts the warnings raised in the selector's
+run.
 
 \strong{Generator check.} In a regime, each reference set's bias and SE are
 known exactly before the run (\code{study$known}). When the simulated bias
@@ -73,12 +82,17 @@ and each finished mechanism to \verb{mechanism_<k>.rds} in that directory,
 each file written under a temporary name and then renamed, so a file
 present is a whole one. Run again with the same study and directory, it
 reads the mechanisms already written and runs only the rest; every
-mechanism draws from its own stream, so the result equals that of an
-uninterrupted run except for \code{runtime}. A directory holding the files of
-another plan (another hash), or files of its own that are not those of a
-run, is refused. For a method of your own, values its \code{run} function
-finds in its enclosing environment are not in the hash: change them and
-resume, and the mechanisms already written keep the old values.
+mechanism draws from its own stream, and every draw and fit runs under
+R's default generator kinds whatever the caller's \code{\link[=RNGkind]{RNGkind()}}, so the
+result equals that of an uninterrupted run except for \code{runtime}. A
+directory holding the files of another plan (another hash), or files of
+its own that are not those of a run, is refused; hidden files, whose
+names start with a dot, are ignored. Mechanisms written by another
+version of flexySelect are read with a warning, and refused when their
+status rows lack the convergence columns. For a method of your own,
+values its \code{run} function finds in its enclosing environment are not in
+the hash: change them and resume, and the mechanisms already written keep
+the old values.
 }
 \examples{
 if (requireNamespace("dagitty", quietly = TRUE)) {

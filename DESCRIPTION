@@ -1,6 +1,6 @@
 Package: flexySelect
 Title: Select Predictors and Test Selectors Against a Planted Truth
-Version: 0.4.1.9000
+Version: 0.5.0
 Authors@R: c(
     person("Max", "Moldovan", email = "max.moldovan@adelaide.edu.au",
            role = c("aut", "cre"),
@@ -19,17 +19,21 @@ Description: Selects predictors from a candidate set with any of 45
     true predictors are known. Simulated data can have correlated
     predictors, non-linear and interacting effects, hidden confounders,
     random intercepts and slopes, and causal graphs with confounders,
-    instruments, mediators and colliders. Published causal examples come
-    with the exact bias of every adjustment set. Within a mixed model fitted
-    with 'flexyBayes', it selects candidate fixed effects with a penalised
-    path or a Bayesian reference model fitted with 'brms' and projected with
-    'projpred', cross-validated on whole sites, with a record of what was
-    scored.
+    instruments, mediators and colliders. Published causal examples, among
+    them those of Cinelli, Forney and Pearl (2024)
+    <doi:10.1177/00491241221099552>, come with the exact bias of adjustment
+    sets. Simulation studies report performance with Monte Carlo standard
+    errors, as in Morris, White and Crowther (2019) <doi:10.1002/sim.8086>.
+    Within a mixed model fitted with 'flexyBayes', it selects candidate fixed
+    effects with a penalised path or a Bayesian reference model fitted with
+    'brms' and projected with 'projpred' (Piironen, Paasiniemi and Vehtari,
+    2020, <doi:10.1214/20-EJS1711>), cross-validated on whole sites, with a
+    record of what was scored.
 License: MIT + file LICENSE
 URL: https://github.com/max578/flexySelect
 BugReports: https://github.com/max578/flexySelect/issues
 Depends:
-    R (>= 4.1.0)
+    R (>= 4.2.0)
 Imports:
     flexyBayes (>= 0.21.2),
     data.table,

@@ -1,7 +1,5 @@
 # Selection refusals --- registry population for the selection module
 #
-# Contract: SPEC_penalised_selection_v3_2026-09-11.md section 10.2.
-#
 # Codes are registered as their throwing sites land, never in advance. A
 # registered code with no triggering test is a defect by the same standard
 # the module applies to everything else: a refusal nobody has seen fire is
@@ -15,9 +13,8 @@
       "fit, or the fit does not report what a builder needs."
     ),
     message_template = "fb_select(): %s",
-    registered_in_adr = "SPEC v3 section 4.3",
     plan_field = "selection_plan",
-    since_version = "0.10.0.9000"
+    since_version = "0.2.0"
   )
 
   .register_selection_refusal(
@@ -28,9 +25,8 @@
     ),
     message_template =
       "fb_select(): block %d of the covariance is not positive definite.",
-    registered_in_adr = "SPEC v3 section 4.3",
     plan_field = "selection_plan",
-    since_version = "0.10.0.9000"
+    since_version = "0.2.0"
   )
 
   .register_selection_refusal(
@@ -43,9 +39,8 @@
       "fb_select(): the dense covariance reference is %d by %d, above the cap ",
       "of %d."
     ),
-    registered_in_adr = "SPEC v3 section 4.3",
     plan_field = "selection_plan",
-    since_version = "0.10.0.9000"
+    since_version = "0.2.0"
   )
 
   .register_selection_refusal(
@@ -61,9 +56,8 @@
       "fb_select(): the fold covariance over these %d rows would be formed as ",
       "a dense %d x %d matrix of %s GiB, above the bound of %s GiB."
     ),
-    registered_in_adr = "PLAN_AND_UNIT_BRIEFS_0.14.0_2026-09-19 (U-COV-MODEL)",
     plan_field = "selection_plan",
-    since_version = "0.14.0"
+    since_version = "0.2.0"
   )
 
   .register_selection_refusal(
@@ -73,9 +67,8 @@
       "the base fit, or its levels cannot be recovered from the data."
     ),
     message_template = "fb_select(): the base fit carries no random term `%s`.",
-    registered_in_adr = "SPEC v3 section 4.3",
     plan_field = "selection_plan",
-    since_version = "0.10.0.9000"
+    since_version = "0.2.0"
   )
 
   .register_selection_refusal(
@@ -88,9 +81,8 @@
       "fb_select(): random term `%s` reports level(s) absent from the data: ",
       "%s."
     ),
-    registered_in_adr = "SPEC v3 section 4.3",
     plan_field = "selection_plan",
-    since_version = "0.10.0.9000"
+    since_version = "0.2.0"
   )
 
   .register_selection_refusal(
@@ -102,24 +94,23 @@
     ),
     message_template =
       "fb_select(): these candidates cannot enter the reduction for `%s`: %s.",
-    registered_in_adr = "SPEC v3 section 4.3",
     plan_field = "selection_plan",
-    since_version = "0.10.0.9000"
+    since_version = "0.2.0"
   )
 
   .register_selection_refusal(
     reason_code = "selection_base_shape_unreadable",
     description = paste0(
       "fb_select(): the base fit does not carry the parsed model and data ",
-      "the selection builders read, as on the aggregated route."
+      "the selection builders read, as on the aggregated route, or its ",
+      "response is an expression, which a fold refit cannot set to missing."
     ),
     message_template = paste0(
       "fb_select(): this base fit does not carry the parsed model and data ",
       "the reduction reads."
     ),
-    registered_in_adr = "SPEC v3 section 4.3",
     plan_field = "selection_plan",
-    since_version = "0.10.0.9000"
+    since_version = "0.2.0"
   )
 
   .register_selection_refusal(
@@ -132,9 +123,8 @@
       "fb_select(): absorbing `%s` as a fixed term leaves %d further random ",
       "term(s)."
     ),
-    registered_in_adr = "SPEC v3 section 4.3",
     plan_field = "selection_plan",
-    since_version = "0.10.0.9000"
+    since_version = "0.2.0"
   )
 
   # `selection_penalty_not_implemented` was registered at 0.10.0.9000, when
@@ -153,9 +143,8 @@
       "fb_select(): the base carries %s, which is not on the selection ",
       "allowlist."
     ),
-    registered_in_adr = "SPEC v3 section 10.1",
     plan_field = "selection_plan",
-    since_version = "0.10.0.9000"
+    since_version = "0.2.0"
   )
 
   .register_selection_refusal(
@@ -168,9 +157,8 @@
       "fb_select(): the whitening identity is exact only for a Gaussian ",
       "response with an identity link, and this fit is %s/%s."
     ),
-    registered_in_adr = "SPEC v3 section 5.1",
     plan_field = "selection_plan",
-    since_version = "0.10.0.9000"
+    since_version = "0.2.0"
   )
 
   invisible(NULL)
@@ -192,9 +180,8 @@
       "plotly, which is not installed. Install it with ",
       "install.packages(\"plotly\")."
     ),
-    registered_in_adr = "0.14.0 figures",
     plan_field = NA_character_,
-    since_version = "0.14.0"
+    since_version = "0.2.0"
   )
 
   # One fb_select() call walks the path on s at one elastic-net mixing
@@ -216,9 +203,8 @@
       "optimiser results at two or more elastic-net mixing values, scored ",
       "on one score contract: %s."
     ),
-    registered_in_adr = "0.14.0 figures",
     plan_field = NA_character_,
-    since_version = "0.14.0"
+    since_version = "0.2.0"
   )
 
   invisible(NULL)
@@ -252,7 +238,6 @@
       reason_code = column("reason_code"),
       description = column("description"),
       message_template = column("message_template"),
-      registered_in_adr = column("registered_in_adr"),
       plan_field = column("plan_field"),
       since_version = column("since_version"),
       stringsAsFactors = FALSE
@@ -269,7 +254,6 @@
   reason_code,
   description,
   message_template,
-  registered_in_adr,
   plan_field = NA_character_,
   since_version
 ) {
@@ -278,7 +262,6 @@
     reason_code = reason_code,
     description = description,
     message_template = message_template,
-    registered_in_adr = registered_in_adr,
     plan_field = plan_field,
     since_version = since_version
   )

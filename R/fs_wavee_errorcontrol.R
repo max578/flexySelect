@@ -101,6 +101,23 @@
     stop(call. = FALSE, "`B` must be a single whole number of at least 1.")
   }
 
+  # The number of columns per subsample follows from PFER, cutoff and p. With
+  # few columns, or a strict PFER, no such number exists and stabs stops.
+  p <- ncol(problem$x)
+  tryCatch(
+    stabs::stabsel_parameters(p = p, cutoff = cutoff, PFER = PFER,
+      B = as.integer(B)),
+    error = function(e) {
+      stop(.fb_refusal_condition(
+        "selection_method_columns_too_few",
+        paste0("fs_select(): method `stability_stabs` finds no number of ",
+          "columns to take per subsample that gives `PFER` = ", PFER,
+          " at `cutoff` = ", cutoff, " with ", p, " column",
+          if (p == 1L) "" else "s", ".")
+      ))
+    }
+  )
+
   fit <- stabs::stabsel(problem$x, problem$y,
     fitfun = stabs::glmnet.lasso,
     args.fitfun = list(family = problem$family),
@@ -158,6 +175,7 @@
     stop(call. = FALSE, "`tau` must be a single number between 0 and 1.")
   }
 
+  .fs_need_columns(ncol(problem$x), "stability_sharp")
   # sharp calls set.seed() itself, so the seed is drawn from R's stream
   seed <- sample.int(.Machine$integer.max, 1L)
   fit <- sharp::VariableSelection(xdata = problem$x, ydata = problem$y,
@@ -190,7 +208,8 @@
   fs_method(
     id = "knockoff",
     name = "Model-X knockoffs (knockoff+)",
-    run = .fs_run_knockoff,
+    # a knockoff of a constant column is undefined
+    run = .fs_on_varying(.fs_run_knockoff),
     families = c("gaussian", "binomial", "poisson"),
     route = "whitened",
     output = "ranking",

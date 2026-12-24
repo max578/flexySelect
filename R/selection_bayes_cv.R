@@ -1,9 +1,6 @@
 # The unpenalised Bayesian reference --- a per-fold engine refit, scored on
 # posterior predictive draws.
 #
-# Contract: SPEC_bayesian_selection_v5_2026-09-12.md sections 2, 3.4, 7, 9.2,
-# 10 and 14 (Unit C).
-#
 # Why this file exists beside R/selection_resamples.R. The B0 route
 # (`.fb_sel_cv()`) fits a closed-form GLS per fold on variance components
 # estimated by an independent REML plugin inside that fold. It is correct and
@@ -257,6 +254,32 @@
 }
 
 
+# .fb_sel_require_units_residual() --- refuse, before anything is fitted, a
+# base whose residual is not one variance common to every row, on a route
+# that reads only one. `why` states what the route does with it.
+.fb_sel_require_units_residual <- function(fb, why, reason_code) {
+  types <- vapply(
+    fb$residual_terms %||% list(),
+    function(t) t$type %||% "unknown",
+    character(1L)
+  )
+  other <- unique(types[types != "units"])
+  if (length(other) == 0L) {
+    return(invisible(NULL))
+  }
+  stop(.fb_refusal_condition(
+    reason_code = reason_code,
+    message = paste0(
+      "fb_select(): ", why, ", and this base's residual is of type ",
+      paste(other, collapse = ", "),
+      ". Refit the base with an independent residual common to every row ",
+      "(`residual = ~units`)."
+    ),
+    terms = other
+  ))
+}
+
+
 # .fb_sel_require_fold_local_formula() --- refuse, before anything is fitted,
 # a formula variable whose value on a row depends on other rows, on a route
 # that refits the formula text on each fold.
@@ -286,24 +309,20 @@
 # protected side as terms rather than as a fitted design.
 .fb_sel_bayes_base_spec <- function(base) {
   if (isTRUE(base$fb$response_is_expression)) {
-    stop(
-      "the Bayesian selection route sets the assessment rows' response to ",
-      "NA in the fold refit, and this base's response is an expression (`",
-      base$fb$response,
-      "`) rather than a column, so there is no column to set.",
-      call. = FALSE
-    )
+    stop(.fb_refusal_condition(
+      reason_code = "selection_base_shape_unreadable",
+      message = paste0(
+        "fb_select(): a fold refit of the base sets the assessment rows' ",
+        "response to NA, and this base's response is an expression (`",
+        base$fb$response,
+        "`) rather than a column, so there is no column to set. Add the ",
+        "transformed response to the data as a column and refit the base ",
+        "on it."
+      )
+    ))
   }
-  labels <- vapply(
-    base$fb$fixed_terms %||% list(),
-    function(t) t$label %||% t$var %||% NA_character_,
-    character(1L)
-  )
-  labels <- labels[!is.na(labels) & nzchar(labels)]
-  protected <- stats::as.formula(paste0(
-    "~ ",
-    if (length(labels) > 0L) paste(labels, collapse = " + ") else "1"
-  ))
+  labels <- .fb_sel_protected_labels(base$fb)
+  protected <- stats::as.formula(paste("~", .fb_sel_fixed_rhs(labels)))
   list(
     response = base$fb$response,
     protected = protected,
@@ -597,16 +616,16 @@
 
 # --- the per-fold refit ------------------------------------------------- #
 
-# .fb_sel_bayes_fixed() --- the fixed formula for one candidate subset.
+# .fb_sel_bayes_fixed() --- the fixed formula for one candidate subset, with
+# an intercept where the base has one.
 .fb_sel_bayes_fixed <- function(response,
                                 protected_labels,
                                 candidate_labels,
                                 offsets = character(0)) {
-  right <- c(protected_labels, candidate_labels, offsets)
-  stats::as.formula(paste0(
+  stats::as.formula(paste(
     response,
-    " ~ ",
-    if (length(right) > 0L) paste(right, collapse = " + ") else "1"
+    "~",
+    .fb_sel_fixed_rhs(protected_labels, c(candidate_labels, offsets))
   ))
 }
 
@@ -1128,11 +1147,7 @@
   data = NULL
 ) {
   if (is.null(n_folds)) {
-    n_folds <- if (identical(resamples$scheme, "explicit")) {
-      length(unique(resamples$fold_id))
-    } else {
-      as.integer(resamples$v) * as.integer(resamples$repeats)
-    }
+    n_folds <- .fb_sel_n_folds(resamples, data %||% base$data)
   }
   source <- "supplied"
   if (is.null(probe_seconds)) {
@@ -1273,6 +1288,14 @@
   # Before the cost probe, which fits: a term that cannot take a new level
   # refuses without a fit.
   .fb_sel_require_relabelable(base$fb, prediction)
+  .fb_sel_require_units_residual(
+    base$fb,
+    paste0(
+      "the Bayesian workflow scores each held-out row with one residual ",
+      "standard deviation per posterior draw"
+    ),
+    reason_code = "selection_base_not_allowlisted"
+  )
 
   # The refit rebuilds the base model on every fold, so every variable the
   # base model names has to be in the data the folds are cut from -- not only
@@ -1288,7 +1311,12 @@
     "data"
   )
 
-  folds <- .fb_sel_folds(resamples, data, seed = seed)
+  # Rows with no response are neither trained on nor scored, as on the
+  # benchmark route.
+  folds <- .fb_sel_observed_folds(
+    .fb_sel_folds(resamples, data, seed = seed),
+    data[[spec$response]]
+  )
   # Before the cost probe, which fits: a formula variable whose value on a row
   # depends on other rows refuses by name.
   .fb_sel_require_fold_local_formula(

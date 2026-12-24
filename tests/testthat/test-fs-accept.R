@@ -12,36 +12,36 @@ accept_law <- function(seed, rho = 0.5, n_groups = 30L, r2_group = 0.2,
 
 test_that("a clone from the real law is accepted and broken ones are not", {
   real <- accept_law(1L)
-  good <- fs_accept(real, accept_law(2L), n_null = 100L, seed = 1L)
+  good <- fs_accept(real, accept_law(2L), n_null = 180L, seed = 1L)
   expect_s3_class(good, "fs_accept")
   expect_true(good$accepted)
   perm <- real
   perm$problem$x <- apply(real$problem$x, 2L, sample)
-  bad <- fs_accept(real, perm, n_null = 100L, seed = 1L)
+  bad <- fs_accept(real, perm, n_null = 180L, seed = 1L)
   expect_false(bad$accepted)
   expect_false(bad$table$pass[bad$table$statistic == "correlation"])
-  flat <- fs_accept(real, accept_law(3L, rho = 0), n_null = 100L, seed = 1L)
+  flat <- fs_accept(real, accept_law(3L, rho = 0), n_null = 180L, seed = 1L)
   expect_false(flat$accepted)
 })
 
 test_that("every statistic is reported with its layer and threshold", {
   real <- accept_law(4L)
-  res <- fs_accept(real, accept_law(5L), n_null = 50L, seed = 2L)
+  res <- fs_accept(real, accept_law(5L), n_null = 180L, seed = 2L)
   expect_identical(res$table$statistic, c("margin", "moments", "correlation",
     "spectrum", "outcome_margin", "outcome_moments", "outcome_fit",
     "residual_shape", "group_share"))
   expect_identical(res$table$layer, c(1L, 1L, 1L, 1L, 2L, 2L, 2L, 2L, 2L))
   expect_identical(res$table$pass, res$table$value <= res$table$threshold)
-  expect_identical(dim(res$null), c(50L, 9L))
+  expect_identical(dim(res$null), c(180L, 9L))
   # Predictors alone give layer 1 only.
-  x_only <- fs_accept(real$problem$x, accept_law(5L)$problem$x, n_null = 50L,
+  x_only <- fs_accept(real$problem$x, accept_law(5L)$problem$x, n_null = 180L,
     seed = 2L)
   expect_identical(unique(x_only$table$layer), 1L)
 })
 
 test_that("thresholds are the Bonferroni quantile of the null draws", {
   real <- accept_law(6L)
-  res <- fs_accept(real, accept_law(7L), level = 0.1, n_null = 60L,
+  res <- fs_accept(real, accept_law(7L), level = 0.1, n_null = 90L,
     seed = 3L)
   k <- nrow(res$table)
   q <- apply(res$null, 2L, stats::quantile, probs = 1 - 0.1 / k,
@@ -81,9 +81,9 @@ test_that("fs_accept() repeats from a seed and leaves the caller's stream", {
   clone <- accept_law(10L)
   set.seed(5L)
   before <- .Random.seed
-  a <- fs_accept(real, clone, n_null = 30L, seed = 4L)
+  a <- fs_accept(real, clone, n_null = 180L, seed = 4L)
   expect_identical(.Random.seed, before)
-  expect_identical(a, fs_accept(real, clone, n_null = 30L, seed = 4L))
+  expect_identical(a, fs_accept(real, clone, n_null = 180L, seed = 4L))
 })
 
 test_that("fs_accept() checks its arguments", {
@@ -100,6 +100,6 @@ test_that("an implanted clone can be accepted and scored", {
   real <- accept_law(13L)
   sim <- fs_implant(real$problem$x, real$problem$y,
     groups = real$problem$groups, n_true = 2L, r2 = 0.4, seed = 1L)
-  res <- fs_accept(real, sim, n_null = 50L, seed = 1L)
+  res <- fs_accept(real, sim, n_null = 180L, seed = 1L)
   expect_true(all(res$table$pass[res$table$layer == 1L]))
 })

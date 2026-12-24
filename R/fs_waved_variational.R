@@ -23,9 +23,17 @@
 #
 # Neither backend returns posterior draws, so the "credible" rule is not
 # available; "median", "bfdr" and "savs" are, through .fs_posterior_set().
-# Both fits are deterministic given the data, except that svb.fit() starts
-# from a cross-validated lasso whose folds come from R's stream, so
+# varbvs() draws its starting values, and svb.fit() the folds of the
+# cross-validated fits it starts from, from R's stream, so
 # fs_select(seed =) reproduces the run.
+#
+# Scaling. Both priors are stated in the units of the data: the slab scale of
+# sparsevb is `prior_scale` whatever the units, and varbvs places a prior
+# with fixed settings on the variance of the coefficients. svb.fit() also
+# updates the intercept apart from the coefficients. The columns are
+# therefore centred and scaled to unit variance (divisor n), and a Gaussian
+# response is centred and scaled to unit standard deviation; `prior_scale`
+# is on that scale. Estimates are mapped back to the scale of x and y.
 
 #' The varbvs method: variational spike and slab
 #' @noRd
@@ -108,16 +116,22 @@
 #'
 #' Scores are the inclusion probabilities; estimates are the posterior mean
 #' of each coefficient (inclusion probability times the coefficient given
-#' inclusion), on the scale of the columns of x.
+#' inclusion). `beta` arrives on the standardised scale and is mapped back;
+#' a column that is constant, as `std` records, gets probability and estimate
+#' zero.
 #' varbvs can return an inclusion probability a rounding error above 1
 #' (2.2e-16 above, on a column in the tests), which .fs_posterior_set()
 #' rightly refuses, so the probabilities are clamped to `[0, 1]`.
 #' @noRd
 #' @keywords internal
-.fs_vb_result <- function(problem, tuning, pip, beta) {
+.fs_vb_result <- function(problem, tuning, pip, beta, std) {
   pip <- pmin(pmax(pip, 0), 1)
+  y_scale <- .fs_d_y_scale(problem)
+  beta <- beta * y_scale / std$scale
+  pip[std$constant] <- 0
+  beta[std$constant] <- 0
   sel <- .fs_posterior_set(tuning$rule, pip = pip, beta = beta,
-    x = problem$x, q = tuning$q)
+    x = problem$x, q = tuning$q, y_scale = y_scale)
   list(selected = sel, scores = pip, score_type = "probability",
     estimates = beta)
 }
@@ -131,16 +145,18 @@
   # the help warns that only the relative magnitudes of the coefficients
   # are meaningful, because of the extra approximation on the logistic
   # factors; the estimates carry that caveat.
-  fit <- varbvs::varbvs(problem$x, NULL, problem$y,
+  std <- .fs_d_standardise(problem$x)
+  fit <- varbvs::varbvs(std$x, NULL, .fs_d_standardise_y(problem),
     family = problem$family, verbose = FALSE)
   .fs_vb_result(problem, tuning, pip = unname(fit$pip),
-    beta = unname(fit$beta))
+    beta = unname(fit$beta), std = std)
 }
 
 
 #' @noRd
 #' @keywords internal
 .fs_run_sparse_vb <- function(problem, tuning) {
+  .fs_need_columns(ncol(problem$x), "sparse_vb")
   .fs_check_vb_rule(tuning)
   slab <- tuning$slab
   if (!is.character(slab) || length(slab) != 1L ||
@@ -150,12 +166,15 @@
   .fs_check_vb_positive(tuning$prior_scale, "prior_scale")
   .fs_check_vb_positive(tuning$max_iter, "max_iter", whole = TRUE)
   .fs_check_vb_positive(tuning$tol, "tol")
-  # intercept = TRUE so that an uncentred response is not forced through
-  # the origin; the help marks this "still experimental" for the logistic
-  # model. mu * gamma is the posterior mean, as in the help's example.
+  # intercept = TRUE for the logistic model, whose response is not centred;
+  # the help marks this "still experimental" there. mu * gamma is the
+  # posterior mean, as in the help's example.
   fam <- if (problem$family == "binomial") "logistic" else "linear"
-  fit <- sparsevb::svb.fit(problem$x, problem$y, family = fam, slab = slab,
+  std <- .fs_d_standardise(problem$x)
+  fit <- sparsevb::svb.fit(std$x, .fs_d_standardise_y(problem),
+    family = fam, slab = slab,
     prior_scale = tuning$prior_scale, intercept = TRUE,
     max_iter = as.integer(tuning$max_iter), tol = tuning$tol)
-  .fs_vb_result(problem, tuning, pip = fit$gamma, beta = fit$mu * fit$gamma)
+  .fs_vb_result(problem, tuning, pip = fit$gamma, beta = fit$mu * fit$gamma,
+    std = std)
 }

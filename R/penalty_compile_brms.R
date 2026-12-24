@@ -1,8 +1,5 @@
 # Penalty compiler --- joint prior blocks to a brms prior object
 #
-# Contract: SPEC_bayesian_selection_v5_2026-09-12.md sections 4.2, 4.3 and
-# 4.4, Unit A.
-#
 # One function turns the resolved IR into the two things brms takes: a prior
 # data frame and, where a family needs one, a `stanvars` object. Protected
 # coefficients keep their own `fb_prior()` rows and flow through
@@ -270,7 +267,7 @@
 # normalising constant -- which depends on `lambda` and `alpha` and on
 # nothing else -- is a constant, and an unnormalised density is the same
 # posterior. Learned elastic-net hyperparameters would need that constant and
-# are a non-goal (SPEC v5 section 15).
+# are not offered.
 .fb_pen_stanvar_elastic_net <- function(b, idx, n_train) {
   h <- b$hyperparameters
   name <- paste0("cand_idx_", b$id)

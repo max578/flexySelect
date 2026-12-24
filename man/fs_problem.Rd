@@ -16,18 +16,20 @@ fs_problem(
 )
 }
 \arguments{
-\item{y}{Numeric response, one value per row of \code{x}. Binomial responses
-are coded 0 and 1, and count responses are non-negative integers.}
+\item{y}{Numeric response, one finite value per row of \code{x}. Binomial
+responses are coded 0 and 1, and count responses are non-negative integers.}
 
 \item{x}{Numeric matrix of candidate predictors, one column per
-predictor. Column names are used as predictor names, and \code{x1}, \code{x2}, ...
-are supplied when there are none.}
+predictor, with finite values and at least one column. Column names must
+differ from each other. They are used as predictor names, and \code{x1},
+\code{x2}, ... are supplied when there are none.}
 
 \item{family}{Response family: \code{"gaussian"}, \code{"binomial"}, \code{"poisson"}
 or \code{"negbin"}.}
 
 \item{groups}{Optional factor of length \code{nrow(x)} naming the unit each row
-belongs to, for a grouped random intercept. \code{NULL} for none.}
+belongs to, for a grouped random intercept, without missing values.
+\code{NULL} for none.}
 
 \item{block}{Optional integer vector of length \code{ncol(x)} assigning each
 predictor to a correlated block. \code{NULL} puts every predictor in its own
@@ -60,6 +62,7 @@ variable-selection problem into one object that every selector and scorer
 in the package reads.
 }
 \examples{
+set.seed(1)
 x <- matrix(stats::rnorm(200L), nrow = 50L)
 y <- x[, 1L] + stats::rnorm(50L)
 fs_problem(y, x)

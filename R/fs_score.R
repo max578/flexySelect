@@ -29,12 +29,26 @@
 #' with `"correlation"` added when the design's predictors are correlated.
 #'
 #' Columns of a weak tail (see [fs_design()]) are left out of every count:
-#' selecting one is neither a true nor a false positive.
+#' selecting one is neither a true nor a false positive. A weak tail covers
+#' every column after the support, so no column is left that could be a false
+#' positive, and `fdp`, `precision`, `f1` and `mcc` are missing. The original
+#' columns in the mode `"decoys"` of [fs_implant()] are left out in the same
+#' way, so there `n_selected` and `fp` both count the decoys selected, `fdp`
+#' is 1 when any decoy is selected and 0 otherwise, and its mean over
+#' replicates is the probability of selecting at least one decoy.
+#'
+#' **Interacting pairs.** Under `heredity = "none"` both members of a pair,
+#' and under `"weak"` one of them, are outside the support although the
+#' outcome depends on them through the pair's term. The support holds main
+#' effects only, so selecting such a member counts as a false positive in
+#' `fp`, `fdp` and `precision`. `member_tpr` and `pair_tpr` give the credit
+#' for finding a pair.
 #'
 #' **A hidden confounder.** When [fs_implant()] planted a confounder U, its
 #' proxies are columns with no effect of their own that are associated
 #' with the outcome through U. `proxy_rule` states how a selected proxy
-#' counts: under `"causal"` it is a false positive; under `"predictive"` U
+#' counts: under `"causal"` it is a false positive, whatever its correlation
+#' with a true predictor; under `"predictive"` U
 #' is one more true predictor, found when any proxy is selected, and every
 #' selected proxy is a true positive; under `"excluded"` the proxies are
 #' left out of every count, as a weak tail is. The table then has one row
@@ -46,9 +60,13 @@
 #'
 #' **Metrics.** The counts are `n_selected`, `tp`, `fp` and `fn` (true
 #' predictors not found). The rates are `tpr`, `fdp`, `precision` (missing
-#' when nothing is selected) and `f1`. The Matthews correlation `mcc` is
+#' when nothing is selected) and `f1`. When nothing is selected although
+#' true predictors exist, `f1` is 0. Without a true predictor `tpr` and `f1`
+#' are missing. The Matthews correlation `mcc` is
 #' given under `"exact"` only, since the other definitions do not partition
-#' the columns. With `scores`, the
+#' the columns. It is 0 when nothing or everything is selected, the limit of
+#' its formula there, and missing when the columns scored are all true
+#' or all false. With `scores`, the
 #' average precision `auprc` of the ranking against the exact support, and
 #' with `score_type = "probability"` the Brier score `brier`. With
 #' `estimates`, `l2_error`, the squared distance to the true main effects on
@@ -60,7 +78,8 @@
 #' selected. With `pairs` as well, `pair_tpr` and `pair_fdp` score the
 #' selected pairs.
 #' `auprc`, `brier` and `l2_error` do not depend on `truth_def` and are
-#' reported under `"exact"` only.
+#' reported under `"exact"` only. They do not depend on `proxy_rule` either:
+#' a proxy counts as a column that is not true.
 #'
 #' **By causal role.** With `by = "role"`, each simulation must be drawn
 #' from a regime (see [fs_regime()] and [fs_plant()]), and the selection is
@@ -76,7 +95,8 @@
 #' replicate's choice is exact: `bias` is the population bias of the
 #' treatment's coefficient when the selected set is adjusted for, and
 #' `var_ratio` its asymptotic variance over that of the optimal valid set
-#' (see [fs_adjustment()]), `NA` when the regime has none. A selected
+#' (see [fs_adjustment()]), `NA` when the regime has none or its more than
+#' ten controls keep it from being determined. A selected
 #' instrument shows as a `var_ratio` above 1 with no bias when every
 #' confounder is observed, and as bias when one is hidden. The result is an
 #' `fs_role_score`: `table` holds one row per replicate, label set and role,
@@ -91,9 +111,11 @@
 #' of their number) and that number.
 #'
 #' @param sim An `fs_sim` from [fs_design()], or a list of them.
-#' @param selected The selected columns of one simulation, as indices, names
-#'   or a logical vector over the columns. A list of these when `sim` is a
-#'   list.
+#' @param selected The selected columns of one simulation, as indices, names,
+#'   a logical vector over the columns, or the result of [fs_select()]. A
+#'   list of these when `sim` is a list. A result that declined or failed
+#'   holds no selection and is refused. Its element `selected` is empty, and
+#'   given alone it is scored as an empty selection.
 #' @param scores Optional numeric score per column, larger meaning more
 #'   likely to be true. A list when `sim` is a list.
 #' @param score_type `"ranking"` or `"probability"` (scores in \[0, 1\]).
@@ -154,6 +176,7 @@ fs_score <- function(
     pairs <- list(pairs)
   }
   .check_fs_score_inputs(sim, selected, scores, estimates, pairs)
+  selected <- .fs_result_columns(selected)
   if (by == "role") {
     return(.fs_score_roles(sim, selected))
   }
@@ -168,7 +191,7 @@ fs_score <- function(
     !is.null(s$truth$confounder)
   }, logical(1L)))
   rows <- lapply(seq_along(sim), function(r) {
-    defs <- truth_def %||% .fs_default_defs(sim[[r]])
+    defs <- unique(truth_def) %||% .fs_default_defs(sim[[r]])
     one <- .fs_score_one(sim[[r]], selected[[r]], scores[[r]], score_type,
       estimates[[r]], pairs[[r]], defs, window, threshold,
       if (any_confounder) unique(proxy_rule) else NULL)
@@ -282,6 +305,26 @@ print.fs_score <- function(x, ...) {
 }
 
 
+#' Take the selection out of each fs_result; refuse one that holds none
+#' @noRd
+#' @keywords internal
+.fs_result_columns <- function(selected) {
+  for (r in seq_along(selected)) {
+    res <- selected[[r]]
+    if (!inherits(res, "fs_result")) next
+    if (!identical(res$status, "selected")) {
+      stop(call. = FALSE, "fs_score(): `selected` holds a result with ",
+        "status \"", res$status, "\"",
+        if (length(selected) > 1L) paste0(" for replicate ", r), ". A method ",
+        "that declined or failed made no selection to score. Leave the ",
+        "replicate out, and report how many were left out.")
+    }
+    selected[[r]] <- res$selected
+  }
+  selected
+}
+
+
 #' Check the definitions of a true positive and their settings
 #' @noRd
 #' @keywords internal
@@ -365,29 +408,39 @@ print.fs_score <- function(x, ...) {
   true_set <- truth$support
   shaped <- truth$shapes$j
   proxies <- truth$confounder$proxies
+  # Behind a weak tail no column is left that could be a false positive.
+  no_null <- length(truth$weak) > 0L && !length(setdiff(keep, true_set))
 
   rows <- lapply(defs, function(def) {
     near <- .fs_neighbourhood(problem, true_set, def, window, threshold)
-    nonlinear_tpr <- if (length(shaped)) {
+    shaped_found <- function(near) {
+      if (!length(shaped)) {
+        return(NA_real_)
+      }
       mean(colSums(near[picked, match(shaped, true_set), drop = FALSE]) > 0)
-    } else {
-      NA_real_
     }
     if (is.null(rules)) {
       counts <- .fs_counts(near, picked, length(true_set), length(keep),
         def == "exact")
+      if (no_null) {
+        counts[c("fdp", "precision", "f1")] <- NA_real_
+      }
       return(data.frame(truth_def = def, counts,
-        nonlinear_tpr = nonlinear_tpr, stringsAsFactors = FALSE))
+        nonlinear_tpr = shaped_found(near), stringsAsFactors = FALSE))
     }
     proxy_rate <- if (is.null(proxies)) {
       NA_real_
     } else {
       sum(picked %in% proxies) / max(length(picked), 1L)
     }
+    # A proxy near a true predictor does not stand in for it, except where
+    # the rule counts proxies as true.
+    near_own <- near
+    near_own[proxies, ] <- FALSE
     by_rule <- lapply(rules, function(rule) {
       if (is.null(proxies) || rule == "causal") {
-        counts <- .fs_counts(near, picked, length(true_set), length(keep),
-          def == "exact")
+        counts <- .fs_counts(near_own, picked, length(true_set),
+          length(keep), def == "exact")
       } else if (rule == "predictive") {
         # U is one more true predictor whose neighbourhood is its proxies.
         near_u <- cbind(near, seq_len(p) %in% proxies)
@@ -397,9 +450,15 @@ print.fs_score <- function(x, ...) {
         counts <- .fs_counts(near, setdiff(picked, proxies),
           length(true_set), length(setdiff(keep, proxies)), def == "exact")
       }
+      # The last two rules leave no proxy that could be false.
+      if (no_null || (!is.null(proxies) && rule != "causal" &&
+                        !length(setdiff(keep, c(true_set, proxies))))) {
+        counts[c("fdp", "precision", "f1")] <- NA_real_
+      }
       data.frame(truth_def = def, proxy_rule = rule, counts,
-        nonlinear_tpr = nonlinear_tpr, proxy_rate = proxy_rate,
-        stringsAsFactors = FALSE)
+        nonlinear_tpr = shaped_found(
+          if (rule == "predictive") near else near_own),
+        proxy_rate = proxy_rate, stringsAsFactors = FALSE)
     })
     do.call(rbind, by_rule)
   })
@@ -467,9 +526,9 @@ print.fs_score <- function(x, ...) {
   fn <- n_true - found
   tpr <- if (n_true > 0L) found / n_true else NA_real_
   precision <- if (n_sel > 0L) tp / n_sel else NA_real_
-  f1 <- if (is.na(tpr) || is.na(precision)) {
+  f1 <- if (is.na(tpr)) {
     NA_real_
-  } else if (tpr + precision == 0) {
+  } else if (tpr == 0) {
     0
   } else {
     2 * tpr * precision / (tpr + precision)
@@ -480,6 +539,8 @@ print.fs_score <- function(x, ...) {
     denom <- sqrt(as.numeric(tp + fp) * (tp + fn) * (tn + fp) * (tn + fn))
     if (denom > 0) {
       mcc <- (as.numeric(tp) * tn - as.numeric(fp) * fn) / denom
+    } else if (n_true > 0L && n_true < n_keep) {
+      mcc <- 0
     }
   }
   data.frame(
@@ -512,9 +573,11 @@ print.fs_score <- function(x, ...) {
   if (n_pos == 0L) {
     return(NA_real_)
   }
-  cuts <- sort(unique(scores), decreasing = TRUE)
-  tp <- vapply(cuts, function(t) sum(label & scores >= t), numeric(1L))
-  n_in <- vapply(cuts, function(t) sum(scores >= t), numeric(1L))
+  by_score <- order(scores, decreasing = TRUE)
+  sorted <- scores[by_score]
+  # The last column of each run of tied scores.
+  n_in <- which(c(sorted[-1L] != sorted[-length(sorted)], TRUE))
+  tp <- cumsum(label[by_score])[n_in]
   gain <- diff(c(0, tp)) / n_pos
   sum(gain * tp / n_in)
 }
@@ -535,6 +598,10 @@ print.fs_score <- function(x, ...) {
   if (!is.null(pairs)) {
     if (!is.matrix(pairs) || ncol(pairs) != 2L) {
       stop(call. = FALSE, "`pairs` must be a two-column matrix.")
+    }
+    if (!nrow(pairs)) {
+      # An empty matrix is logical unless its type is given.
+      storage.mode(pairs) <- "integer"
     }
     a <- .fs_as_pair_columns(pairs[, 1L], names)
     b <- .fs_as_pair_columns(pairs[, 2L], names)
@@ -649,7 +716,7 @@ print.fs_score <- function(x, ...) {
   cells <- unique(table[, c("label_set", "role", "verdict")])
   kept <- do.call(rbind, lapply(seq_len(nrow(cells)), function(i) {
     in_cell <- table$label_set == cells$label_set[i] &
-      table$role == cells$role[i]
+      table$role == cells$role[i] & table$verdict %in% cells$verdict[i]
     m <- mc(table$kept[in_cell])
     data.frame(cells[i, , drop = FALSE], metric = "kept", mean = m[["mean"]],
       mcse = m[["mcse"]], n = m[["n"]], stringsAsFactors = FALSE,

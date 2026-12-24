@@ -1,7 +1,5 @@
 # Reference-fit and projection refusals --- registry population
 #
-# Contract: SPEC_bayesian_selection_v5_2026-09-12.md section 10.
-#
 # Seven codes, all of them gates that run before a decision is reported: two
 # on the reference model (its sampler and its fit to the data), two on the
 # projection provider (the structure it was handed and the family), one on
@@ -23,9 +21,8 @@
       "is a decision about the sampler."
     ),
     message_template = "fb_select(): the reference model did not converge: %s.",
-    registered_in_adr = "SPEC v5 section 5",
     plan_field = "selection_plan",
-    since_version = "0.11.0"
+    since_version = "0.2.0"
   )
 
   .register_selection_refusal(
@@ -38,22 +35,21 @@
     message_template = paste0(
       "fb_select(): the reference model does not describe the data: %s."
     ),
-    registered_in_adr = "SPEC v5 section 5",
     plan_field = "selection_plan",
-    since_version = "0.11.0"
+    since_version = "0.2.0"
   )
 
   .register_selection_refusal(
     reason_code = "projection_structure_unsupported",
     description = paste0(
       "The reference model carries a structure the projection provider ",
-      "refuses, or one whose gate has not been executed. Both refuse: an ",
-      "unrun cell of the structure matrix is not a supported cell."
+      "refuses, or one it has not been checked for. Both refuse. A repeated ",
+      "resampling scheme refuses too: the projection's cross-validation ",
+      "takes one partition of the rows."
     ),
     message_template = "fb_select(): projection does not support %s.",
-    registered_in_adr = "SPEC v5 section 6.3",
     plan_field = "selection_plan",
-    since_version = "0.11.0"
+    since_version = "0.2.0"
   )
 
   .register_selection_refusal(
@@ -66,9 +62,8 @@
       "fb_select(): projection is Gaussian-only in this release, and this ",
       "reference is %s/%s."
     ),
-    registered_in_adr = "SPEC v5 section 6.3",
     plan_field = "selection_plan",
-    since_version = "0.11.0"
+    since_version = "0.2.0"
   )
 
   .register_selection_refusal(
@@ -86,27 +81,23 @@
       "fb_select(): the scoring unit key names %s observation(s) and the ",
       "provider returned %s pointwise log predictive densities."
     ),
-    registered_in_adr = "SPEC v5 section 6.1",
     plan_field = "selection_plan",
-    since_version = "0.11.0"
+    since_version = "0.2.0"
   )
 
   .register_selection_refusal(
     reason_code = "projection_search_unsupported",
     description = paste0(
-      "A projection search method with no executed gate was asked for. ",
-      "`forward` is the search this release runs and validates. `L1` is a ",
+      "A projection search method this release does not support was asked ",
+      "for. `forward` is the search it runs and validates. `L1` is a ",
       "penalised path over the projection, and this module forces the ",
       "protected and random terms into every submodel through a ",
-      "`search_terms` construction written for a forward search; no gate ",
-      "has run L1 against that construction and read the ranking back, so ",
-      "whether the forced block survives it is unmeasured. An unrun search ",
-      "refuses exactly as an unrun structure does."
+      "`search_terms` construction written for a forward search. Whether an ",
+      "L1 path keeps the forced terms has not been checked."
     ),
-    message_template = "fb_decision(): search = \"%s\" has no executed gate.",
-    registered_in_adr = "SPEC v5 section 6.1",
+    message_template = "fb_decision(): search = \"%s\" is not supported.",
     plan_field = "selection_plan",
-    since_version = "0.11.0"
+    since_version = "0.2.0"
   )
 
   .register_selection_refusal(
@@ -124,9 +115,8 @@
       "fb_select(): the projection decision chooses on elpd, and ",
       "metric = \"%s\" was asked for."
     ),
-    registered_in_adr = "SPEC v5 section 6.1",
     plan_field = "selection_plan",
-    since_version = "0.11.0"
+    since_version = "0.2.0"
   )
 
   invisible(NULL)

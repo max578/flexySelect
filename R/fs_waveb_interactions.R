@@ -23,8 +23,11 @@
 # (a pure quadratic term counts as an interaction of the column with itself).
 # Scores are the absolute main-effect coefficient plus the summed absolute
 # coefficients of the interactions the column is in. Estimates are the
-# main-effect coefficients only, on the raw scale of the column: zero where
-# a column enters through an interaction alone.
+# main-effect coefficients only, per unit of the column, in the model whose
+# interactions are products of centred columns: the slope of the column at
+# the mean of its partners, which is how a planted pair enters. hierNet
+# fits that model. glinternet reports the model of the raw products, whose
+# main effect is the slope where the partners are zero, and is converted.
 
 #' Group-lasso interactions (glinternet), cross-validated lambda
 #'
@@ -68,11 +71,25 @@
   # An empty fit returns NULL for every part; as.integer() and as.numeric()
   # turn those into empty vectors.
   pairs <- eff$interactions$contcont
-  .fs_wbi_collect(p,
-    main_idx = as.integer(eff$mainEffects$cont),
-    main_coef = as.numeric(unlist(eff$mainEffectsCoef$cont)),
-    pairs = if (is.null(pairs)) matrix(0L, 0L, 2L) else pairs,
-    pair_coef = as.numeric(unlist(eff$interactionsCoef$contcont)))
+  if (is.null(pairs)) {
+    pairs <- matrix(0L, 0L, 2L)
+  }
+  pair_coef <- as.numeric(unlist(eff$interactionsCoef$contcont))
+  main_idx <- as.integer(eff$mainEffects$cont)
+
+  # b x_j x_k = b (x_j - m_j)(x_k - m_k) + b m_k x_j + b m_j x_k + constant ---
+  main <- numeric(p)
+  main[main_idx] <- as.numeric(unlist(eff$mainEffectsCoef$cont))
+  centre <- colMeans(problem$x)
+  for (r in seq_len(nrow(pairs))) {
+    j <- pairs[r, 1L]
+    k <- pairs[r, 2L]
+    main[j] <- main[j] + pair_coef[[r]] * centre[[k]]
+    main[k] <- main[k] + pair_coef[[r]] * centre[[j]]
+  }
+  main_idx <- union(main_idx, as.vector(pairs))
+  .fs_wbi_collect(p, main_idx = main_idx, main_coef = main[main_idx],
+    pairs = pairs, pair_coef = pair_coef)
 }
 
 
@@ -90,7 +107,8 @@
   fs_method(
     id = "hiernet",
     name = "Lasso for hierarchical interactions (hierNet)",
-    run = .fs_run_hiernet,
+    # hierNet scales by the standard deviation, 0 for a constant column
+    run = .fs_on_varying(.fs_run_hiernet),
     families = c("gaussian", "binomial"),
     route = "whitened",
     output = "ranking",
@@ -117,6 +135,7 @@
   x <- problem$x
   y <- problem$y
   p <- ncol(x)
+  .fs_need_columns(p, "hiernet")
   path_fun <- if (problem$family == "binomial") {
     hierNet::hierNet.logistic.path
   } else {
@@ -161,7 +180,8 @@
   fs_method(
     id = "sis",
     name = "Iterative sure independence screening",
-    run = .fs_run_sis,
+    # SIS stops on a constant column
+    run = .fs_on_varying(.fs_on_unit_scale(.fs_run_sis)),
     families = c("gaussian", "binomial", "poisson"),
     route = "whitened",
     output = "ranking",

@@ -16,9 +16,11 @@ fb_resamples(
 \arguments{
 \item{unit}{Columns whose rows must stay together in a fold, as a
 one-sided formula (\code{~ site}) or a character vector. \code{NULL} (the
-default) splits rows.}
+default) splits rows. A row whose unit is missing refuses in
+\code{\link[=fb_select]{fb_select()}}.}
 
-\item{v}{Number of folds, at least 2.}
+\item{v}{Number of folds, at least 2. Data with fewer than \code{v} units give
+one fold per unit, and \code{\link[=fb_select]{fb_select()}} warns.}
 
 \item{repeats}{Number of repetitions of the whole partition, at least 1.
 Repeats are scored as repeated measurements of the same units, never as
@@ -30,8 +32,10 @@ partition and a scheme that would build one are two answers to the same
 question.}
 
 \item{strata}{Columns to stratify the fold assignment on, as a one-sided
-formula or a character vector. A stratifier that varies inside a unit
-refuses.}
+formula or a character vector. The units of each stratum are dealt to the
+folds in turn, each stratum starting where the last one stopped, so the
+folds differ by at most one unit within each stratum and overall. A
+stratifier that varies inside a unit refuses.}
 
 \item{weights_by}{Columns naming the groups whose observation weights are
 re-estimated in each fold, as a one-sided formula (\code{~ trial}) or a

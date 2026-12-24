@@ -49,9 +49,18 @@
 # Scores are 1/(1 + alpha_i), one minus the fitted dropout rate: larger
 # means the column is kept with less noise. They rank columns and are not
 # posterior inclusion probabilities. The network has no coefficient per
-# column, so no estimates are returned. Columns of x are standardised; the
-# torch generator is seeded from R's stream, so fs_select(seed =) repeats
-# the run.
+# column, so no estimates are returned. `converged` is FALSE when a score was
+# still moving over the last fifth of the steps (.fs_gates_settled()).
+# Columns of x are standardised and a Gaussian response is centred and scaled
+# to standard deviation 1.5, because the network starts at a mean of zero and
+# a residual standard deviation of one, trains for a fixed number of steps of
+# a fixed size, and pays the L1 penalty on weights that grow with the
+# response. The value 1.5 is the spread of the simulated responses on which
+# the default `l1` was set. On 29 designs drawn afterwards (n = 200, p = 12,
+# three true columns, r2 = 0.6) it kept 0.17 null columns on average against
+# 0.48 at standard deviation 1 (paired difference 0.31, standard error 0.10),
+# and the same true columns. The torch generator is seeded from R's stream,
+# so fs_select(seed =) repeats the run.
 
 #' The variational Bayesian sparsity gate method
 #' @noRd
@@ -129,13 +138,18 @@
   }
   x <- sweep(sweep(problem$x, 2L, colMeans(problem$x)), 2L, sx, "/")
   torch::torch_manual_seed(sample.int(.Machine$integer.max, 1L))
-  fit <- .fs_vgate_fit(x, as.numeric(problem$y), problem$family,
+  y <- as.numeric(.fs_d_standardise_y(problem))
+  if (problem$family == "gaussian") {
+    y <- 1.5 * y
+  }
+  fit <- .fs_vgate_fit(x, y, problem$family,
     hidden = tuning$hidden, l1 = .fs_vgate_l1(tuning$l1, problem$family),
     epochs = tuning$epochs,
     lr = tuning$lr)
   dropout <- fit$alpha / (1 + fit$alpha)
   list(selected = which(dropout < tuning$max_dropout),
-    scores = 1 / (1 + fit$alpha), score_type = "ranking")
+    scores = 1 / (1 + fit$alpha), score_type = "ranking",
+    converged = fit$settled)
 }
 
 
@@ -158,7 +172,8 @@
 }
 
 
-#' Fit the gate and the network; return the fitted mu and alpha
+#' Fit the gate and the network; return the fitted mu and alpha, and whether
+#' the scores 1 / (1 + alpha) had settled
 #' @noRd
 #' @keywords internal
 .fs_vgate_fit <- function(x, y, family, hidden, l1, epochs, lr) {
@@ -192,6 +207,8 @@
     }
   }
   opt <- torch::optim_adam(params, lr = lr)
+  watched <- epochs - .fs_gates_window(epochs)
+  trace <- list()
   for (e in seq_len(epochs)) {
     opt$zero_grad()
     eps <- torch::torch_randn(n, p, dtype = dt)
@@ -208,7 +225,12 @@
     loss <- nll + .fs_vgate_kl(alpha) / n + l1 * pen
     loss$backward()
     opt$step()
+    if (e > watched) {
+      trace[[length(trace) + 1L]] <- as.numeric(
+        1 / (1 + torch::torch_exp(log_s2$detach()) / mu$detach()^2))
+    }
   }
   alpha <- as.numeric((torch::torch_exp(log_s2) / mu^2)$detach())
-  list(mu = as.numeric(mu$detach()), alpha = alpha)
+  list(mu = as.numeric(mu$detach()), alpha = alpha,
+    settled = .fs_gates_settled(do.call(rbind, trace), epochs))
 }

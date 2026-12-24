@@ -13,15 +13,17 @@
 #' variable-selection problem into one object that every selector and scorer
 #' in the package reads.
 #'
-#' @param y Numeric response, one value per row of `x`. Binomial responses
-#'   are coded 0 and 1, and count responses are non-negative integers.
+#' @param y Numeric response, one finite value per row of `x`. Binomial
+#'   responses are coded 0 and 1, and count responses are non-negative integers.
 #' @param x Numeric matrix of candidate predictors, one column per
-#'   predictor. Column names are used as predictor names, and `x1`, `x2`, ...
-#'   are supplied when there are none.
+#'   predictor, with finite values and at least one column. Column names must
+#'   differ from each other. They are used as predictor names, and `x1`,
+#'   `x2`, ... are supplied when there are none.
 #' @param family Response family: `"gaussian"`, `"binomial"`, `"poisson"`
 #'   or `"negbin"`.
 #' @param groups Optional factor of length `nrow(x)` naming the unit each row
-#'   belongs to, for a grouped random intercept. `NULL` for none.
+#'   belongs to, for a grouped random intercept, without missing values.
+#'   `NULL` for none.
 #' @param block Optional integer vector of length `ncol(x)` assigning each
 #'   predictor to a correlated block. `NULL` puts every predictor in its own
 #'   block.
@@ -46,6 +48,7 @@
 #' @seealso [fs_design()] simulates a problem together with its truth.
 #'
 #' @examples
+#' set.seed(1)
 #' x <- matrix(stats::rnorm(200L), nrow = 50L)
 #' y <- x[, 1L] + stats::rnorm(50L)
 #' fs_problem(y, x)
@@ -65,12 +68,19 @@ fs_problem <- function(
   if (!is.matrix(x) || !is.numeric(x)) {
     stop(call. = FALSE, "`x` must be a numeric matrix.")
   }
+  if (ncol(x) == 0L) {
+    stop(call. = FALSE, "`x` has no column, so there is no candidate ",
+      "predictor to select. A problem needs at least one. In a draw from a ",
+      "regime, that is an observed node besides the treatment and the ",
+      "outcome.")
+  }
   if (is.null(colnames(x))) {
     colnames(x) <- paste0("x", seq_len(ncol(x)))
   }
   if (is.null(block)) {
     block <- seq_len(ncol(x))
   }
+  .check_fs_problem_block(block, ncol(x))
   if (!is.null(groups)) {
     groups <- as.factor(groups)
   }
@@ -89,6 +99,35 @@ fs_problem <- function(
     protect = protect
   )
   .validate_fs_problem(problem)
+}
+
+
+#' Check that `block` holds one whole number, or factor level, per column
+#' @noRd
+#' @keywords internal
+.check_fs_problem_block <- function(block, p) {
+  if (is.factor(block)) {
+    block <- as.integer(block)
+  }
+  if (!is.numeric(block) || length(block) != p || anyNA(block) ||
+      any(block != round(block)) || any(abs(block) > .Machine$integer.max)) {
+    stop(call. = FALSE, "`block` must have one whole number per column of ",
+      "`x` (", p, ").")
+  }
+  invisible(TRUE)
+}
+
+
+#' Refuse a matrix with two columns of one name
+#' @noRd
+#' @keywords internal
+.fs_check_distinct_names <- function(names) {
+  twice <- anyDuplicated(names)
+  if (twice) {
+    stop(call. = FALSE, "`x` has more than one column named `", names[twice],
+      "`. Give each column its own name.")
+  }
+  invisible(TRUE)
 }
 
 
@@ -125,6 +164,13 @@ fs_problem <- function(
   if (anyNA(y) || anyNA(x)) {
     stop(call. = FALSE, "`y` and `x` must not contain missing values.")
   }
+  if (any(!is.finite(y))) {
+    stop(call. = FALSE, "`y` must hold finite numbers.")
+  }
+  if (any(!is.finite(x))) {
+    stop(call. = FALSE, "`x` must hold finite numbers.")
+  }
+  .fs_check_distinct_names(colnames(x))
   if (problem$family == "binomial" && !all(y %in% c(0, 1))) {
     stop(call. = FALSE, "A binomial `y` must be coded 0 and 1.")
   }
@@ -137,8 +183,8 @@ fs_problem <- function(
   if (!is.null(problem$groups) && length(problem$groups) != nrow(x)) {
     stop(call. = FALSE, "`groups` must have one value per row of `x`.")
   }
-  if (nrow(problem$meta) != ncol(x) || anyNA(problem$meta$block)) {
-    stop(call. = FALSE, "`block` must have one whole number per column of `x`.")
+  if (anyNA(problem$groups)) {
+    stop(call. = FALSE, "`groups` must not contain missing values.")
   }
   .validate_fs_problem_random(problem)
   .validate_fs_problem_protect(problem)
@@ -343,22 +389,28 @@ print.fs_problem <- function(x, ...) {
 print.fs_truth <- function(x, ..., design = NULL) {
   # A causal truth stores its variances as a list, without a fixed part.
   v <- unlist(x$variance)
+  # A spike's shares take the planted signal as uncorrelated with y.
+  nominal <- if (identical(x$spec$mode, "spike")) "nominal " else ""
   share <- function(part) format(v[[part]] / sum(v), digits = 3L)
   cat("<fs_truth> ", .fs_count(length(x$support), "true predictor"), sep = "")
   if ("fixed" %in% names(v)) {
-    cat("; variance explained by the fixed part ", share("fixed"),
-      " on the linear-predictor scale", sep = "")
+    cat("; ", nominal, "variance explained by the fixed part ",
+      share("fixed"), " on the linear-predictor scale", sep = "")
   }
   cat("\n")
   if (length(x$weak)) {
-    cat("  weak tail on ", .fs_count(length(x$weak), "further predictor"),
-      "\n", sep = "")
+    cat("  ", if (isTRUE(x$spec$mode %in% c("null", "decoys"))) {
+      paste(.fs_count(length(x$weak), "column"),
+        "without a label, left out of scoring")
+    } else {
+      paste("weak tail on", .fs_count(length(x$weak), "further predictor"))
+    }, "\n", sep = "")
   }
   if (NROW(x$pairs)) {
     cat("  ", .fs_count(nrow(x$pairs), "interacting pair"), " (",
       x$pairs$form[1L], ")", sep = "")
     if ("pair" %in% names(v)) {
-      cat("; variance explained ", share("pair"), sep = "")
+      cat("; ", nominal, "variance explained ", share("pair"), sep = "")
     }
     cat("\n")
   }
@@ -372,14 +424,14 @@ print.fs_truth <- function(x, ..., design = NULL) {
 }
 
 
-#' Print up to ten planted terms: form, coefficient and, given the design,
-#' the share of variance each explains alone
+#' The planted terms: form, coefficient and, given the design, the share of
+#' `total` that the variance of each term alone makes up
 #' @noRd
 #' @keywords internal
-.fs_print_terms <- function(truth, design) {
+.fs_term_table <- function(truth, design, total) {
   sup <- truth$support
   if (!length(sup)) {
-    return(invisible(NULL))
+    return(NULL)
   }
   shapes <- truth$shapes
   row <- match(sup, shapes$j)
@@ -389,7 +441,6 @@ print.fs_truth <- function(x, ..., design = NULL) {
     coefficient = ifelse(is.na(row), truth$beta[sup], shapes$coef[row])
   )
   if (!is.null(design)) {
-    total <- sum(unlist(truth$variance))
     tab$share <- vapply(seq_along(sup), function(i) {
       part <- if (is.na(row[i])) {
         truth$beta[sup[i]] * design[, sup[i]]
@@ -399,6 +450,19 @@ print.fs_truth <- function(x, ..., design = NULL) {
       stats::var(part) / total
     }, numeric(1L))
   }
+  tab
+}
+
+
+#' Print up to ten planted terms, the largest first
+#' @noRd
+#' @keywords internal
+.fs_print_terms <- function(truth, design) {
+  tab <- .fs_term_table(truth, design, sum(unlist(truth$variance)))
+  if (is.null(tab)) {
+    return(invisible(NULL))
+  }
+  n_terms <- nrow(tab)
   size <- if (is.null(design)) abs(tab$coefficient) else tab$share
   shown <- utils::head(order(-size), 10L)
   tab <- tab[shown, , drop = FALSE]
@@ -407,12 +471,13 @@ print.fs_truth <- function(x, ..., design = NULL) {
     tab$share <- signif(tab$share, 2L)
   }
   cat("  planted terms", if (!is.null(design)) {
-    " (share: variance of the term alone over the total)"
+    paste0(" (share: variance of the term alone over the ",
+      if (identical(truth$spec$mode, "spike")) "nominal ", "total)")
   }, ":\n", sep = "")
   out <- utils::capture.output(print(tab, row.names = FALSE))
   cat(paste0("  ", out), sep = "\n")
-  if (length(sup) > 10L) {
-    cat("  and ", length(sup) - 10L, " more\n", sep = "")
+  if (n_terms > 10L) {
+    cat("  and ", n_terms - 10L, " more\n", sep = "")
   }
   invisible(NULL)
 }
@@ -429,22 +494,35 @@ print.fs_sim <- function(x, ...) {
 #' Summarise a simulated dataset
 #'
 #' @description
-#' Gives the requested and realised variance shares, summary statistics of
+#' Gives the requested and realised variance shares, the share of each true
+#' predictor, summary statistics of
 #' the outcome, and the correlations among the true predictors. For
 #' [fs_implant()] with a real outcome `y` in modes `"simulate"` and
 #' `"spike"`, it also summarises `y`.
 #'
 #' A realised share is the variance of one part of the linear predictor
 #' over the rows, divided by the total latent variance in `truth$variance`.
+#' In mode `"spike"` of [fs_implant()] it is divided by the variance of the
+#' new outcome, so it departs from the request when the planted signal is
+#' correlated with `y`.
+#'
 #' A requested share is `NA` for main effects set by `beta` and for a group
-#' variance estimated from `y`.
+#' variance estimated from `y`. With `beta`, a share such as `r2_group` is
+#' requested of the outcome before main effects. It is shown here as a share
+#' of the total with them, to compare with the realised one.
+#'
+#' The share of a true predictor is the variance of its own term over the
+#' same total. The shares of correlated predictors do not add up to that of
+#' the fixed part.
 #'
 #' @param object An `fs_sim` from [fs_design()], [fs_implant()] or
 #'   [fs_plant()].
 #' @param ... Not used.
 #'
 #' @returns An object of class `summary.fs_sim`: a list with `shares` (a
-#'   data frame of `part`, `requested` and `realised`), `outcome` (mean,
+#'   data frame of `part`, `requested` and `realised`), `terms` (a data
+#'   frame of `term`, `form`, `coefficient` and `share`, one row per true
+#'   predictor, or `NULL`), `outcome` (mean,
 #'   SD, minimum, maximum, and the prevalence of a binomial outcome or the
 #'   mean of a count), `real_y` (the same for `y`, or `NULL`),
 #'   `correlation` (among up to ten true predictors, or `NULL`), `family`
@@ -461,11 +539,20 @@ summary.fs_sim <- function(object, ...) {
   x <- problem$x
   spec <- truth$spec
   parts <- .fs_sim_parts(object)
-  total <- sum(unlist(truth$variance))
+  total <- if (identical(spec$mode, "spike")) {
+    stats::var(problem$y)
+  } else {
+    sum(unlist(truth$variance))
+  }
   wanted <- c(fixed = "r2", pair = "r2_pair", confounder = "r2_confounder",
     group = "r2_group", slope = "r2_slope", relmat = "r2_relmat")
   requested <- vapply(names(parts), function(k) {
-    spec[[wanted[[k]]]] %||% NA_real_
+    share <- spec[[wanted[[k]]]] %||% NA_real_
+    if (is.null(spec$beta) || is.na(share)) {
+      return(share)
+    }
+    # Stated main effects add to the total the share was requested of.
+    truth$variance[[k]] / total
   }, numeric(1L))
   if ("group" %in% names(parts) && !is.null(truth$real_y) &&
       identical(problem$family, "gaussian")) {
@@ -482,7 +569,7 @@ summary.fs_sim <- function(object, ...) {
   } else {
     NULL
   }
-  structure(list(shares = shares,
+  structure(list(shares = shares, terms = .fs_term_table(truth, x, total),
     outcome = .fs_outcome_numbers(problem$y, problem$family),
     real_y = truth$real_y, correlation = correlation,
     family = problem$family, n = nrow(x)), class = "summary.fs_sim")
@@ -500,6 +587,17 @@ print.summary.fs_sim <- function(x, ...) {
     tab$realised <- signif(tab$realised, 3L)
     cat(paste0("  ", utils::capture.output(print(tab, row.names = FALSE))),
       sep = "\n")
+  }
+  if (!is.null(x$terms)) {
+    cat("Planted terms (share: variance of the term alone over the total):\n")
+    tab <- x$terms[utils::head(order(-x$terms$share), 10L), , drop = FALSE]
+    tab$coefficient <- signif(tab$coefficient, 3L)
+    tab$share <- signif(tab$share, 3L)
+    cat(paste0("  ", utils::capture.output(print(tab, row.names = FALSE))),
+      sep = "\n")
+    if (nrow(x$terms) > 10L) {
+      cat("  and ", nrow(x$terms) - 10L, " more\n", sep = "")
+    }
   }
   cat("Outcome: ", .fs_format_numbers(x$outcome), "\n", sep = "")
   if (!is.null(x$real_y)) {

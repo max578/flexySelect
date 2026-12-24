@@ -153,3 +153,15 @@ test_that("bad arguments stop with a message naming the argument", {
   expect_error(fs_design(n = 100L, p = 10L, family = "poisson",
     count_mean = 0, seed = 1L), "positive")
 })
+
+test_that("a negative binomial draw has variance mu + mu^2 / theta", {
+  # Nothing is planted, so the mean is `count_mean` in every row. A Poisson
+  # draw has a ratio of 1/3 at theta = 2 and 1/9 at theta = 0.5. The Monte
+  # Carlo SE of the ratio is about 0.007 and 0.012.
+  for (theta in c(2, 0.5)) {
+    d <- fs_design(n = 100000L, p = 1L, n_true = 0L, r2 = 0,
+      family = "negbin", count_mean = 4, theta = theta, seed = 21L)
+    expect_equal(stats::var(d$problem$y) / (4 + 4^2 / theta), 1,
+      tolerance = 0.1, label = paste("theta", theta))
+  }
+})

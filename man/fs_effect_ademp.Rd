@@ -7,20 +7,23 @@
 fs_effect_ademp(effects, alpha = 0.05)
 }
 \arguments{
-\item{effects}{A data frame from \code{\link[=fs_effect]{fs_effect()}}.}
+\item{effects}{A data frame from \code{\link[=fs_effect]{fs_effect()}}, or several stacked with
+\code{rbind()}.}
 
 \item{alpha}{Level of the global test for the rejection rate.}
 }
 \value{
-A data frame with one row per outcome, level, adjustment and row
-set: \code{outcome}, \code{level}, \code{adjust}, \code{rows}, \code{n_sim}, \code{truth}, \code{bias},
+A data frame with one row per outcome, level, adjustment, row
+set and planted value: \code{outcome}, \code{level}, \code{adjust}, \code{rows}, \code{n_sim},
+\code{truth}, \code{bias},
 \code{bias_mcse}, \code{emp_se}, \code{emp_se_mcse}, \code{mse}, \code{mse_mcse}, \code{rmse},
 \code{rmse_mcse}, \code{coverage},
 \code{coverage_mcse}, \code{rejection} and \code{rejection_mcse}.
 }
 \description{
 Summarises the estimates of \code{\link[=fs_effect]{fs_effect()}} for each outcome, treatment
-level, adjustment and row set: bias, empirical SE, mean squared error,
+level, adjustment, row set and planted value: bias, empirical SE, mean
+squared error,
 coverage of the intervals and the rejection rate of the global test, each
 with its Monte Carlo SE.
 }
@@ -45,10 +48,12 @@ the true RMSE slightly, by about \eqn{\mathrm{Var}(\widehat{MSE}) /
 (8\,MSE^{3/2})}. With normal errors and no bias that is a relative
 \eqn{1/(4 n_{sim})}, 0.125\% at 200 replicates.
 
-When \code{effects} carries residual correlations, rows with \code{level}
-\code{"residual correlation"} give their mean, bias and empirical SE.
+When \code{effects} holds two outcomes, rows with \code{level}
+\code{"residual correlation"} give the bias and empirical SE of their residual
+correlation, one row for each adjustment, row set and planted value.
 }
 \examples{
+set.seed(100L)
 x <- matrix(stats::rnorm(400L), ncol = 2L)
 trt <- rep(c("a", "b"), 100L)
 sims <- lapply(1:20, function(s) fs_plant(x, trt, effect = 0.3, seed = s))

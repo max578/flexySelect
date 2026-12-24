@@ -124,6 +124,9 @@
     within <- cv$cve <= cv$cve[cv$min] + cv$cvse[cv$min]
     chosen <- min(which(within))
   }
+  # cv.ncvreg() leaves out path points with a non-finite error, so the point
+  # is found on the full path by its lambda
+  chosen <- match(cv$lambda[chosen], cv$fit$lambda)
 
   beta <- cv$fit$beta[-1L, chosen]  # row 1 is the intercept
   beta <- as.vector(beta)[seq_len(des$p)]

@@ -10,8 +10,8 @@ This file ships with the package (`system.file("KNOWN_ISSUES.md", package =
 | Ridge shrinkage prior on candidate fixed effects | `fb_penalty(term(...) ~ ridge(scale))` | n/a | fits | A joint shrinkage prior over a declared block of candidate fixed effects: one `normal` prior row per candidate, so the block is targeted exactly and no protected coefficient is touched. Only `fb_select()` takes a shrinkage prior, and it fits its reference model on brms whatever engine fitted the base, carrying the base's structure and priors through and recording this on the certificate. flexyBayes has no INLA route for the block. |
 | Laplace shrinkage prior on candidate fixed effects | `fb_penalty(term(...) ~ laplace(scale))` | n/a | fits | One `double_exponential` prior row per candidate. The posterior mean is not a lasso estimate, and the draws carry no exact zeros; the alias `lasso()` says so once per session. Fitted on brms, as for ridge. |
 | Elastic-net shrinkage prior on candidate fixed effects | `fb_penalty(term(...) ~ elastic_net(lambda, alpha))` | n/a | fits | The elastic-net density added to the Stan program over the candidate coefficients, so the block is targeted exactly while a protected coefficient keeps its own prior. The hyperparameters are fixed, so the normalising constant does not matter. Fitted on brms, as for ridge. |
-| Regularised horseshoe shrinkage prior on candidate fixed effects | `fb_penalty(term(...) ~ regularized_horseshoe(p0))` | n/a | fits | brms's `horseshoe()`, with `par_ratio` set from `p0` and calibrated against the number of resampling units rather than rows. It is a prior on the whole coefficient class, and brms refuses a coefficient prior beside it, so it targets the block exactly only when the base's fixed part is the intercept alone; otherwise it refuses by name. Three ways forward: `laplace()`, `ridge()` or `elastic_net()`, which target the block exactly; `scope = "block"`, which fits the candidates as their own non-linear part beside the protected effects, carries a known variance per row, and is read with the full or posterior-threshold decision; or `scope = "all_fixed"`, under which the protected coefficients also take the horseshoe, the projection search keeps them in every submodel, and the certificate records the approximation. A candidate column the reference cannot standardise, such as a factor contrast or an interaction product, refuses by name. Fitted on brms, as for ridge. |
-| R2D2 shrinkage prior on candidate fixed effects | `fb_penalty(term(...) ~ r2d2(mean_R2, prec_R2, cons_D2))` | n/a | fits | brms's `R2D2()`, whose scales are stated as explained variance rather than on a coefficient scale, so `p0` is refused for it. It covers the whole coefficient class, with the same rule as the horseshoe: exact only when the base's fixed part is the intercept alone; otherwise `laplace()`, `ridge()` or `elastic_net()`, or `scope = "all_fixed"`. Unstandardised candidate columns refuse as for the horseshoe. Fitted on brms, as for ridge. |
+| Regularised horseshoe shrinkage prior on candidate fixed effects | `fb_penalty(term(...) ~ regularized_horseshoe(p0))` | n/a | fits | brms's `horseshoe()`, with `par_ratio` set from `p0` and calibrated against the number of resampling units rather than rows. It is a prior on the whole coefficient class, and brms refuses a coefficient prior beside it, so it targets the block exactly only when the base's fixed part is the intercept alone; otherwise it refuses by name. Three ways forward: `laplace()`, `ridge()` or `elastic_net()`, which target the block exactly; `scope = "block"`, which fits the candidates as their own non-linear part beside the protected effects, carries a known variance per row, and is read with the full or posterior-threshold decision; or `scope = "all_fixed"`, under which the protected coefficients also take the horseshoe, the projection search keeps them in every submodel, and the certificate records the approximation. With the default scaling, a candidate column the reference cannot standardise refuses by name: a factor contrast, an interaction product, or a numeric column that another term of the model also reads. `scaling = "none"` accepts them on the scale supplied. Fitted on brms, as for ridge. |
+| R2D2 shrinkage prior on candidate fixed effects | `fb_penalty(term(...) ~ r2d2(mean_R2, prec_R2, cons_D2))` | n/a | fits | brms's `R2D2()`, whose scales are stated as explained variance rather than on a coefficient scale, so `p0` is refused for it. It covers the whole coefficient class, with the same rule as the horseshoe: exact only when the base's fixed part is the intercept alone; otherwise `laplace()`, `ridge()` or `elastic_net()`, `scope = "block"`, or `scope = "all_fixed"`. Unstandardised candidate columns refuse as for the horseshoe. Fitted on brms, as for ridge. |
 
 ## Issues
 
@@ -34,8 +34,8 @@ This file ships with the package (`system.file("KNOWN_ISSUES.md", package =
    `diag(f):g`, `vm()`) refuses with `selection_covariance_not_buildable`.
    `covariance = "base_model"` reads the fold covariance from a refit of the
    base model and builds random slopes, `diag(f):g`, a single-trial
-   `ar1(row):ar1(col)` field and `vm()` or `ped()` known covariances. A
-   multi-way interaction still refuses with that code.
+   `ar1(row):ar1(col)` field and `vm()` or `ped()` known covariances; the
+   last three need `prediction = "known_cluster"`. A multi-way interaction still refuses with that code.
 2. **Closed: on INLA, a fold refit's default priors read its training
    rows.** Each INLA fold refit in `fb_select()` receives the training rows
    and the assessment rows with the response set to missing. The default
@@ -93,3 +93,47 @@ This file ships with the package (`system.file("KNOWN_ISSUES.md", package =
    rows identify every candidate; or remove the unidentified columns from
    `candidates`. *What is open*: single-column drops in the formula
    refits, and a reference prior compiled over each fold's kept columns.
+6. **`mirror_ds` and `mirror_mds` do not hold their false discovery rate
+   target in small samples or with few true predictors.** The published
+   control is asymptotic. With 200 rows, 40 independent columns, slopes of
+   0.5 and a target of 0.1, the rate measured for `mirror_mds` was 0.67 with
+   no true predictor, 0.17 with 5 and 0.08 with 12.
+7. **`slope` can stop before it converges on Poisson counts with strong
+   effects.** The solver of the 'SLOPE' package can stall on such data. The
+   fit is stopped at 1000 passes and `converged` is `FALSE`. Treat such a
+   selection with caution.
+8. **The posterior rule `"savs"` depends on the scale of the data.** Its
+   source states the threshold without a scale. The package applies the rule
+   to standardised columns and, for a Gaussian response, to a response with
+   standard deviation 1. Software that standardises differently can select
+   other columns.
+9. **A penalised path's log predictive density uses the protected model's
+   covariance.** Every point of the path shares one fold covariance,
+   estimated without the candidates, so variation the selected candidates
+   explain is counted in the variances. With strong candidates a path point's
+   `nlpd` is higher than under a covariance estimated for the selected model.
+   The models of the unpenalised benchmark are scored under their own
+   covariance with `covariance = "reml_plugin"`; with
+   `covariance = "base_model"` every model shares the refit of the base.
+   *Workaround*: with `covariance = "reml_plugin"` and
+   `keep_fold_data = TRUE`, `fb_select_refit()` on the selected columns scores
+   that model under its own estimate.
+10. **A candidate that another term reads is not standardised.** On the
+    Bayesian route `x1` beside `x1:x2`, `I(x1^2)`, an offset in `x1` or a
+    random slope on `x1` keeps its own scale, and so does its prior. The
+    certificate names it. *Workaround*: centre and scale the column in the
+    data before the base is fitted.
+11. **`fs_nested()` with `"aic"` can run to its size cap** when the columns
+    are as many as the rows or more, and so can `"bic"` after an ordering
+    fitted to the response, such as `forward_stepwise`. The run warns.
+    *Workaround*: use `"ebic"` for such designs.
+12. **`fs_accept()` rejects slightly more sound clones than `level` says**
+    when the table has many predictors for its rows. With 20 predictors, 60
+    real rows and a clone of 300, it rejected 8% at level 0.05.
+13. **A base fitted with the scalar argument `prior_vc_sd` cannot be refitted
+    on folds.** `fb_refit()` of flexyBayes 0.21.2 stops with "`prior` must be
+    an fb_prior() object or NULL", so the Bayesian workflow without a penalty
+    and `covariance = "base_model"` stop with it. *Workaround*: state the
+    prior with `fb_prior()`, for example
+    `prior = fb_prior(sigma ~ lognormal(0, 1), sd(group = "site") ~ lognormal(0, 1))`
+    for `prior_vc_sd = 1`.

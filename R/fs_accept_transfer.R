@@ -2,7 +2,7 @@
 # behaves on a clone as it does on the real data. Quantities observable
 # without truth are computed for each selector on both, the selectors are
 # ranked on each quantity, and the two rankings are compared by Kendall's
-# tau. The threshold on the summary distance comes from random half-splits
+# tau. The threshold on the summary distance comes from random splits
 # of the real data against each other, as for layers 1 and 2 (fs_accept.R).
 #
 # Sources, by quantity:
@@ -53,8 +53,11 @@
 #'
 #' Folds, half-samples and decoys are drawn from `seed`, the same for every
 #' selector, and the same for the real data and the clone when they have
-#' the same number of rows. A run that declines or fails leaves the value
-#' missing, and the column `failed` counts such runs.
+#' the same number of rows. Every run keeps the problem's groups, random
+#' slopes, relationship matrix and protected columns, cut to the rows in
+#' use, and a protected column also enters each fold's refit. The decoys
+#' have no random slopes of their own. A run that declines or fails leaves
+#' the value missing, and the column `failed` counts such runs.
 #'
 #' For each quantity, Kendall's tau between the selectors' values on the
 #' real data and on the clone is \eqn{1 - 2K}, with \eqn{K} the normalised
@@ -70,10 +73,14 @@
 #'
 #' With `n_null` above zero, the threshold for \eqn{d} is the \eqn{1 -
 #' \alpha} quantile of \eqn{d} over `n_null` random splits of the real data
-#' into two halves (by whole groups when it has groups) compared with each
-#' other, fixed before the clone is seen, as the thresholds of [fs_accept()]
-#' are. The halves hold half the rows of the comparison between real data
-#' and clone, so the threshold carries the noise of the smaller samples.
+#' into two parts (by whole groups when it has groups) compared with each
+#' other, as the thresholds of [fs_accept()] are. The parts are in the ratio
+#' of the rows of the real data and the clone, and a clone with more rows than
+#' the real data is first cut to a random subset of the same size, because
+#' the rankings of selectors change with the number of rows. The parts hold
+#' fewer rows than the two sides, so the threshold carries the noise of the
+#' smaller samples. A clone given as observables has no known size, and the
+#' parts are then halves.
 #'
 #' @param real The real data: an [fs_problem()] or an `fs_sim` with a
 #'   Gaussian response, or the observables already computed for it by this
@@ -86,13 +93,13 @@
 #' @param n_halves Number of half-samples for `stability`. At least two.
 #' @param n_folds Number of folds for `cv_deviance`. At least two.
 #' @param level The level \eqn{\alpha} of the threshold.
-#' @param n_null Number of half-splits of the real data for the threshold.
+#' @param n_null Number of splits of the real data for the threshold.
 #'   Zero for no threshold.
 #'
 #' @returns An object of class `fs_transfer`: a list with `table` (one row
 #'   per quantity: `observable`, `tau`, `n_methods`), `d`, `threshold` and
 #'   `pass` (missing when `n_null` is zero), `null` (the draws of \eqn{d}
-#'   over the half-splits), `observables` (a list with `real` and `clone`,
+#'   over the splits), `observables` (a list with `real` and `clone`,
 #'   each a data frame with one row per selector and quantity: `method`,
 #'   `observable`, `value`, `failed`), `level` and `n_null`.
 #'
@@ -135,18 +142,31 @@ fs_transfer <- function(
       "data, not its observables.")
   }
 
+  share <- 0.5
+  if (n_null > 0L && !inherits(clone, "data.frame")) {
+    clone <- .fs_transfer_problem(clone, "clone")
+    n_real <- nrow(.fs_transfer_problem(real, "real")$x)
+    if (nrow(clone$x) > n_real) {
+      rows <- .fb_sel_with_seed(seed, .fs_accept_trim(
+        list(x = matrix(seq_len(nrow(clone$x))), y = NULL,
+          groups = clone$groups), n_real))$x[, 1L]
+      clone <- .fs_transfer_rows(clone, rows)
+    }
+    share <- n_real / (n_real + nrow(clone$x))
+  }
+
   # Observables on both sides -------------------------------------------------
   obs_real <- .fs_transfer_side(real, methods, seed, n_halves, n_folds)
   obs_clone <- .fs_transfer_side(clone, methods, seed, n_halves, n_folds)
   table <- .fs_transfer_tau(obs_real, obs_clone)
   d <- .fs_transfer_distance(table)
 
-  # Threshold from half-splits of the real data -------------------------------
+  # Threshold from splits of the real data ------------------------------------
   null <- numeric(0L)
   threshold <- NA_real_
   if (n_null > 0L) {
     null <- .fs_transfer_null(.fs_transfer_problem(real, "real"), methods,
-      seed, n_null, n_halves, n_folds)
+      seed, n_null, n_halves, n_folds, share)
     threshold <- stats::quantile(null, probs = 1 - level, names = FALSE,
       type = 8L, na.rm = TRUE)
   }
@@ -269,8 +289,12 @@ fs_transfer <- function(
     decoy_seed = sample.int(.Machine$integer.max, 1L),
     run_seeds = sample.int(.Machine$integer.max, 2L + n_halves + n_folds)
   ))
-  decoyed <- fs_implant(problem$x, problem$y, mode = "decoys",
+  decoys <- fs_implant(problem$x, problem$y, mode = "decoys",
     n_decoys = p, seed = draws$decoy_seed)$problem
+  decoyed <- fs_problem(problem$y, decoys$x, family = problem$family,
+    groups = problem$groups, block = decoys$meta$block,
+    slopes = problem$slopes, relmat = .fs_relmat(problem),
+    protect = problem$protect)
   # A run that declines or fails returns NULL and is counted in `failed`.
   run <- function(prob, method, k) {
     out <- tryCatch(
@@ -344,7 +368,8 @@ fs_transfer <- function(
 }
 
 
-#' A problem restricted to some rows, by index
+#' A problem restricted to some rows, by index, with its random structures
+#' and protected columns
 #' @noRd
 #' @keywords internal
 .fs_transfer_rows <- function(problem, rows) {
@@ -353,7 +378,10 @@ fs_transfer <- function(
     groups <- droplevels(groups[rows])
   }
   fs_problem(problem$y[rows], problem$x[rows, , drop = FALSE],
-    family = problem$family, groups = groups, block = problem$meta$block)
+    family = problem$family, groups = groups, block = problem$meta$block,
+    slopes = problem$slopes,
+    relmat = .fs_relmat(problem)[rows, rows, drop = FALSE],
+    protect = problem$protect[rows, , drop = FALSE])
 }
 
 
@@ -361,10 +389,11 @@ fs_transfer <- function(
 #' @noRd
 #' @keywords internal
 .fs_transfer_sse <- function(train, problem, test, sel) {
-  design <- cbind(1, train$x[, sel, drop = FALSE])
+  design <- cbind(1, train$protect, train$x[, sel, drop = FALSE])
   coef <- stats::lm.fit(design, train$y)$coefficients
   coef[is.na(coef)] <- 0
-  pred <- drop(cbind(1, problem$x[test, sel, drop = FALSE]) %*% coef)
+  pred <- drop(cbind(1, problem$protect[test, , drop = FALSE],
+    problem$x[test, sel, drop = FALSE]) %*% coef)
   sum((problem$y[test] - pred)^2)
 }
 
@@ -431,7 +460,8 @@ fs_transfer <- function(
 }
 
 
-#' Draws of d between random halves of the real data
+#' Draws of d between random parts of the real data, the first with `share`
+#' of its units
 #' @noRd
 #' @keywords internal
 .fs_transfer_null <- function(
@@ -440,11 +470,12 @@ fs_transfer <- function(
   seed,
   n_null,
   n_halves = 4L,
-  n_folds = 5L
+  n_folds = 5L,
+  share = 0.5
 ) {
   side <- list(x = real$x, y = real$y, groups = real$groups)
   draws <- .fb_sel_with_seed(seed, lapply(seq_len(n_null), function(b) {
-    list(half = .fs_accept_half(side),
+    list(half = .fs_accept_half(side, share),
       seed = sample.int(.Machine$integer.max, 1L))
   }))
   vapply(draws, function(dr) {
@@ -462,7 +493,7 @@ print.fs_transfer <- function(x, ...) {
   cat("<fs_transfer> d = ", format(signif(x$d, 3L)), sep = "")
   if (!is.na(x$threshold)) {
     cat(", threshold ", format(signif(x$threshold, 3L)), " at level ",
-      format(x$level), " (", x$n_null, " half-splits): ",
+      format(x$level), " (", x$n_null, " splits): ",
       if (isTRUE(x$pass)) "pass" else "fail", sep = "")
   }
   cat("\n")

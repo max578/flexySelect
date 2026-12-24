@@ -112,7 +112,8 @@ fbls_traces <- function(widget) {
 }
 
 # The loss at every grid point of one result, from its stored per-unit
-# out-of-fold tables: each unit's rows averaged, then the units.
+# out-of-fold tables: each unit's rows averaged, then the units. The root mean
+# squared error is the root of that average taken on the squared scale.
 fbls_hand_losses <- function(sel, metric = "rmse") {
   arm <- sel$benchmark$glmnet
   models <- grep("^benchmark_", names(arm$clusters_by_model), value = TRUE)
@@ -120,9 +121,11 @@ fbls_hand_losses <- function(sel, metric = "rmse") {
   vapply(index, function(k) {
     tab <- as.data.frame(arm$clusters_by_model[[paste0("benchmark_", k)]])
     per_unit <- vapply(
-      split(tab[[metric]], as.character(tab$cluster)), mean, numeric(1L)
+      split(tab[[if (metric == "rmse") "mse" else metric]],
+            as.character(tab$cluster)),
+      mean, numeric(1L)
     )
-    mean(per_unit)
+    if (metric == "rmse") sqrt(mean(per_unit)) else mean(per_unit)
   }, numeric(1L))
 }
 

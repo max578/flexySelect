@@ -15,6 +15,13 @@
 # the direction is the default c("order", "backward"), which keeps them; the
 # runner stops if a final model has lost a random term it was asked to keep.
 #
+# A mixed fit whose variance estimate is zero, or on another boundary, is a
+# maximum-likelihood fit like any other, and the random part is not a
+# candidate, so `singular.ok = TRUE` is set. With buildmer's default, FALSE,
+# such a fit counts as not converged: buildmer then stops when the starting
+# model is singular, and otherwise passes over the terms whose fits are,
+# which can leave a strong column out.
+#
 # The random structure written into the formula is what the method carries:
 # a grouped intercept (1 | groups) and, for each name in problem$slopes, an
 # independent random slope (0 + column | groups). A relationship matrix
@@ -44,7 +51,8 @@
 #' (buildmer's default, a likelihood-ratio test), `"AIC"` or `"BIC"`. The
 #' method returns a set only, so there are no scores. Estimates are the
 #' fixed-effect coefficients of the final model on the linear-predictor
-#' scale, zero for columns outside it.
+#' scale, zero for columns outside it. `converged` is buildmer's own check of
+#' the final model, a singular fit accepted.
 #' @noRd
 #' @keywords internal
 .fs_run_buildmer <- function(problem, tuning) {
@@ -81,15 +89,22 @@
       crit = criterion,
       include = paste(kept, collapse = " + "),
       quiet = TRUE,
-      calc.summary = FALSE
+      calc.summary = FALSE,
+      singular.ok = TRUE
     )
   )
 
   # Fixed effects of the final model, never the random ones -------------------
   model <- fit@model
-  if (!is.null(problem$groups) && !inherits(model, "merMod")) {
-    stop(call. = FALSE, "buildmer returned a model without the random ",
-      "structure of the problem.")
+  if (!is.null(problem$groups)) {
+    asked <- c("(Intercept)", xnames[slope_cols])
+    fitted <- if (inherits(model, "merMod")) {
+      unlist(lapply(lme4::VarCorr(model), colnames), use.names = FALSE)
+    }
+    if (!all(asked %in% fitted)) {
+      stop(call. = FALSE, "buildmer returned a model without the random ",
+        "structure of the problem.")
+    }
   }
   coefs <- if (inherits(model, "merMod")) lme4::fixef(model) else
     stats::coef(model)
@@ -98,5 +113,7 @@
   keep <- !is.na(pos)
   estimates <- numeric(p)
   estimates[pos[keep]] <- coefs[keep]
-  list(selected = sort(pos[keep]), estimates = estimates)
+  list(selected = sort(pos[keep]), estimates = estimates,
+    converged = isTRUE(as.logical(buildmer::converged(model,
+      singular.ok = TRUE))))
 }

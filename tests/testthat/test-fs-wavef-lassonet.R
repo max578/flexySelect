@@ -138,15 +138,13 @@ test_that("the runner repeats under a seed and recovers a strong signal", {
   expect_identical(a$status, "selected")
   expect_identical(a$selected, b$selected)
   expect_identical(a$scores, b$scores)
-  expect_identical(a$estimates, b$estimates)
   expect_true(all(sim$truth$support %in% a$selected))
   # the true columns stay on the path longest
   expect_setequal(order(a$scores, decreasing = TRUE)[1:3],
     sim$truth$support)
-  expect_identical(which(a$estimates != 0), a$selected)
 })
 
-test_that("the runner returns its dense-to-sparse path and original-scale estimates", {
+test_that("the runner returns its dense-to-sparse path, whatever a column's unit", {
   skip_lassonet()
   sim <- fs_design(n = 150L, p = 8L, n_true = 3L, r2 = 0.7, seed = 2L)
   tun <- utils::modifyList(.fs_method_lassonet()$tuning, small_tuning)
@@ -155,13 +153,13 @@ test_that("the runner returns its dense-to-sparse path and original-scale estima
   expect_type(out$path, "list")
   expect_identical(out$path[[length(out$path)]], integer(0))
   expect_gt(length(out$path), 1L)
-  # a column multiplied by ten gets an estimate divided by ten
+  # a column multiplied by ten leaves the path and the scores as they were
   pr <- sim$problem
   pr$x[, 1L] <- pr$x[, 1L] * 10
   set.seed(7L)
   out10 <- .fs_run_lassonet(pr, tun)
-  expect_equal(out10$estimates[[1L]], out$estimates[[1L]] / 10)
-  expect_equal(out10$estimates[-1L], out$estimates[-1L])
+  expect_identical(out10$path, out$path)
+  expect_equal(out10$scores, out$scores)
 })
 
 test_that("each declared family returns a selected status", {
@@ -174,7 +172,6 @@ test_that("each declared family returns a selected status", {
     res <- run_small(sim$problem)
     expect_identical(res$status, "selected", label = fam)
     expect_length(res$scores, 6L)
-    expect_length(res$estimates, 6L)
   }
 })
 

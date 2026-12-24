@@ -169,7 +169,16 @@ test_that("each fold is scored as the GLS written out with its own weights", {
       # The fold's weights are not the base's.
       expect_gt(max(abs(w[split$train_rows] / d$w[split$train_rows] - 1)), 0.01)
       for (model in names(formulas)) {
-        hand <- weights_by_gls(d, split, record, w, formulas[[model]])
+        # The components the model was scored under: its own where recorded.
+        components <- record$models[[model]]
+        expect_identical(
+          is.null(components),
+          covariance == "base_model" || model == "protected_only"
+        )
+        if (is.null(components)) {
+          components <- record
+        }
+        hand <- weights_by_gls(d, split, components, w, formulas[[model]])
         got <- clusters[clusters$model == model &
                           clusters$fold == split$label, , drop = FALSE]
         got <- got[match(hand$cluster, got$cluster), , drop = FALSE]

@@ -264,7 +264,7 @@ test_that("fs_methods() lists the registry with availability", {
   expect_s3_class(tab, "data.frame")
   expect_true("marginal_bh" %in% tab$id)
   expect_named(tab, c("id", "name", "route", "families", "output",
-    "backend", "protects", "maturity", "available"))
+    "backend", "protects", "maturity", "available", "controls", "tuning"))
   expect_true(all(tab$available[tab$backend == ""]))
   expect_error(fs_select(sims_small(1L)[[1L]]$problem, "no_such_method"),
     "no_such_method")
@@ -298,15 +298,19 @@ test_that("fs_select() keeps a method's path and nested record", {
 
 # Marginal screening with false-discovery control --------------------------------
 
-test_that("marginal_bh matches per-column glm() and p.adjust()", {
+test_that("marginal_bh matches per-column tests and p.adjust()", {
   for (fam in c("gaussian", "binomial", "poisson")) {
     sim <- fs_design(n = 150L, p = 10L, n_true = 3L, r2 = 0.5, family = fam,
       seed = 3L)
     x <- sim$problem$x
     y <- sim$problem$y
+    # the slope's t-test for a Gaussian response, the t-test of the
+    # correlation for the others
     pval <- vapply(seq_len(ncol(x)), function(j) {
-      fit <- stats::glm(y ~ x[, j], family = fam)
-      summary(fit)$coefficients[2L, 4L]
+      if (fam == "gaussian") {
+        return(summary(stats::lm(y ~ x[, j]))$coefficients[2L, 4L])
+      }
+      stats::cor.test(x[, j], y)$p.value
     }, numeric(1L))
     adj <- stats::p.adjust(pval, method = "BH")
     res <- fs_select(sim$problem, "marginal_bh", q = 0.1)

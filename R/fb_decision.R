@@ -1,7 +1,5 @@
 # fb_decision() --- the decision rule a selection is read off with.
 #
-# Contract: SPEC_bayesian_selection_v5_2026-09-12.md sections 3.3 and 6.
-#
 # The argument this object replaces was `metric`, on `fb_select()`. Moving it
 # here is not tidying. A decision has four coupled parts -- what is optimised,
 # how a size is picked from the optimised curve, how the search over sizes is
@@ -31,11 +29,10 @@
 #' resolution is recorded on the result and on its certificate, so a reader
 #' can see which decision ran and why. Most of what this package fits --
 #' known-covariance genomic and pedigree terms, unstructured and
-#' factor-analytic covariances, autoregressive fields, smooths -- is red at
-#' that gate, and a default of `"projection"` meant those models refused
-#' only after a reference model had been sampled. Naming `"projection"`
-#' explicitly on a red gate still refuses, by name, with the feature that
-#' failed.
+#' factor-analytic covariances, autoregressive fields, smooths -- is not
+#' supported by the projection, and resolves to `"full"`. Naming
+#' `"projection"` explicitly for such a model refuses, with the feature that
+#' is not supported.
 #'
 #' The three methods themselves answer three different questions.
 #'
@@ -43,14 +40,20 @@
 #' the submodel's expected log predictive density is assessed on the same
 #' folds the rest of the selection uses, with the standard error aggregated
 #' at the resampling unit rather than at the row. Protected terms and the
-#' base model's random terms are forced into every submodel.
+#' base model's random terms are forced into every submodel. The forced terms
+#' are one step of the search, so the reported `chosen_size` counts them as
+#' one, and `chosen_candidates` counts the candidates chosen. The projection
+#' takes one partition of the rows: `fb_resamples(repeats = )` above one
+#' refuses with `projection_structure_unsupported` before anything is fitted.
 #'
 #' `"full"` returns the reference posterior with no selection, for a user who
 #' wants shrinkage without a decision.
 #'
 #' `"posterior_threshold"` marks a candidate retained when the posterior
 #' probability that the magnitude of its coefficient exceeds `effect_size` is
-#' above `threshold`. It is a decision rule and nothing more: a continuous
+#' above `threshold`. Every candidate coefficient is judged, including one
+#' that no specification of the penalty names. It is a decision rule and
+#' nothing more: a continuous
 #' shrinkage prior puts no mass at zero, so the quantity thresholded is not a
 #' posterior inclusion probability and must not be read as one. `effect_size`
 #' is on the scientific scale of the candidate column and has no default --
@@ -62,6 +65,13 @@
 #' against the best is within one standard error of that paired difference.
 #' `"tolerance"` takes the smallest size losing less than `tolerance` nats
 #' per unit against the reference model.
+#'
+#' On the penalised optimiser's path, `"min"` takes the point of smallest
+#' out-of-fold loss, `"one_se"` the point with the smallest support whose loss
+#' is within one standard error of that minimum, and `"tolerance"` the point
+#' with the smallest support whose loss is at most the minimum plus
+#' `tolerance`. The loss there is `nlpd`, in nats per row, under the metrics
+#' `"elpd"` and `"nlpd"`, and is in the units of the response under `"rmse"`.
 #'
 #' The three `stability_` settings ask for subsample stability of the
 #' penalised optimiser's support (Meinshausen and Buhlmann 2010,
@@ -83,21 +93,28 @@
 #'
 #' @param method `"auto"` (default), `"projection"`, `"full"` or
 #'   `"posterior_threshold"`. `"auto"` resolves to `"projection"` where the
-#'   structure gate is green and to `"full"` where it is red.
+#'   projection supports the model's structure and to `"full"` where it does
+#'   not.
 #' @param metric `"elpd"` (default), `"rmse"` or `"nlpd"`. The projection
 #'   decision is on `elpd` in this release; the other two are scored by the
-#'   out-of-fold path.
+#'   out-of-fold path. `"rmse"` is the square root of the mean over scoring
+#'   units of each unit's mean squared error, so with rows as units it is the
+#'   root mean squared error over all scored rows. Its standard error is that
+#'   of the mean squared error over the units, divided by twice the `"rmse"`.
 #' @param rule `"one_se"` (default), `"min"` or `"tolerance"`.
-#' @param tolerance Nats per unit. Required by, and only used by,
-#'   `rule = "tolerance"`.
+#' @param tolerance Nats per unit on the projection, and a difference in the
+#'   units of the loss on the penalised optimiser's path. Required by, and
+#'   only used by, `rule = "tolerance"`.
 #' @param search `"forward"`, the only search this release executes. `"L1"`
 #'   refuses with `projection_search_unsupported`: this module forces the
 #'   protected and random terms into every submodel through a `search_terms`
-#'   block written for a forward search, and no gate has run an L1 path
-#'   against that block and read the ranking back, so whether the forced
-#'   terms survive it is unmeasured.
-#' @param nterms_max Largest submodel the search considers. `NULL` (the
-#'   default) uses every eligible term.
+#'   block written for a forward search, and whether an L1 path keeps the
+#'   forced terms has not been checked.
+#' @param nterms_max Largest submodel the search considers, in terms. The
+#'   protected and random terms forced into every submodel are counted, a
+#'   random slope as two. A value that leaves no room for a candidate refuses
+#'   in [fb_select()] with `selection_decision_invalid`. `NULL` (the default)
+#'   uses every eligible term.
 #' @param validate_search Whether the search itself is cross-validated.
 #'   `TRUE` (the default) is the assessment that is not optimistic;
 #'   `FALSE` is a fast exploratory mode and is labelled `optimistic` on the
@@ -155,10 +172,12 @@ fb_decision <- function(
   n_lambda = 20L,
   lambda_min_ratio = 1e-3
 ) {
-  method <- match.arg(method)
-  metric <- match.arg(metric)
-  rule <- match.arg(rule)
-  search <- match.arg(search)
+  method <- .fb_dec_choice(
+    method, "method", c("auto", "projection", "full", "posterior_threshold")
+  )
+  metric <- .fb_dec_choice(metric, "metric", c("elpd", "rmse", "nlpd"))
+  rule <- .fb_dec_choice(rule, "rule", c("one_se", "min", "tolerance"))
+  search <- .fb_dec_choice(search, "search", c("forward", "L1"))
 
   # `L1` is refused at construction rather than passed on. It was stored,
   # kept by the decision spec and handed to the provider, while this module
@@ -171,14 +190,12 @@ fb_decision <- function(
     stop(.fb_refusal_condition(
       reason_code = "projection_search_unsupported",
       message = paste0(
-        "fb_decision(): search = \"L1\" has no executed gate. The forward ",
+        "fb_decision(): search = \"L1\" is not supported. The forward ",
         "search is what this release runs: the protected fixed effects and ",
         "the base model's random terms are forced into every submodel ",
         "through a `search_terms` block that a forward search steps from ",
-        "one free term at a time. An L1 path over the projection has not ",
-        "been run against that block, so whether the forced terms survive ",
-        "it is unmeasured, and an unrun search is refused rather than ",
-        "passed to the provider. Use search = \"forward\"."
+        "one free term at a time. Whether an L1 path keeps those terms has ",
+        "not been checked. Use search = \"forward\"."
       ),
       search = search
     ))
@@ -434,6 +451,30 @@ print.fb_decision <- function(x, ...) {
 
 
 # --- small validators ---------------------------------------------------- #
+
+# match.arg() for one named argument: the first choice is the default, a
+# unique abbreviation is accepted, and the error names the argument.
+.fb_dec_choice <- function(value, arg, choices) {
+  if (is.null(value) || identical(value, choices)) {
+    return(choices[[1L]])
+  }
+  hit <- if (is.character(value) && length(value) == 1L) {
+    pmatch(value, choices)
+  } else {
+    NA_integer_
+  }
+  if (is.na(hit)) {
+    stop(.fb_refusal_condition(
+      reason_code = "selection_decision_invalid",
+      message = paste0(
+        "fb_decision(): `", arg, "` should be one of ",
+        paste0("\"", choices, "\"", collapse = ", "), ". Got: ",
+        .fb_dec_show(value), "."
+      )
+    ))
+  }
+  choices[[hit]]
+}
 
 .fb_dec_is_number <- function(x) {
   is.numeric(x) && length(x) == 1L && !is.na(x) && is.finite(x)

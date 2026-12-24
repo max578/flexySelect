@@ -159,13 +159,15 @@ fs_grid <- function(source, ...) {
 #' **Your own methods.** `methods` takes [fs_method()] objects beside the
 #' ids of registered methods, so a selector from another package, wrapped
 #' in one call, runs in a study like the registered ones. Its id must
-#' differ from every registered id. Its declarations and the code of its
+#' differ from every registered id and, for the target `"effect"`, from the
+#' names of the references. Its declarations and the code of its
 #' `run` function enter the plan hash; values its function finds in its
 #' enclosing environment do not.
 #'
 #' **Hash.** The md5 of a canonical text form of the plan (its fields
 #' sorted, every number written to 17 significant digits). The same plan
-#' gives the same hash in any session.
+#' gives the same hash in any session, and a whole number counts the same
+#' written as `60` or as `60L`.
 #'
 #' @param aims One sentence: the question the study answers.
 #' @param data An `fs_grid`, or a list of them. Mechanism labels must be
@@ -493,7 +495,7 @@ print.fs_study <- function(x, ...) {
 #' @keywords internal
 .fs_value_label <- function(v) {
   if (is.atomic(v) && length(v) == 1L) {
-    return(as.character(v))
+    return(as.character(.fs_whole_numbers(v)))
   }
   paste(deparse(v), collapse = "")
 }
@@ -657,6 +659,13 @@ print.fs_study <- function(x, ...) {
       "treatment: regimes or fs_plant, not ",
       paste(unique(sources[plantless]), collapse = ", "), ".")
   }
+  choices <- c("none", "valid", "all", "optimal")
+  taken <- intersect(methods, choices)
+  if (length(taken)) {
+    stop(call. = FALSE, "fs_study(): with `target = \"effect\"` a method ",
+      "cannot take the name of a reference; rename: ",
+      paste(taken, collapse = ", "), ".")
+  }
   all_regime <- all(kinds == "regime")
   if (is.null(references)) {
     references <- if (all_regime) {
@@ -665,7 +674,6 @@ print.fs_study <- function(x, ...) {
       c("none", "all")
     }
   }
-  choices <- c("none", "valid", "all", "optimal")
   if (!is.character(references) || anyNA(references) ||
       anyDuplicated(references) || !all(references %in% choices)) {
     stop(call. = FALSE, "fs_study(): `references` must be distinct values ",
@@ -810,16 +818,36 @@ print.fs_study <- function(x, ...) {
 #' md5 of a canonical text form of a plan
 #'
 #' Text, not serialize(): serialized bytes carry the growable bit and change
-#' with no change in content.
+#' with no change in content. Whole numbers are written alike whether they
+#' are stored as integers or as doubles.
 #' @noRd
 #' @keywords internal
 .fs_plan_hash <- function(plan) {
-  plan <- plan[order(names(plan))]
+  plan <- .fs_whole_numbers(plan[order(names(plan))])
   path <- tempfile(fileext = ".txt")
   on.exit(unlink(path), add = TRUE)
   writeLines(deparse(plan, control = c("keepNA", "keepInteger", "niceNames",
     "showAttributes", "digits17")), path)
   unname(tools::md5sum(path))
+}
+
+
+#' Store as integers every plain double vector that holds whole numbers only,
+#' at any depth of a list
+#' @noRd
+#' @keywords internal
+.fs_whole_numbers <- function(v) {
+  if (is.list(v)) {
+    kept <- attributes(v)
+    v <- lapply(unclass(v), .fs_whole_numbers)
+    attributes(v) <- kept
+    return(v)
+  }
+  if (is.double(v) && !is.object(v) && !any(is.nan(v)) &&
+      all(is.na(v) | (v == round(v) & abs(v) <= .Machine$integer.max))) {
+    storage.mode(v) <- "integer"
+  }
+  v
 }
 
 

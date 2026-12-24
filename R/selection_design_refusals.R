@@ -1,7 +1,5 @@
 # Selection design refusals --- registry population for oracles 5 and 6
 #
-# Contract: SPEC_penalised_selection_v3_2026-09-11.md section 10.2.
-#
 # Two codes, both from the contract's table, both with a triggering test in
 # test-selection-design.R. A registered code with no triggering test is a
 # defect by the module's own standard, so nothing is registered here in
@@ -20,9 +18,8 @@
       "fb_select(): the protected design is rank deficient after whitening ",
       "-- rank %d over %d columns."
     ),
-    registered_in_adr = "SPEC v3 section 5.2",
     plan_field = "selection_plan",
-    since_version = "0.10.0.9000"
+    since_version = "0.2.0"
   )
 
   .register_selection_refusal(
@@ -38,9 +35,8 @@
       "fb_select(): an L1 component (%s) acts one contrast column at a ",
       "time, and these targets are basis dependent: %s."
     ),
-    registered_in_adr = "SPEC v3 section 5.3",
     plan_field = "selection_plan",
-    since_version = "0.10.0.9000"
+    since_version = "0.2.0"
   )
 
   invisible(NULL)

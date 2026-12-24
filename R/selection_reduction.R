@@ -1,7 +1,5 @@
 # The random-term reduction --- builder B
 #
-# Contract: SPEC_penalised_selection_v3_2026-09-11.md section 4.3.
-#
 # Builder A needs V block-diagonal. That holds for a replicated trial series
 # and fails for a crossed observational design, where site crosses year and a
 # third term spans both: no grouping factor contains every random term, and a

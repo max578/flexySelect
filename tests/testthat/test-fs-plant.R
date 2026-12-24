@@ -256,8 +256,13 @@ test_that("an fs_sim from fs_plant() runs through fs_select() and fs_score()", {
   sim <- fs_plant(x, rep(c("a", "b"), 100L), effect = 0.3, seed = 4L)
   expect_s3_class(sim, "fs_sim")
   sel <- fs_select(sim$problem, "forward_stepwise", seed = 1L)
-  sc <- fs_score(sim, sel$selected)
-  expect_true(is.data.frame(sc) || is.list(sc))
+  # No column of x is true here, so every selected one is false.
+  tab <- fs_score(sim, 2:3)$table
+  expect_identical(c(tab$n_selected, tab$tp, tab$fp, tab$fn),
+    c(2L, 0L, 2L, 0L))
+  expect_equal(tab$fdp, 1)
+  picked <- fs_score(sim, sel$selected)$table
+  expect_identical(picked$fp, length(sel$selected))
 })
 
 test_that("fs_plant() declines what it cannot plant, with typed reasons", {

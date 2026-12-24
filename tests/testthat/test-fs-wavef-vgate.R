@@ -65,13 +65,13 @@ test_that("the runner repeats under a seed and its set follows the scores", {
   b <- fs_select(sim$problem, .fs_method_vgate(), seed = 7L, epochs = 400L)
   expect_identical(a$selected, b$selected)
   expect_identical(a$scores, b$scores)
-  # same R seed, the fit written out: standardise, seed torch from R's
+  # same R seed, the fit written out: standardise columns and response, seed torch from R's
   # stream, fit, keep the gates whose dropout rate is below one half
   pr <- sim$problem
   set.seed(7L)
   x <- scale(pr$x)
   torch::torch_manual_seed(sample.int(.Machine$integer.max, 1L))
-  fit <- .fs_vgate_fit(x, pr$y, "gaussian", hidden = 16L, l1 = 0.03,
+  fit <- .fs_vgate_fit(x, 1.5 * as.numeric(scale(pr$y)), "gaussian", hidden = 16L, l1 = 0.03,
     epochs = 400L, lr = 0.02)
   expect_equal(a$scores, 1 / (1 + fit$alpha))
   expect_identical(a$selected, which(fit$alpha / (1 + fit$alpha) < 0.5))

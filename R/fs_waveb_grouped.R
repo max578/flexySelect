@@ -141,6 +141,9 @@
   if (tuning$rule == "1se") {
     at <- min(which(cv$cve <= cv$cve[cv$min] + cv$cvse[cv$min]))
   }
+  # cv.grpreg() leaves out path points with a non-finite error, so the point
+  # is found on the full path by its lambda
+  at <- match(cv$lambda[at], cv$fit$lambda)
   .fs_grouped_result(cv$fit$beta[-1L, at][seq_len(des$p)])
 }
 
@@ -151,6 +154,10 @@
 #' read from the full-data fit at that lambda. Gaussian and binomial are the
 #' built-in families of the backend; poisson goes through a stats::family()
 #' object, which its help documents for any other family.
+#'
+#' The backend reads the groups as consecutive runs of columns, so the
+#' columns are passed in block order (the blocks in the order they first
+#' appear) and the coefficients are put back in the order of the problem.
 #' @noRd
 #' @keywords internal
 .fs_run_sparsegl <- function(problem, tuning) {
@@ -161,18 +168,22 @@
     stop(call. = FALSE, "`asparse` must be a number between 0 and 1.")
   }
   group <- .fs_grouped_blocks(problem, "sparsegl")
-  x <- problem$x
+  group <- match(group, unique(group))
+  ord <- order(group)
+  x <- problem$x[, ord, drop = FALSE]
   folds <- .fs_grouped_folds(nrow(x), tuning$nfolds)
   family <- if (problem$family == "poisson") {
     stats::poisson()
   } else {
     problem$family
   }
-  cv <- sparsegl::cv.sparsegl(x, problem$y, group = group, family = family,
-    nfolds = tuning$nfolds, foldid = folds, asparse = asparse)
+  cv <- sparsegl::cv.sparsegl(x, problem$y, group = group[ord],
+    family = family, nfolds = tuning$nfolds, foldid = folds, asparse = asparse)
   lambda <- if (tuning$rule == "min") cv$lambda.min else cv$lambda.1se
   at <- match(lambda, cv$sparsegl.fit$lambda)
-  .fs_grouped_result(as.numeric(cv$sparsegl.fit$beta[, at]))
+  beta <- numeric(ncol(x))
+  beta[ord] <- as.numeric(cv$sparsegl.fit$beta[, at])
+  .fs_grouped_result(beta)
 }
 
 

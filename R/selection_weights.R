@@ -1,8 +1,5 @@
 # Selection weights, offsets and missing responses --- the absorption point
 #
-# Contract: SPEC_penalised_selection_v3_2026-09-11.md section 5.5, and
-# oracle 8 of the correctness ledger in section 12.
-#
 # Section 5.5 is four sentences and every one of them is an "exactly
 # once" rule:
 #

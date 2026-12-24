@@ -27,6 +27,7 @@
 #' highest) and are zero for columns that never entered. Estimates are the
 #' slopes of the final model, zero for columns outside it. The path stops
 #' before the model leaves fewer than one residual degree of freedom.
+#' `converged` is what stats::glm.fit() reports for the final model.
 #' @noRd
 #' @keywords internal
 .fs_run_forward <- function(problem, tuning) {
@@ -73,5 +74,5 @@
     estimates[entered] <- ifelse(is.na(slopes), 0, slopes)
   }
   list(selected = entered, scores = scores, score_type = "ranking",
-    estimates = estimates)
+    estimates = estimates, converged = current$fit$converged)
 }

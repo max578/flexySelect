@@ -35,7 +35,8 @@ truth with \code{\link[=fs_score]{fs_score()}}.
 Each cell runs under its own seed, drawn from \code{seed}, so a benchmark
 repeats exactly and the caller's random-number state is left as it was.
 A cell's status is \code{"selected"}, \code{"declined"} (with the reason code) or
-\code{"error"} (with the error's message). Warnings raised in a cell are
+\code{"error"} (with the error's message, also where a method returned a
+missing score or a probability outside 0 to 1). Warnings raised in a cell are
 counted in its row and kept with its result. A cell whose backend
 reports a fit that did not converge keeps the status \code{"selected"} and is
 flagged in the \code{converged} column, so it is scored and counted.

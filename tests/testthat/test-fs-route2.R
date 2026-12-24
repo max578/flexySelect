@@ -92,7 +92,10 @@ test_that("the elastic net passes alpha to the host", {
   skip_if_not_installed("glmnet")
   sim <- route2_sim(seed = 4L)
   res <- fs_select(sim, "elastic_net", alpha = 0.3, seed = 9L)
-  host <- route2_host(sim$problem, "elastic_net",
+  # The method hands the host a response of standard deviation 1.
+  unit <- sim$problem
+  unit$y <- unit$y / stats::sd(unit$y)
+  host <- route2_host(unit, "elastic_net",
     list(lambda = 1, alpha = 0.3), seed = 9L)
   expect_identical(host$support_by_resolution$alpha, 0.3)
   expect_identical(res$selected,

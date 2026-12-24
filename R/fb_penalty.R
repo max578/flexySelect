@@ -1,9 +1,5 @@
 # fb_penalty -- the shrinkage-prior grammar
 #
-# Contract: SPEC_bayesian_selection_v5_2026-09-12.md sections 3.2, 4.3 and
-# 4.4, and SPEC_penalised_selection_v3_2026-09-11.md section 6 (the
-# target-call contract), Unit A.
-#
 # The grammar is parsed symbolically, exactly as `fb_prior()` parses
 # `normal(0, 2.5)`: `term()`, `ridge()` and the rest are not functions, they
 # are the vocabulary of a mini-language, and exporting them would put five
@@ -53,7 +49,9 @@
 #'
 #' Later specifications override earlier ones for the coordinates they name,
 #' so `term(everything()) ~ ridge(scale = 1)` followed by
-#' `term(x1) ~ laplace(scale = 0.5)` is the ordinary idiom. Two selectors of
+#' `term(x1) ~ laplace(scale = 0.5)` is the ordinary idiom. The order written
+#' is what counts: a broad specification written last replaces a narrow one
+#' before it. Two selectors of
 #' equal breadth naming one coordinate leave no order and are refused.
 #' `term(...) ~ none()` marks a candidate explicitly unpenalised.
 #'
@@ -83,8 +81,12 @@
 #' stays refused; that corner is `ridge()`, which already has its own name
 #' and its own row above.
 #'
-#' The `lambda` of `elastic_net()` is used as the prior's rate on the
-#' Bayesian route (`workflow = "bayes"`). It does not set the chosen point
+#' On the Bayesian route (`workflow = "bayes"`) `elastic_net(lambda, alpha)`
+#' adds `-n * lambda * (alpha * sum(abs(b)) + (1 - alpha) / 2 * sum(b^2))`
+#' to the log posterior, where `n` is the number of resampling units of the
+#' rows fitted, or the number of rows where no unit is declared. The rate on
+#' `|b|` is therefore `n * lambda * alpha`, and it changes with the number of
+#' units in a fold's training rows. `lambda` does not set the chosen point
 #' on the penalised optimiser (`workflow = "penalized_optimizer"`, and the
 #' `glmnet` arm of `benchmark = TRUE`). That point is tuned on the path that
 #' [fb_decision()] sets with `n_lambda` and `lambda_min_ratio`. There,
@@ -101,16 +103,18 @@
 #' substrate the exact-limit bridges test, and it is that substrate the
 #' equivalence level `map_exact_fixed_covariance` names. `elastic_net`
 #' carries the same caveat and one more: relative to a Gaussian likelihood
-#' its effective penalty is multiplied by `sigma`, which the optimiser it is
+#' its effective penalty is multiplied by `sigma^2`, which the optimiser it is
 #' compared against does not have.
 #'
 #' `regularized_horseshoe()` and `r2d2()` are class-wide in brms: they apply
 #' to every population-level coefficient except the intercept, and brms
 #' refuses a coefficient-specific row alongside them. A model with protected
-#' fixed effects beyond the intercept therefore refuses, and names both ways
-#' forward: a family that targets blocks exactly, or `scope = "all_fixed"`,
-#' under which the protected coefficients also sit under the global-local
-#' prior and the certificate records the approximation.
+#' fixed effects beyond the intercept therefore refuses, and names three ways
+#' forward: a family that targets blocks exactly; `scope = "block"`, described
+#' below; or `scope = "all_fixed"`, under which the protected coefficients also
+#' sit under the global-local prior and the certificate records the
+#' approximation. Every candidate must
+#' be named under that scope too, since brms would shrink an unnamed one.
 #'
 #' `scope = "block"` keeps the protected coefficients outside the prior. The
 #' reference model is written as the brms non-linear formula
@@ -181,7 +185,13 @@
 #' @param scaling `"train_fold_standardize"` (the default) learns each
 #'   candidate column's centre and scale inside the training rows of every
 #'   fold and states the prior on the standardised column; `"none"` states it
-#'   on the column as supplied.
+#'   on the column as supplied. On the Bayesian route a factor contrast, an
+#'   interaction and any other derived term stay on their own scale, and so
+#'   does a numeric candidate that another term of the model reads, such as
+#'   `x1` beside `x1:x2`, `I(x1^2)`, an offset in `x1` or a random slope on
+#'   `x1`. The certificate names these columns. Centre and scale such a
+#'   column in the data to state its prior on the standardised scale. For a
+#'   base without an intercept the columns are scaled and not centred.
 #'
 #' @returns An `fb_penalty` object: a list carrying `$specs` (the parsed
 #'   target and family of each formula), `$resolution` and `$scaling`.

@@ -12,7 +12,10 @@ test_that("slope at rule \"min\" matches a direct cvSLOPE() call", {
   set.seed(7L)
   cv <- SLOPE::cvSLOPE(prob$x, prob$y, q = 0.2, n_folds = 10L,
     family = "gaussian")
-  b <- as.matrix(stats::coef(cv$model))
+  # the penalised fit, whose fold errors are the ones in the summary; the
+  # refit in cv$model is relaxed
+  b <- as.matrix(stats::coef(SLOPE::SLOPE(prob$x, prob$y, q = 0.2,
+    alpha = cv$optima$alpha, family = "gaussian")))
   beta <- as.numeric(b[2:(ncol(prob$x) + 1L), 1L])
   expect_identical(res$status, "selected")
   expect_identical(res$selected, which(beta != 0))
@@ -20,13 +23,15 @@ test_that("slope at rule \"min\" matches a direct cvSLOPE() call", {
   expect_equal(res$scores, abs(beta))
 })
 
-# The one-standard-error point, read from cvSLOPE()'s summary: the largest
+# The one-standard-error point, read from cvSLOPE()'s summary (the squared
+# error for a Gaussian response, the deviance otherwise): the largest
 # alpha whose mean error is within one standard error of the minimum, then a
 # SLOPE() fit at that alpha.
 direct_slope_1se <- function(prob, seed, q = 0.2, nfolds = 10L) {
   set.seed(seed)
   cv <- SLOPE::cvSLOPE(prob$x, prob$y, q = q, n_folds = nfolds,
-    family = prob$family)
+    family = prob$family,
+    measure = if (prob$family == "gaussian") "mse" else "deviance")
   sm <- cv$summary
   k <- which.min(sm$mean)
   a <- max(sm$alpha[sm$mean <= sm$mean[k] + sm$se[k]])

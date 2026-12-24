@@ -14,7 +14,8 @@ matrix or data frame of predictors (layer 1 only).}
 
 \item{level}{The level \eqn{\alpha}.}
 
-\item{n_null}{Number of splits of the real data.}
+\item{n_null}{Number of splits of the real data, at least 20. Below the
+number of statistics over \code{level} the call warns.}
 
 \item{seed}{Integer seed for the splits. The caller's random-number state
 is put back.}
@@ -50,7 +51,7 @@ Layer 2, the outcome, when both sides carry one:
 outcomes;
 \item \code{outcome_moments}: the statistic of \code{moments} for the outcomes;
 \item \code{outcome_fit}: the difference in the share of variance a linear fit
-on all predictors explains;
+on all predictors explains, adjusted for the number of predictors;
 \item \code{residual_shape}: the Kolmogorov-Smirnov distance between the
 standardised residuals of those fits;
 \item \code{group_share}: when both sides have groups, the difference in the
@@ -61,19 +62,34 @@ analysis-of-variance estimator.
 Each distance is multiplied by \eqn{\sqrt{n_1 n_2 / (n_1 + n_2)}}, the
 scale on which a two-sample distance between samples of one law does not
 depend on their sizes. The null distribution of each statistic is drawn
-from \code{n_null} splits of the real data into two halves, by whole groups
+from \code{n_null} splits of the real data into two parts, by whole groups
 when the real data have groups. A statistic's threshold is the
 \eqn{1 - \alpha / k} quantile of its null distribution, for level
 \eqn{\alpha} and \eqn{k} statistics, so the chance of rejecting a clone
-drawn from the real data's law is at most about \eqn{\alpha}. The fits of
-layer 2 need more rows in each half than predictors plus one, and are
-left out otherwise.
+drawn from the real data's law is about \eqn{\alpha}. That quantile needs
+\code{n_null} of at least \eqn{k / \alpha}, 180 for all nine statistics at
+level 0.05. With fewer splits the threshold is close to the largest draw,
+a sound clone is rejected more often than \eqn{\alpha}, and \code{fs_accept()}
+warns. The fits of layer 2 need more rows in each part than predictors
+plus one, and are left out otherwise.
 
-The size-free scale holds as the number of units grows. With few groups
-a half holds too few units to stand in for the whole, and the rejection
-rate of a clone drawn from the real law exceeds \eqn{\alpha}: over 100
-clones of 300 rows at level 0.05 it was 0.01 without groups, 0.03 with
-60 groups and 0.14 with 20 groups.
+\strong{Sides of different sizes.} The leading eigenvalues grow with the
+number of predictors per row, so the splits copy the sizes compared. The
+two parts are halves when the sides have the same number of rows. When
+the clone has fewer rows, the parts are in the ratio of the two sides.
+When it has more, the comparison uses a random subset of its rows, by
+whole groups, as large as the real data, because the real data cannot
+show how a larger sample of their law behaves. That subset is drawn from
+\code{seed}. With many predictors per row the rejection rate stays somewhat
+above \eqn{\alpha}: at level 0.05 with 20 predictors it was 0.08 for 60
+real rows and a clone of 300, and 0.08 for 300 real rows and a clone of
+60.
+
+The scale is free of size only as the number of units grows. With few
+groups a part holds too few units to stand in for the whole, and the
+rejection rate of a clone drawn from the real law exceeds \eqn{\alpha}:
+over 100 clones of 300 rows at level 0.05 it was 0.01 without groups,
+0.03 with 60 groups and 0.14 with 20 groups.
 
 A clone made by masque is passed as an \code{\link[=fs_problem]{fs_problem()}} built from its
 table. Privacy is masque's to audit, and \code{fs_accept()} makes no claim
@@ -84,7 +100,7 @@ real <- fs_design(n = 200L, p = 6L, n_true = 2L, predictors = "ar1",
   rho = 0.5, seed = 1L)
 good <- fs_design(n = 200L, p = 6L, n_true = 2L, predictors = "ar1",
   rho = 0.5, seed = 2L)
-fs_accept(real, good, n_null = 50L, seed = 1L)
+fs_accept(real, good, seed = 1L)
 
 }
 \seealso{

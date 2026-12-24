@@ -36,7 +36,9 @@
   fs_method(
     id = "slope",
     name = "Sorted L1 penalised estimation (SLOPE)",
-    run = .fs_run_slope,
+    # a constant such as 0.1 has a standard deviation of rounding error, by
+    # which the backend would scale it
+    run = .fs_on_varying(.fs_run_slope),
     families = c("gaussian", "binomial", "poisson"),
     route = "whitened",
     output = "ranking",
@@ -51,12 +53,25 @@
 #' Run SLOPE with the penalty scale chosen by cross-validation
 #'
 #' SLOPE::cvSLOPE() cross-validates over the path of scales (alpha) for the
-#' given `q` and refits the model at the least error, which is the point read
-#' under rule "min". Under rule "1se" the scale is the largest alpha whose
-#' mean error in `cv$summary` is within one standard error (its `se`
-#' column) of the least, and SLOPE::SLOPE() is fitted at that alpha, as
-#' cvSLOPE() itself refits. Its measure argument is deprecated, so the
-#' backend default (mean squared error, smaller is better) applies.
+#' given `q`. Rule "min" takes the alpha of the least error, and rule "1se"
+#' the largest alpha whose mean error in `cv$summary` is within one standard
+#' error (its `se` column) of the least. SLOPE::SLOPE() is then fitted at
+#' that alpha. Its default (`gamma = 1`) is the penalised estimator whose
+#' fold errors cvSLOPE() reports; the refit cvSLOPE() makes itself is the
+#' relaxed one, which was not scored, so it is not used.
+#'
+#' A Gaussian response is scored by the mean squared error. The backend
+#' computes that measure between the response and the linear predictor, which
+#' is no prediction error for the other families, so they are scored by the
+#' deviance.
+#'
+#' For a Poisson response the solver can stall just short of its tolerance
+#' and then runs to its limit of a million passes. The limit is therefore
+#' 1000 passes and the tolerance on the duality gap 1e-3 (default 1e-4). A
+#' stalled step also ends the path early, so the path on all rows is checked
+#' and `converged` is FALSE when a step of it, or the final fit, reached the
+#' limit.
+#'
 #' The fit standardises the columns internally (centred, scaled to unit
 #' standard deviation) and coef() returns the coefficients on the original
 #' scale of x, intercept in the first row. Scores are the absolute
@@ -70,19 +85,32 @@
   }
   nfolds <- .fs_sparse_nfolds(tuning$nfolds, "nfolds", length(problem$y))
   rule <- .fs_sparse_rule(tuning$rule)
-  cv <- SLOPE::cvSLOPE(problem$x, problem$y, q = q, n_folds = nfolds,
-    family = problem$family)
-  model <- cv$model
+  poisson <- problem$family == "poisson"
+  solver <- if (poisson) list(max_passes = 1000, tol = 1e-3) else list()
+  fit_args <- c(list(x = problem$x, y = problem$y, q = q,
+    family = problem$family), solver)
+
+  # The scale, by cross-validation ---------------------------------------------
+  cv <- do.call(SLOPE::cvSLOPE, c(fit_args, list(n_folds = nfolds,
+    measure = if (problem$family == "gaussian") "mse" else "deviance",
+    refit = FALSE)))
+  sm <- cv$summary
+  k <- which.min(sm$mean)
+  alpha <- sm$alpha[k]
   if (rule == "1se") {
-    sm <- cv$summary
-    k <- which.min(sm$mean)
     alpha <- max(sm$alpha[sm$mean <= sm$mean[k] + sm$se[k]])
-    model <- SLOPE::SLOPE(problem$x, problem$y, q = q, alpha = alpha,
-      family = problem$family)
   }
+
+  # The penalised fit at that scale --------------------------------------------
+  model <- do.call(SLOPE::SLOPE, c(fit_args, list(alpha = alpha)))
   beta <- as.numeric(as.matrix(stats::coef(model))[-1L, 1L])
-  list(selected = which(beta != 0), scores = abs(beta),
+  out <- list(selected = which(beta != 0), scores = abs(beta),
     score_type = "ranking", estimates = beta)
+  if (poisson) {
+    path <- do.call(SLOPE::SLOPE, fit_args)
+    out$converged <- all(c(path$passes, model$passes) < solver$max_passes)
+  }
+  out
 }
 
 
@@ -93,7 +121,7 @@
   fs_method(
     id = "l0_learn",
     name = "L0-regularised regression (L0Learn)",
-    run = .fs_run_l0_learn,
+    run = .fs_on_varying(.fs_on_unit_scale(.fs_run_l0_learn)),
     # loss "SquaredError" is the Gaussian model and "Logistic" the binomial
     # one. The third loss, "SquaredHinge", is a smooth SVM and not a GLM
     # family, and there is no Poisson loss.
@@ -120,12 +148,14 @@
 #' error and then to path order. The grid has two dimensions, so the
 #' sparsest model is read from the support size, not from the lambda.
 #' Coefficients are read from `fit$beta[[i]][, j]`, the same
-#' solution coef() returns for that lambda and gamma, and are on the scale
-#' of x because L0Learn does not rescale the columns. The penalty "L0" has
+#' solution coef() returns for that lambda and gamma. L0Learn does not
+#' rescale the columns or the response, so the runner is given both
+#' standardised (`.fs_on_unit_scale()`). The penalty "L0" has
 #' the single gamma 0. The fold assignment uses the backend's own seed
 #' argument, which defaults to 1, so a seed is drawn from R's stream to keep
-#' a run reproducible under the caller's seed. Scores are the absolute
-#' coefficients.
+#' a run reproducible under the caller's seed. The backend passes it to
+#' set.seed(), so the caller's stream is put back after the call. Scores are
+#' the absolute coefficients.
 #' @noRd
 #' @keywords internal
 .fs_run_l0_learn <- function(problem, tuning) {
@@ -139,8 +169,8 @@
   loss <- switch(problem$family, gaussian = "SquaredError",
     binomial = "Logistic")
   seed <- sample.int(.Machine$integer.max, 1L)
-  cv <- L0Learn::L0Learn.cvfit(problem$x, problem$y, loss = loss,
-    penalty = penalty, nFolds = nfolds, seed = seed)
+  cv <- .fb_sel_with_seed(seed, L0Learn::L0Learn.cvfit(problem$x, problem$y,
+    loss = loss, penalty = penalty, nFolds = nfolds, seed = seed))
   err <- lapply(cv$cvMeans, as.vector)
   owner <- rep(seq_along(err), lengths(err))
   pos <- sequence(lengths(err))
@@ -165,7 +195,8 @@
   fs_method(
     id = "best_subset",
     name = "Best subset by splicing (abess)",
-    run = .fs_run_best_subset,
+    # abess stops on a constant column
+    run = .fs_on_varying(.fs_run_best_subset),
     families = c("gaussian", "binomial", "poisson"),
     route = "whitened",
     output = "ranking",
@@ -184,8 +215,9 @@
 #' The coefficients are on the original scale of x (the backend normalises
 #' internally and maps back). The fold seed matters only for
 #' `tune.type = "cv"`; it is drawn from R's stream, as the backend default
-#' of 1 would otherwise ignore the caller's seed. Scores are the absolute
-#' coefficients at the chosen size.
+#' of 1 would otherwise ignore the caller's seed. The backend passes it to
+#' set.seed(), so the caller's stream is put back after the call. Scores are
+#' the absolute coefficients at the chosen size.
 #' @noRd
 #' @keywords internal
 .fs_run_best_subset <- function(problem, tuning) {
@@ -196,8 +228,8 @@
       "`tune.type` must be one of \"gic\", \"ebic\", \"bic\", \"aic\", \"cv\".")
   }
   seed <- sample.int(.Machine$integer.max, 1L)
-  fit <- abess::abess(problem$x, problem$y, family = problem$family,
-    tune.type = tune_type, seed = seed)
+  fit <- .fb_sel_with_seed(seed, abess::abess(problem$x, problem$y,
+    family = problem$family, tune.type = tune_type, seed = seed))
   beta <- as.numeric(abess::extract(fit)$beta)
   list(selected = which(beta != 0), scores = abs(beta),
     score_type = "ranking", estimates = beta)

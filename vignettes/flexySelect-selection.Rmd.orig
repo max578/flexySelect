@@ -14,27 +14,33 @@ vignette: >
 
 ```{r setup, include = FALSE}
 knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
-library(flexyBayes)
-library(flexySelect)
 options(
   flexyBayes.silence_default_prior_note = TRUE,
   flexyBayes.silence_high_missingness_warning = TRUE,
   brms.backend = "cmdstanr"
 )
+```
+
+`fb_select()` starts from a fitted mixed model and a list of candidate
+covariates, and asks which candidates improve predictions for new sites. The
+fixed effects already in the model are *protected*: they are never dropped,
+and they are not shrunk unless `scope = "all_fixed"` is chosen for the prior.
+The candidates share a shrinkage prior, and the choice between them
+is scored on folds that hold out whole sites. A shrinkage posterior has no
+coefficients exactly equal to zero, so "selected" always means chosen by a
+stated rule.
+
+```{r packages, message = FALSE, warning = FALSE}
+library(flexyBayes)
+library(flexySelect)
+
+# Round the numeric columns of a table for printing.
 rnd <- function(d, k = 3) {
   num <- vapply(d, is.numeric, logical(1))
   d[num] <- lapply(d[num], round, k)
   d
 }
 ```
-
-`fb_select()` starts from a fitted mixed model and a list of candidate
-covariates, and asks which candidates improve predictions for new sites. The
-fixed effects already in the model are *protected*: they are never shrunk or
-dropped. The candidates share a shrinkage prior, and the choice between them
-is scored on folds that hold out whole sites. A shrinkage posterior has no
-coefficients exactly equal to zero, so "selected" always means chosen by a
-stated rule.
 
 # Data
 
@@ -138,7 +144,7 @@ errors computed over sites:
 rnd(sel$projection$elpd_by_size[, c("size", "elpd", "se", "delta_to_ref")])
 ```
 
-```{r elpd-plot, fig.width = 6, fig.height = 4}
+```{r elpd-plot, fig.width = 6, fig.height = 4, fig.cap = "Predictive accuracy by submodel size. The dashed line marks the chosen size.", fig.alt = "Expected log predictive density by submodel size, from 0 to 9 terms, with standard error bars. It rises from about -401 at sizes 0 and 1 to -340 at size 2 and -283 at size 3. Larger sizes are no better, between -286 and -330. A dashed vertical line marks the chosen size, 3."}
 plot(sel, type = "elpd_by_size")
 ```
 
@@ -253,5 +259,6 @@ fit these priors.
 | Prior | Base with protected fixed effects | Projection |
 |---|---|---|
 | `ridge()`, `laplace()`, `elastic_net()` | yes | yes |
-| `regularized_horseshoe()`, `r2d2()` | only with `scope = "all_fixed"`, which shrinks the protected effects too | yes |
+| `regularized_horseshoe()`, `r2d2()` | with `scope = "block"`, which leaves the protected effects alone | no (the default `decision = "auto"` uses `"full"`) |
+| `regularized_horseshoe()`, `r2d2()` | with `scope = "all_fixed"`, which shrinks the protected effects too | yes |
 | any prior, on a base with `vm()` or `ped()` | yes | no (the default `decision = "auto"` uses `"full"`) |

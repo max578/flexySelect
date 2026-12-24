@@ -44,7 +44,13 @@ test_that("SAVS matches equation 2 of Ray and Bhattacharya", {
   # 3.2 vs 1.5625 -> kept; 1.6 vs 6.25 -> zero; 1.0 vs 0.25 -> kept
   est <- .fs_savs(beta, x)
   expect_equal(est, c((3.2 - 1.5625) / 4, 0, (1 - 0.25) / 0.5))
-  expect_identical(.fs_posterior_set("savs", beta = beta, x = x), c(1L, 3L))
+  # the rule reads equation 2 on columns centred and scaled to squared norm
+  # 4: the first is constant, the others have sd 0.866 and 0.25, and
+  # |b sd|^3 against 1 / 4 is 41.6 and 1.95, then 0.042 and 0.125
+  expect_identical(.fs_posterior_set("savs", beta = c(0.8, -4, 5), x = x),
+    c(2L, 3L))
+  expect_identical(.fs_posterior_set("savs", beta = beta, x = x),
+    integer(0L))
   expect_identical(.fs_savs(c(0, 1, 1), x)[[1L]], 0)
 })
 

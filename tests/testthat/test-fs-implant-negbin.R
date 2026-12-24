@@ -22,6 +22,26 @@ test_that("a negative binomial outcome is overdispersed counts", {
   expect_lt(abs(est[[1L]] - 0.4), 4 * est[[2L]])
 })
 
+test_that("a negative binomial outcome has variance mu + mu^2 / theta", {
+  x <- nb_x(100000L)
+  # With nothing planted the mean is one number, mu = y's mean of 4, and the
+  # variance is 12 at theta = 2 and 36 at theta = 0.5; a Poisson has 4. The
+  # Monte Carlo SE of the ratio to the stated variance is about 0.007 and 0.012.
+  y <- rep(c(2, 6), 50000L)
+  for (theta in c(2, 0.5)) {
+    mu <- 4
+    sim <- fs_implant(x, y, family = "negbin", n_true = 0L, r2 = 0,
+      theta = theta, seed = 5L)
+    expect_equal(unique(exp(sim$truth$eta)), mu)
+    expect_equal(stats::var(sim$problem$y) / (mu + mu^2 / theta), 1,
+      tolerance = 0.1, label = paste("implant, theta", theta))
+    tiny <- fs_implant(x, y, family = "negbin", beta = c(c1 = 1e-6),
+      theta = theta, seed = 6L)
+    expect_equal(stats::var(tiny$problem$y) / (mu + mu^2 / theta), 1,
+      tolerance = 0.1, label = paste("stated, theta", theta))
+  }
+})
+
 test_that("simulate with n_true = 0 and r2 = 0 plants nothing", {
   x <- nb_x(200L)
   y <- withr::with_seed(32L, stats::rnorm(200L, mean = 10, sd = 3))

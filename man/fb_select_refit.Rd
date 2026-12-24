@@ -29,11 +29,20 @@ a penalty, on each fold of an \code{\link[=fb_select]{fb_select()}} run kept wit
 \details{
 On each fold the coefficients are the generalised least squares estimate
 \verb{(X_S' V_TT^-1 X_S)^-1 X_S' V_TT^-1 y_T}, where \code{X_S} holds the protected
-columns and the named candidates on the training rows and \code{V_TT} is the
-fold's training covariance. A column the training rows leave aliased with
-the columns before it is reported with an \code{NA} coefficient and listed in
-\code{not_identified}. The held-out prediction is the one the run used
-(\code{prediction} in \code{\link[=fb_select]{fb_select()}}). Each cluster's score is its mean squared
+columns and the named candidates on the training rows and \code{V_TT} is a
+training covariance. With \code{covariance = "reml_plugin"}, \code{V_TT} is estimated
+for the refitted model: restricted maximum likelihood on the training rows
+with \code{X_S} as the fixed part, as the run scores its own models. A set whose
+columns, with the random effects', fit a fold's training rows exactly takes
+the covariance
+\code{\link[=fb_select_fold_data]{fb_select_fold_data()}} returns, which is estimated with the protected
+columns alone, and so does every set with \code{covariance = "base_model"}.
+
+A column the training rows leave aliased with the columns before it is
+reported with an \code{NA} coefficient and listed in \code{not_identified}. The
+held-out prediction is the one the run used (\code{prediction} in
+\code{\link[=fb_select]{fb_select()}}). A cluster is a level of the run's resampling unit, or a row
+where the run declared none. Each cluster's score is its mean squared
 error, root mean squared error and negative log predictive density per
 row under the covariance of its rows given the training rows.
 }

@@ -18,7 +18,7 @@ fs_effect(
 \item{adjust}{\code{"none"}, \code{"all"}, \code{"selected"} or \code{"valid"}.}
 
 \item{selections}{With \code{adjust = "selected"}, a list with one element per
-simulation: the selected columns.}
+simulation: the selected columns, or the \code{fs_result} of \code{\link[=fs_select]{fs_select()}}.}
 
 \item{rows}{\code{"all"}, or \code{"complete"} for the complete cases recorded by
 \code{\link[=fs_from_clone]{fs_from_clone()}}.}
@@ -29,7 +29,8 @@ simulation: the selected columns.}
 A data frame with one row per simulation, outcome and treatment
 level other than the lowest: \code{sim}, \code{outcome}, \code{level}, \code{truth},
 \code{estimate}, \code{se}, \code{lower}, \code{upper}, \code{p_global}, \code{n}, \code{adjust}, \code{rows}
-and \code{estimator}.
+and \code{estimator}, and with two outcomes \code{resid_outcomes}, \code{resid_cor}
+and \code{rho}.
 }
 \description{
 Fits each outcome of each simulation from \code{\link[=fs_plant]{fs_plant()}} on the treatment,
@@ -50,18 +51,30 @@ together: an \eqn{F} test for \code{lm()}, \eqn{\chi^2} for \code{lmer()}.
 
 \code{adjust} chooses the covariates: \code{"none"}, \code{"all"} the columns of \code{x},
 \code{"selected"} those in \code{selections}, one element per simulation, as
-column indices or names (for example the \code{selected} of \code{\link[=fs_select]{fs_select()}}),
-or, for a generated regime, \code{"valid"}, the first adjustment set of
-\code{dagitty::adjustmentSets()}. A regime whose estimand has no valid set is
-declined under \code{"valid"}. A node on which a regime's sample is selected
-is adjusted for under every choice.
+column indices, names, a logical vector over the columns or the result of
+\code{\link[=fs_select]{fs_select()}}, or, for a generated regime, \code{"valid"}, the first of the
+regime's minimal adjustment sets (\code{sets} of \code{\link[=fs_regime]{fs_regime()}}). A regime whose
+estimand has no valid set is declined under \code{"valid"}. A node on which a
+regime's sample is selected is adjusted for under every choice.
+A method that declined has selected no columns, and its \code{selected} alone
+cannot be told from an empty selection. Give the result itself, and a
+declined one is refused.
 \code{rows = "complete"} fits on the clone's complete cases only, for the
 sensitivity analysis of imputed covariates.
 
+An estimate is returned only when every contrast is estimable beside the
+covariates and residual degrees of freedom remain. Covariates that
+determine the treatment, or as many coefficients as rows (a numeric
+treatment with one value per row, or more covariates than rows), stop the
+call.
+
 With two outcomes, the correlation of their fitted residuals in each
-simulation is returned in the attribute \code{"resid_cor"}.
+simulation is returned in the columns \code{resid_outcomes} (the two names),
+\code{resid_cor} and \code{rho} (the planted value), repeated on every row of the
+simulation, and once per simulation in the attribute \code{"resid_cor"}.
 }
 \examples{
+set.seed(100L)
 x <- matrix(stats::rnorm(400L), ncol = 2L)
 trt <- rep(c("a", "b"), 100L)
 sims <- lapply(1:20, function(s) fs_plant(x, trt, effect = 0.3, seed = s))

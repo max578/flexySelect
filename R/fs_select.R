@@ -11,28 +11,39 @@
 #' @details
 #' Before running, the method is declined when the problem's family is not
 #' among its `families`, when a `backend` package is not installed, or when
-#' the problem has a random structure that the method neither fits on the
-#' native route nor names in `carries`, or lacks a structure the method names
-#' in `requires`. A refusal the method raises while
+#' the problem has a random structure that the method does not name in
+#' `carries`, whatever its route, or lacks a structure the method names
+#' in `requires`. Every method is declined when no candidate column varies.
+#' A refusal the method raises while
 #' running (a condition of class `flexybayes_refusal`) is a decline as well.
 #' A decline is returned as an `fs_result` with status `"declined"`, the
 #' registered reason code and the refusal condition. Any other error inside
-#' the method is not caught here; [fs_benchmark()] records it as a status
-#' row.
+#' the method is not caught here, and output that breaks the contract of
+#' [fs_method()] (a column outside the problem, a missing score or estimate,
+#' a probability outside 0 to 1) is an error too; [fs_benchmark()] records
+#' both as a status row.
 #'
 #' @param problem An [fs_problem()], or an `fs_sim` whose problem is used.
 #' @param method An [fs_method()], or the identifier of a method listed by
 #'   [fs_methods()].
 #' @param ... Tuning values that replace the method's defaults, named as in
-#'   its `tuning` list.
+#'   its `tuning` list, which [fs_methods()] shows for the shipped methods.
 #' @param seed Optional integer seed. When given, the method runs under it
-#'   and the caller's random-number state is put back afterwards.
+#'   and the caller's random-number state is put back afterwards. The
+#'   generator under the seed is R's default whatever [RNGkind()] the caller
+#'   uses, so one seed gives one result.
 #'
 #' @returns An object of class `fs_result`: a list with `method` (its id),
 #'   `status` (`"selected"` or `"declined"`), `selected` (column indices),
-#'   `scores`, `score_type`, `estimates`, `converged` (`FALSE` when the
-#'   method's backend reports that its fit did not converge, which leaves
-#'   the status `"selected"`; `NA` when the backend does not report it),
+#'   `scores`, `score_type`, `estimates` (`NULL` for a method that gives
+#'   none; `lassonet` and `vgate` fit a network, in which a column has no
+#'   single coefficient that is its effect), `converged` (`FALSE` when the
+#'   method's backend reports that its fit did not converge, or, for the
+#'   gates trained in the package (`stg`, `l0_hard_concrete`, `vgate`), when
+#'   a gate was still moving as training ended, which leaves the status
+#'   `"selected"`; `NA` when the backend does not report it, as for the
+#'   samplers, and for `lassonet`, whose path takes a fixed, small number of
+#'   steps at each penalty),
 #'   `reason_code`, `message`,
 #'   `condition` (the refusal condition of a decline), `runtime` in seconds
 #'   `provenance` (the tuning in force, the seed and the versions of the
@@ -64,7 +75,7 @@ fs_select <- function(problem, method, ..., seed = NULL) {
     tuning = tuning,
     seed = seed,
     backend = vapply(method$backend, function(pkg) {
-      if (requireNamespace(pkg, quietly = TRUE)) {
+      if (.fs_has_package(pkg)) {
         as.character(utils::packageVersion(pkg))
       } else {
         NA_character_
@@ -97,18 +108,19 @@ fs_select <- function(problem, method, ..., seed = NULL) {
       terms = colnames(problem$x)))
   }
   .check_fs_method_output(out, ncol(problem$x), method$id)
+  .check_fs_method_values(out, method$id)
   .new_fs_result(
     method$id,
     "selected",
-    selected = sort(unique(as.integer(out$selected))),
-    scores = out$scores,
-    score_type = out$score_type %||% "ranking",
-    estimates = out$estimates,
-    converged = out$converged %||% NA,
+    selected = sort(unique(as.integer(out[["selected"]]))),
+    scores = out[["scores"]],
+    score_type = out[["score_type"]] %||% "ranking",
+    estimates = out[["estimates"]],
+    converged = out[["converged"]] %||% NA,
     runtime = runtime,
     provenance = provenance,
-    path = out$path,
-    nested = out$nested,
+    path = out[["path"]],
+    nested = out[["nested"]],
     terms = colnames(problem$x)
   )
 }
@@ -182,7 +194,28 @@ fs_select <- function(problem, method, ..., seed = NULL) {
         paste(absent, collapse = ", "), ".")
     ))
   }
+  if (.fs_all_constant(problem$x)) {
+    return(.fb_refusal_condition(
+      "selection_method_columns_constant",
+      paste0("fs_select(): method `", method$id, "` has nothing to select ",
+        "from: each of the ", .fs_count(ncol(problem$x), "candidate column"),
+        " of the fs_problem holds a single value.")
+    ))
+  }
   NULL
+}
+
+
+#' Whether every column of a matrix holds a single value
+#' @noRd
+#' @keywords internal
+.fs_all_constant <- function(x) {
+  for (j in seq_len(ncol(x))) {
+    if (any(x[, j] != x[1L, j])) {
+      return(FALSE)
+    }
+  }
+  TRUE
 }
 
 
@@ -193,12 +226,22 @@ fs_select <- function(problem, method, ..., seed = NULL) {
   bad <- function(what) {
     stop(call. = FALSE, "Method `", id, "` returned ", what, ".")
   }
-  if (!is.list(out) || is.null(out$selected)) {
+  if (!is.list(out)) {
+    bad(paste0("an object of class \"", class(out)[[1L]], "\" where a list ",
+      "with a `selected` element is needed"))
+  }
+  s <- out[["selected"]]
+  if (is.null(s)) {
     bad("no `selected` element")
   }
-  s <- out$selected
-  if (!is.numeric(s) || anyNA(s) || any(s != round(s)) ||
-      any(s < 1 | s > p)) {
+  if (!is.numeric(s)) {
+    bad(paste0("`selected` as ", class(s)[[1L]], ", where column indices ",
+      "are needed"))
+  }
+  if (anyNA(s)) {
+    bad("a missing value in `selected`")
+  }
+  if (any(s != round(s)) || any(s < 1 | s > p)) {
     bad(paste0("a selected column outside 1 to ", p))
   }
   for (f in c("scores", "estimates")) {
@@ -207,20 +250,43 @@ fs_select <- function(problem, method, ..., seed = NULL) {
       bad(paste0("`", f, "` without one number per column"))
     }
   }
-  path <- out$path
+  path <- out[["path"]]
   if (!is.null(path) && (!is.list(path) || !all(vapply(path, function(s) {
     is.numeric(s) && !anyNA(s) && all(s == round(s)) && all(s >= 1 & s <= p)
   }, logical(1L))))) {
     bad(paste0("a `path` that is not a list of column sets within 1 to ", p))
   }
-  st <- out$score_type
+  st <- out[["score_type"]]
   if (!is.null(st) && !identical(st, "ranking") &&
       !identical(st, "probability")) {
     bad("a `score_type` other than \"ranking\" or \"probability\"")
   }
-  cv <- out$converged
+  cv <- out[["converged"]]
   if (!is.null(cv) && !(is.logical(cv) && length(cv) == 1L && !is.na(cv))) {
     bad("a `converged` other than a single TRUE or FALSE")
+  }
+  invisible(TRUE)
+}
+
+
+#' Check that the scores and estimates of a run can be scored
+#'
+#' Apart from .check_fs_method_output(), which a wrapper also applies to its
+#' base method: a wrapper may read the selection and leave the scores.
+#' @noRd
+#' @keywords internal
+.check_fs_method_values <- function(out, id) {
+  for (f in c("scores", "estimates")) {
+    k <- sum(is.na(out[[f]]))
+    if (k > 0L) {
+      stop(call. = FALSE, "Method `", id, "` returned `", f, "` with ",
+        .fs_count(k, "missing value"), ".")
+    }
+  }
+  if (identical(out[["score_type"]], "probability") &&
+      any(out[["scores"]] < 0 | out[["scores"]] > 1)) {
+    stop(call. = FALSE, "Method `", id, "` returned `scores` outside 0 to ",
+      "1, and its `score_type` is \"probability\".")
   }
   invisible(TRUE)
 }
@@ -287,7 +353,8 @@ fs_select <- function(problem, method, ..., seed = NULL) {
 #' Each cell runs under its own seed, drawn from `seed`, so a benchmark
 #' repeats exactly and the caller's random-number state is left as it was.
 #' A cell's status is `"selected"`, `"declined"` (with the reason code) or
-#' `"error"` (with the error's message). Warnings raised in a cell are
+#' `"error"` (with the error's message, also where a method returned a
+#' missing score or a probability outside 0 to 1). Warnings raised in a cell are
 #' counted in its row and kept with its result. A cell whose backend
 #' reports a fit that did not converge keeps the status `"selected"` and is
 #' flagged in the `converged` column, so it is scored and counted.
@@ -422,12 +489,14 @@ fs_benchmark <- function(sims, methods, seed, truth_def = NULL) {
       return(NULL)
     }
     res <- results[keep]
-    score_type <- res[[1L]]$score_type
+    # Probabilities only where every cell returned probabilities
+    types <- vapply(res, `[[`, character(1L), "score_type")
+    score_type <- if (all(types == "probability")) "probability" else "ranking"
     sc <- fs_score(
       sims[status$replicate[keep]],
       lapply(res, `[[`, "selected"),
       scores = lapply(res, function(x) x$scores),
-      score_type = if (is.na(score_type)) "ranking" else score_type,
+      score_type = score_type,
       estimates = lapply(res, function(x) x$estimates),
       truth_def = truth_def
     )
@@ -445,7 +514,7 @@ fs_benchmark <- function(sims, methods, seed, truth_def = NULL) {
 print.fs_result <- function(x, ...) {
   cat("<fs_result> ", x$method, ": ", sep = "")
   if (identical(x$status, "selected")) {
-    cat(length(x$selected), " columns selected", sep = "")
+    cat(.fs_count(length(x$selected), "column"), " selected", sep = "")
     if (length(x$selected)) {
       cat(" (", paste(utils::head(x$selected, 10L), collapse = ", "),
         if (length(x$selected) > 10L) ", ...", ")", sep = "")
@@ -462,8 +531,9 @@ print.fs_result <- function(x, ...) {
 #' @export
 print.fs_benchmark <- function(x, ...) {
   st <- x$status
-  cat("<fs_benchmark> ", length(unique(st$method)), " methods by ",
-    length(unique(st$replicate)), " simulations\n", sep = "")
+  cat("<fs_benchmark> ", .fs_count(length(unique(st$method)), "method"),
+    " by ", .fs_count(length(unique(st$replicate)), "simulation"), "\n",
+    sep = "")
   counts <- table(factor(st$method, levels = unique(st$method)),
     factor(st$status, levels = c("selected", "declined", "error")))
   print(counts)

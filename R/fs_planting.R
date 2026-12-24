@@ -9,7 +9,8 @@
 #'   true predictors and their share of variance.
 #' * **Which selector to trust on your own data.** [fs_implant()] keeps your
 #'   predictors (a matrix or a data frame) and simulates a new outcome with
-#'   the mean and variance of your outcome `y`. Give `n_true` and `r2`, or
+#'   the mean and variance of your outcome `y`, the prevalence of a binary
+#'   `y`, or about the mean of a count. Give `n_true` and `r2`, or
 #'   name the coefficients in `beta`.
 #' * **Which controls to keep for a treatment effect.** [fs_plant()] plants
 #'   a treatment effect in your data. With a causal graph from

@@ -468,7 +468,18 @@
       "loss_difference = mean over the U held-out units u of d_u, where d_u ",
       "is the unit's ", metric, " under the path without the block minus ",
       "under the full path, each averaged over repeats; loss_se = sd(d_u) / ",
-      "sqrt(U). With the Bayesian refit, elpd_difference = sum over u of ",
+      "sqrt(U). ",
+      if (identical(metric, "rmse")) {
+        paste0(
+          "The unit's rmse is its first-order contribution to the path's ",
+          "root mean squared error, rmse + (mse_u - mse) / (2 rmse), with ",
+          "mse the mean over units of the unit's mean squared error mse_u, ",
+          "so the contributions average to rmse. "
+        )
+      } else {
+        ""
+      },
+      "With the Bayesian refit, elpd_difference = sum over u of ",
       "elpd_u(full) - elpd_u(without the block); elpd_se = sqrt(U) * ",
       "sd(elpd_u(full) - elpd_u(without the block))"
     ),
@@ -602,11 +613,7 @@
       resolved$blocks, candidate_names, drop
     )) > 0L
   }, logical(1L))
-  n_folds <- if (identical(resamples$scheme, "explicit")) {
-    length(unique(resamples$fold_id))
-  } else {
-    as.integer(resamples$v) * as.integer(resamples$repeats)
-  }
+  n_folds <- .fb_sel_n_folds(resamples, data)
   fits_per_path <- as.integer(n_lambda + 1L)
   list(
     blocks = names_vec,

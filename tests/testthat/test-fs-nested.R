@@ -177,7 +177,7 @@ test_that("a set method with neither path nor scores is declined", {
 })
 
 test_that("a size cap below every column candidate leaves the empty set", {
-  # n = 6 rows in two groups: cap = 6 - 1 - 1 = 4, below the first column
+  # n = 6 rows in two groups: cap = (6 - 1 - 1) / 2 = 2, below the first column
   # candidate, five columns entering together; the intercept-only model
   # is the one candidate left.
   pr <- toy(n = 6L, groups = 2L)

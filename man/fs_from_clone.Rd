@@ -57,6 +57,11 @@ returned.
 permutation, so a numeric dose arrives as unordered codes unless it was
 given the role \code{design} with the action \code{keep} in masque, which null
 mode leaves as it is. The treatment is returned as the clone holds it.
+
+\strong{Factor covariates.} Only numeric columns become predictors. With
+\code{covariates = NULL}, a covariate column of another type is left out and a
+message names it. To plant on factors as well, give the clone's table as a
+data frame to \code{\link[=fs_plant]{fs_plant()}}, which expands them to indicator columns.
 }
 \examples{
 \dontshow{if (requireNamespace("masque", quietly = TRUE) && requireNamespace("agridat", quietly = TRUE)) withAutoprint(\{ # examplesIf}

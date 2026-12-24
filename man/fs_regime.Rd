@@ -66,7 +66,9 @@ column the child), the total effect is the treatment-outcome entry of
 is the first entry of \eqn{\Sigma_{AA}^{-1} \Sigma_{AY}}, with \eqn{A} the
 treatment followed by \eqn{S} and \eqn{\Sigma} the implied covariance.
 The estimand is identified when \code{dagitty::adjustmentSets()} returns a set;
-\code{sets} holds them all.
+\code{sets} holds the minimal ones. When a regime's sample is selected on a
+node, that node is in every fit, and \code{sets} holds the controls that are
+valid together with it.
 
 \strong{Roles.} Each observed node other than the treatment and the outcome
 carries a causal role, and each role a verdict under two label sets:
@@ -74,6 +76,11 @@ carries a causal role, and each role a verdict under two label sets:
 cause criterion does (VanderWeele 2019), and
 \code{"hahn"}, which keeps it among the confounders (Hahn et al. 2018). A
 mediator is dropped for the total effect and kept for the direct effect.
+That label reads the role alone and takes no account of an unobserved
+common cause of the mediator and the outcome. With one, as in the presets
+\code{"cinelli_11v"} and \code{"vanderweele_moc"}, the direct effect is not
+identified, and keeping the mediator, though labelled \code{"keep"}, leaves
+bias: read \code{identified} and \code{verdict} beside the label.
 The roles of a preset are those of its source. For a graph of your own,
 give them in \code{roles}; nodes left out are \code{"unlabelled"}.
 
@@ -82,7 +89,9 @@ their sources, verdicts and default coefficients. Every edge into the
 treatment or the outcome defaults to 0.5 and every other edge to 0.4.
 Taking the nodes in causal order, a node whose parents would explain 0.8
 of its variance or more has its incoming coefficients scaled down
-together until they explain 0.75. \code{coef} may replace some or all of a
+together until they explain 0.75. The preset \code{"near_instrument"} departs
+from this rule: its coefficients are 0.8 on \code{Z->X}, 0.1 on \code{Z->Y} and 0.5
+on \code{X->Y}. \code{coef} may replace some or all of a
 preset's coefficients. The preset \code{"hahn_ric"} is built from the
 parameters \code{rho2}, \code{kappa2}, \code{phi2}, \code{k}, \code{p} and \code{seed}, passed in
 \code{...} (Hahn et al. 2018, section 3.2).

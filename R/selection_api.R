@@ -26,8 +26,11 @@
     blocks = blocks,
     n_lambda = decision$n_lambda %||% 20L,
     lambda_min_ratio = decision$lambda_min_ratio %||% 1e-3,
+    # The run's scoring unit: the resampling unit, else the row.
     cluster = if (length(resamples$unit %||% character(0)) > 0L) {
       .fb_sel_key(base$data, resamples$unit)
+    } else {
+      as.character(seq_len(nrow(base$data)))
     }
   )
   out
@@ -122,14 +125,18 @@
 #'
 #' @details
 #' Write `V_TT = L L'` for the fold's training covariance, built from the
-#' variance components in `components`. Then `whitened` holds `L^-1 y`,
+#' variance components in `components`, which are estimated with the protected
+#' columns as the only fixed effects. Then `whitened` holds `L^-1 y`,
 #' `L^-1 X0` and `L^-1 X` on the training rows, and ordinary least squares on
 #' it is generalised least squares on the original rows. `reduced` holds the
 #' whitened response and penalised candidates with the protected block
 #' projected out: with `Q0` an orthonormal basis of the column space of
 #' `L^-1 X0`, `y - Q0 Q0' y` and `X - Q0 Q0' X`. This is the data the
 #' penalised optimiser is given. Candidate columns are centred and scaled on
-#' each fold's training rows (`centre`, `scale`), and a Gaussian offset is
+#' each fold's training rows (`centre`, `scale`), or left as supplied where
+#' the penalty was declared with `scaling = "none"`. `centre` is zero where the
+#' base has no intercept and its protected columns do not span one, because
+#' centring would then change the model. A Gaussian offset is
 #' already subtracted from `response`.
 #'
 #' @param x An `fb_select` object from `fb_select(keep_fold_data = TRUE)`.
@@ -236,7 +243,9 @@ fb_select_fold_data <- function(x, folds = NULL) {
 #'
 #' @returns A data frame with one row per fold and path point: `fold`,
 #'   `lambda_index`, `s`, `lambda` (the canonical lambda), `n_support` and
-#'   `support`, the selected candidate columns sorted and joined by `";"`.
+#'   `support`, the selected candidate columns sorted and joined by `";"`. A column whose own
+#'   name holds a semicolon, such as one factor level, cannot be split back
+#'   from it.
 #'   Attribute `alpha` holds the alpha solved at.
 #'
 #' @seealso [fb_select_fold_data()], [fb_select_refit()].
@@ -378,11 +387,20 @@ fb_select_path <- function(x,
 #' @details
 #' On each fold the coefficients are the generalised least squares estimate
 #' `(X_S' V_TT^-1 X_S)^-1 X_S' V_TT^-1 y_T`, where `X_S` holds the protected
-#' columns and the named candidates on the training rows and `V_TT` is the
-#' fold's training covariance. A column the training rows leave aliased with
-#' the columns before it is reported with an `NA` coefficient and listed in
-#' `not_identified`. The held-out prediction is the one the run used
-#' (`prediction` in [fb_select()]). Each cluster's score is its mean squared
+#' columns and the named candidates on the training rows and `V_TT` is a
+#' training covariance. With `covariance = "reml_plugin"`, `V_TT` is estimated
+#' for the refitted model: restricted maximum likelihood on the training rows
+#' with `X_S` as the fixed part, as the run scores its own models. A set whose
+#' columns, with the random effects', fit a fold's training rows exactly takes
+#' the covariance
+#' [fb_select_fold_data()] returns, which is estimated with the protected
+#' columns alone, and so does every set with `covariance = "base_model"`.
+#'
+#' A column the training rows leave aliased with the columns before it is
+#' reported with an `NA` coefficient and listed in `not_identified`. The
+#' held-out prediction is the one the run used (`prediction` in
+#' [fb_select()]). A cluster is a level of the run's resampling unit, or a row
+#' where the run declared none. Each cluster's score is its mean squared
 #' error, root mean squared error and negative log predictive density per
 #' row under the covariance of its rows given the training rows.
 #'
@@ -471,13 +489,14 @@ fb_select_refit <- function(x, columns, folds = NULL) {
     substrate$x_protected,
     substrate$x_candidate[, used, drop = FALSE]
   )
+  model <- .fb_sel_model_blocks(substrate, x)
   fit <- .fb_sel_gls_fit(
-    substrate$blocks$factor_tt,
+    model$blocks$factor_tt,
     x[train_rows, , drop = FALSE],
     substrate$response[train_rows]
   )
   mu <- .fb_sel_fold_predict(
-    substrate$blocks,
+    model$blocks,
     fit$beta,
     x[train_rows, , drop = FALSE],
     substrate$response[train_rows],
@@ -491,7 +510,7 @@ fb_select_refit <- function(x, columns, folds = NULL) {
   scored <- .fb_sel_score_fold(
     substrate$assessment$y,
     mu,
-    substrate$assessment$v_s_given_t,
+    model$v_s_given_t,
     key,
     label = substrate$label,
     repeat_id = substrate$repeat_id,

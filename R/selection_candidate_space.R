@@ -39,8 +39,8 @@
 # within a term in descending order of their factor levels, the first factor
 # of the term varying slowest; a column that is a linear combination of the
 # columns before it is dropped. Measured against asreml 4.2 on an unbalanced
-# three-factor design and each of its leave-one-locality-out folds
-# (review/units/U-ALIAS_2026-09-24), this drops the columns ASReml reports as
+# three-factor design and each of its leave-one-locality-out folds,
+# this drops the columns ASReml reports as
 # aliased, less those it aliases for a first factor level, which the
 # treatment contrasts never create. An assessment row whose protected row is
 # not a combination of the training rows' protected rows has no estimable
@@ -188,6 +188,10 @@
                                          )) {
   resolution <- match.arg(resolution)
   protected_alias <- match.arg(protected_alias)
+  .fb_sel_require_finite_design(protected_design, split, "protected")
+  if (!is.null(candidate_design)) {
+    .fb_sel_require_finite_design(candidate_design, split, "candidate")
+  }
   .fb_sel_check_fold_levels(protected_design, split)
   if (!is.null(candidate_design)) {
     .fb_sel_check_fold_levels(candidate_design, split)
@@ -211,13 +215,21 @@
   )
 
   m <- cbind(x_protected, x_candidate)
-  if ("(Intercept)" %in% colnames(x_protected)) {
-    centre <- colnames(m) != "(Intercept)"
+  n_protected <- ncol(x_protected)
+  # A protected design that holds the constant without an intercept column,
+  # as `0 + f` does, has its candidate columns centred and its own left.
+  centre <- if ("(Intercept)" %in% colnames(x_protected)) {
+    colnames(m) != "(Intercept)"
+  } else if (.fb_sel_spans_constant(x_protected)) {
+    seq_len(ncol(m)) > n_protected
+  } else {
+    rep(FALSE, ncol(m))
+  }
+  if (any(centre)) {
     m[, centre] <- sweep(
       m[, centre, drop = FALSE], 2L, colMeans(m[, centre, drop = FALSE])
     )
   }
-  n_protected <- ncol(x_protected)
   # The order the columns enter the factorisation; `m` keeps the design's.
   entry <- seq_len(ncol(m))
   if (identical(protected_alias, "drop")) {
@@ -395,6 +407,35 @@
       }
     )
   )
+}
+
+
+# .fb_sel_require_finite_design() --- refuse, by column and row, a design with
+# a missing or infinite value on a row the fold trains on or scores.
+.fb_sel_require_finite_design <- function(design, split, role) {
+  rows <- sort(c(split$train_rows, split$assess_rows))
+  bad <- !is.finite(design$X[rows, , drop = FALSE])
+  if (!any(bad)) {
+    return(invisible(NULL))
+  }
+  columns <- colnames(design$X)[colSums(bad) > 0]
+  bad_rows <- rows[rowSums(bad) > 0]
+  stop(.fb_refusal_condition(
+    reason_code = "selection_fold_not_usable",
+    message = paste0(
+      "fb_select(): on fold ", split$label, ", ", role, " column(s) ",
+      paste0("`", utils::head(columns, 5L), "`", collapse = ", "),
+      if (length(columns) > 5L) ", ..." else "",
+      " have a missing or non-finite value on row(s) ",
+      paste(utils::head(bad_rows, 5L), collapse = ", "),
+      if (length(bad_rows) > 5L) ", ..." else "",
+      " of the data. Every fold needs each column on every row it trains on ",
+      "or scores. Remove or impute those rows and refit the base, or leave ",
+      "the column out."
+    ),
+    columns = columns,
+    rows = bad_rows
+  ))
 }
 
 

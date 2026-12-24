@@ -113,16 +113,17 @@
 
 #' Whether the returned glmmPen fit converged
 #'
-#' glmmPen 1.5.4.8 (fit_dat()) sets the fit's `warnings` to "glmmPen
-#' algorithm did not converge within maxit_EM iterations, ..." exactly when
-#' its EM loop ends without convergence, and pglmmObj keeps that in
-#' `optinfo$warnings`. The `Converged` column of `results_optim` is not
+#' glmmPen 1.5.4.8 (fit_dat()) sets the fit's `warnings` in four cases: its
+#' EM loop ended without convergence, the coefficients diverged, they
+#' contained missing values, or the random intercept variance became too
+#' small. pglmmObj keeps the text in `optinfo$warnings`, which is NULL
+#' otherwise, so any text there is a failed fit. The `Converged` column of `results_optim` is not
 #' used: under the default abbreviated search its minimum-BIC row can come
 #' from the first stage while the returned fit is the best of the second.
 #' @noRd
 #' @keywords internal
 .fs_glmm_pen_converged <- function(fit) {
-  !any(grepl("did not converge", fit$optinfo$warnings, fixed = TRUE))
+  !any(nzchar(fit$optinfo$warnings))
 }
 
 

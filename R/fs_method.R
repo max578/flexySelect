@@ -170,11 +170,48 @@ fs_method <- function(
 }
 
 
+#' Record in a wrapper the method it wraps
+#'
+#' The wrapper's `run` holds the base method in its environment, where a plan
+#' hash cannot see it. The record is the base's declarations and the code of
+#' its `run`, so two wrappers round different methods differ as objects.
+#' @noRd
+#' @keywords internal
+.fs_with_base <- function(method, base) {
+  method$base <- .fs_study_method_record(base)
+  method
+}
+
+
+#' Tuning values as R code, one string: `q = 0.1, adjust = "BH"`
+#' @noRd
+#' @keywords internal
+.fs_tuning_text <- function(tuning) {
+  if (!length(tuning)) {
+    return("")
+  }
+  values <- vapply(tuning, function(v) {
+    paste(deparse(v, width.cutoff = 500L), collapse = " ")
+  }, character(1L))
+  paste(names(tuning), "=", values, collapse = ", ")
+}
+
+
 #' The methods shipped with the package
 #'
 #' @description
 #' Lists the registry: every method [fs_select()] and [fs_benchmark()] can
 #' be given by its identifier.
+#'
+#' @details
+#' The `tuning` column gives the names and defaults of the values that
+#' [fs_select()] takes in `...`. A selection or stopping rule is one of them
+#' where the method has a choice, for example `rule = "1se"` for the
+#' one-standard-error rule. The `controls` column gives the error rate a
+#' method claims to control, at the target its tuning states: `"FDR"` is the
+#' false-discovery rate and `"PFER"` the expected number of false
+#' selections. The claim is that of the method's source under its own
+#' assumptions.
 #'
 #' @param maturity `"established"` (the default) lists the methods with a
 #'   published or long-used rule; `"all"` adds the experimental ones, which
@@ -183,8 +220,10 @@ fs_method <- function(
 #' @returns A data frame with one row per method and columns `id`, `name`,
 #'   `route`, `families` (comma-separated), `output`, `backend`
 #'   (comma-separated, empty for none), `protects` (whether it keeps a
-#'   problem's protected columns), `maturity` and `available` (whether
-#'   every backend package is installed).
+#'   problem's protected columns), `maturity`, `available` (whether
+#'   every backend package is installed), `controls` (the error rate the
+#'   method claims to control, `NA` for none) and `tuning` (its tuning
+#'   values and their defaults, empty for none).
 #'
 #' @seealso [fs_method()] to define a method of your own.
 #'
@@ -218,6 +257,12 @@ fs_methods <- function(maturity = c("established", "all")) {
     available = vapply(registry, function(m) {
       length(.fs_missing_backend(m)) == 0L
     }, logical(1L)),
+    controls = vapply(registry, function(m) {
+      as.character(m$controls)
+    }, character(1L)),
+    tuning = vapply(registry, function(m) {
+      .fs_tuning_text(m$tuning)
+    }, character(1L)),
     stringsAsFactors = FALSE,
     row.names = NULL
   )
@@ -303,9 +348,18 @@ fs_methods <- function(maturity = c("established", "all")) {
 #' @noRd
 #' @keywords internal
 .fs_missing_backend <- function(method) {
-  installed <- vapply(method$backend, requireNamespace, logical(1L),
-    quietly = TRUE)
+  installed <- vapply(method$backend, .fs_has_package, logical(1L))
   method$backend[!installed]
+}
+
+
+#' Whether a package can be loaded, the caller's random stream kept
+#'
+#' Some packages (torch) draw random numbers as they load.
+#' @noRd
+#' @keywords internal
+.fs_has_package <- function(pkg) {
+  .fb_sel_keep_rng(requireNamespace(pkg, quietly = TRUE))
 }
 
 
@@ -316,6 +370,13 @@ print.fs_method <- function(x, ...) {
     "; output ", x$output, "\n", sep = "")
   if (length(x$backend)) {
     cat("  backend ", paste(x$backend, collapse = ", "), "\n", sep = "")
+  }
+  if (length(x$tuning)) {
+    cat("  tuning ", .fs_tuning_text(x$tuning), "\n", sep = "")
+  }
+  if (!all(is.na(x$controls))) {
+    cat("  claims control of ", paste(x$controls, collapse = ", "), "\n",
+      sep = "")
   }
   invisible(x)
 }

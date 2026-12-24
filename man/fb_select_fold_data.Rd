@@ -29,14 +29,18 @@ penalised path were computed from.
 }
 \details{
 Write \verb{V_TT = L L'} for the fold's training covariance, built from the
-variance components in \code{components}. Then \code{whitened} holds \verb{L^-1 y},
+variance components in \code{components}, which are estimated with the protected
+columns as the only fixed effects. Then \code{whitened} holds \verb{L^-1 y},
 \verb{L^-1 X0} and \verb{L^-1 X} on the training rows, and ordinary least squares on
 it is generalised least squares on the original rows. \code{reduced} holds the
 whitened response and penalised candidates with the protected block
 projected out: with \code{Q0} an orthonormal basis of the column space of
 \verb{L^-1 X0}, \verb{y - Q0 Q0' y} and \verb{X - Q0 Q0' X}. This is the data the
 penalised optimiser is given. Candidate columns are centred and scaled on
-each fold's training rows (\code{centre}, \code{scale}), and a Gaussian offset is
+each fold's training rows (\code{centre}, \code{scale}), or left as supplied where
+the penalty was declared with \code{scaling = "none"}. \code{centre} is zero where the
+base has no intercept and its protected columns do not span one, because
+centring would then change the model. A Gaussian offset is
 already subtracted from \code{response}.
 }
 \examples{

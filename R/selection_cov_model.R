@@ -36,9 +36,9 @@
 # refuses, with `selection_covariance_not_buildable`.
 #
 # Blocking. V is formed densely only while one n x n double matrix over the
-# data is within `options(flexyBayes.selection_dense_gb)`, default 0.5 GiB
+# data is within `options(flexySelect.selection_dense_gb)`, default 0.5 GiB
 # (8,192 rows). The dense route's peak memory is about five times that
-# matrix (review/units/U-COV-MODEL_2026-09-19, probe 02), and its time grows
+# matrix, and its time grows
 # with the cube of the rows. Above the bound V is factored block by block
 # over the grouping every slot nests within, choosing the one with the most
 # blocks, and no n x n matrix is formed; a V with no such grouping refuses
@@ -150,7 +150,7 @@
   blocking <- marginal$groups
 
   # At 48 trials of 72 plots the dense route's peak was 2.1 GB against 0.9 GB
-  # by trial (review/units/U-AR_2026-09-24).
+  # by trial.
   field_per_trial <- isTRUE(blocking$applicable) && any(vapply(
     slots,
     function(s) !is.null(s$structure) && !is.null(s$key),
@@ -211,7 +211,8 @@
       # Each row's observation weight, dividing the residual on V's diagonal,
       # or NULL.
       weights = marginal$residual$weights,
-      builder = if (isTRUE(blocking$applicable)) {
+      # How every fold factors V, by blocks or whole.
+      builder = if (identical(whitening$mode, "by_block")) {
         "block_cholesky"
       } else {
         "dense_cholesky"
@@ -618,8 +619,16 @@
       weights = weighted,
       # The groups whose weights each fold re-estimated, or NULL.
       weights_by = weights_by,
-      builder = NA_character_,
+      builder = "dense_cholesky",
       whitening = list(mode = "dense", bound_gb = .fb_sel_dense_gb()),
+      # Which covariance scores which model.
+      scored_under = paste0(
+        "each model of the unpenalised benchmark is fitted and scored under ",
+        "the components estimated with that model's own fixed part, or under ",
+        "the protected model's on a fold where its fixed and random columns ",
+        "fit the training rows exactly; every point of a penalised path is fitted and scored ",
+        "under the protected model's"
+      ),
       equivalence_level = "map_exact_fixed_covariance",
       equivalence_reason = equivalence_reason,
       folds = folds
@@ -644,6 +653,12 @@
     whitening = cov_model$whitening[
       c("mode", "group", "n_blocks", "largest_block", "bound_gb")
     ],
+    scored_under = paste0(
+      "every model, the ones with candidates included, is fitted and scored ",
+      "under the components of the fold's refit of the base model, which ",
+      "holds no candidate; variation the candidates explain is in those ",
+      "variances"
+    ),
     equivalence_level = "map_exact_fixed_covariance",
     equivalence_reason = equivalence_reason,
     folds = folds

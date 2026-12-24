@@ -24,26 +24,33 @@ fb_decision(
 \arguments{
 \item{method}{\code{"auto"} (default), \code{"projection"}, \code{"full"} or
 \code{"posterior_threshold"}. \code{"auto"} resolves to \code{"projection"} where the
-structure gate is green and to \code{"full"} where it is red.}
+projection supports the model's structure and to \code{"full"} where it does
+not.}
 
 \item{metric}{\code{"elpd"} (default), \code{"rmse"} or \code{"nlpd"}. The projection
 decision is on \code{elpd} in this release; the other two are scored by the
-out-of-fold path.}
+out-of-fold path. \code{"rmse"} is the square root of the mean over scoring
+units of each unit's mean squared error, so with rows as units it is the
+root mean squared error over all scored rows. Its standard error is that
+of the mean squared error over the units, divided by twice the \code{"rmse"}.}
 
 \item{rule}{\code{"one_se"} (default), \code{"min"} or \code{"tolerance"}.}
 
-\item{tolerance}{Nats per unit. Required by, and only used by,
-\code{rule = "tolerance"}.}
+\item{tolerance}{Nats per unit on the projection, and a difference in the
+units of the loss on the penalised optimiser's path. Required by, and
+only used by, \code{rule = "tolerance"}.}
 
 \item{search}{\code{"forward"}, the only search this release executes. \code{"L1"}
 refuses with \code{projection_search_unsupported}: this module forces the
 protected and random terms into every submodel through a \code{search_terms}
-block written for a forward search, and no gate has run an L1 path
-against that block and read the ranking back, so whether the forced
-terms survive it is unmeasured.}
+block written for a forward search, and whether an L1 path keeps the
+forced terms has not been checked.}
 
-\item{nterms_max}{Largest submodel the search considers. \code{NULL} (the
-default) uses every eligible term.}
+\item{nterms_max}{Largest submodel the search considers, in terms. The
+protected and random terms forced into every submodel are counted, a
+random slope as two. A value that leaves no room for a candidate refuses
+in \code{\link[=fb_select]{fb_select()}} with \code{selection_decision_invalid}. \code{NULL} (the default)
+uses every eligible term.}
 
 \item{validate_search}{Whether the search itself is cross-validated.
 \code{TRUE} (the default) is the assessment that is not optimistic;
@@ -97,11 +104,10 @@ one the provider can project, and \code{"full"} where it is not. The
 resolution is recorded on the result and on its certificate, so a reader
 can see which decision ran and why. Most of what this package fits --
 known-covariance genomic and pedigree terms, unstructured and
-factor-analytic covariances, autoregressive fields, smooths -- is red at
-that gate, and a default of \code{"projection"} meant those models refused
-only after a reference model had been sampled. Naming \code{"projection"}
-explicitly on a red gate still refuses, by name, with the feature that
-failed.
+factor-analytic covariances, autoregressive fields, smooths -- is not
+supported by the projection, and resolves to \code{"full"}. Naming
+\code{"projection"} explicitly for such a model refuses, with the feature that
+is not supported.
 
 The three methods themselves answer three different questions.
 
@@ -109,14 +115,20 @@ The three methods themselves answer three different questions.
 the submodel's expected log predictive density is assessed on the same
 folds the rest of the selection uses, with the standard error aggregated
 at the resampling unit rather than at the row. Protected terms and the
-base model's random terms are forced into every submodel.
+base model's random terms are forced into every submodel. The forced terms
+are one step of the search, so the reported \code{chosen_size} counts them as
+one, and \code{chosen_candidates} counts the candidates chosen. The projection
+takes one partition of the rows: \code{fb_resamples(repeats = )} above one
+refuses with \code{projection_structure_unsupported} before anything is fitted.
 
 \code{"full"} returns the reference posterior with no selection, for a user who
 wants shrinkage without a decision.
 
 \code{"posterior_threshold"} marks a candidate retained when the posterior
 probability that the magnitude of its coefficient exceeds \code{effect_size} is
-above \code{threshold}. It is a decision rule and nothing more: a continuous
+above \code{threshold}. Every candidate coefficient is judged, including one
+that no specification of the penalty names. It is a decision rule and
+nothing more: a continuous
 shrinkage prior puts no mass at zero, so the quantity thresholded is not a
 posterior inclusion probability and must not be read as one. \code{effect_size}
 is on the scientific scale of the candidate column and has no default --
@@ -128,6 +140,13 @@ the best size. \code{"one_se"} takes the smallest size whose paired loss
 against the best is within one standard error of that paired difference.
 \code{"tolerance"} takes the smallest size losing less than \code{tolerance} nats
 per unit against the reference model.
+
+On the penalised optimiser's path, \code{"min"} takes the point of smallest
+out-of-fold loss, \code{"one_se"} the point with the smallest support whose loss
+is within one standard error of that minimum, and \code{"tolerance"} the point
+with the smallest support whose loss is at most the minimum plus
+\code{tolerance}. The loss there is \code{nlpd}, in nats per row, under the metrics
+\code{"elpd"} and \code{"nlpd"}, and is in the units of the response under \code{"rmse"}.
 
 The three \code{stability_} settings ask for subsample stability of the
 penalised optimiser's support (Meinshausen and Buhlmann 2010,

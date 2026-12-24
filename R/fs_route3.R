@@ -68,6 +68,10 @@
 #' are one-step estimates from the null fit, and for strong effects they lie
 #' well short of the maximum-likelihood values.
 #'
+#' The result's `converged` is `FALSE` when the null fit did not converge,
+#' because the working response is then taken round a fit that is not a
+#' maximum; otherwise it is what the wrapped method reports.
+#'
 #' @param method An [fs_method()] or the identifier of a method listed by
 #'   [fs_methods()]. It must fit Gaussian responses on the `"whitened"`
 #'   route and require no random structure.
@@ -109,7 +113,7 @@ fs_lift <- function(method) {
       " route; only a method on the whitened route that requires no random ",
       "structure can be lifted.")
   }
-  fs_method(
+  lifted <- fs_method(
     id = paste0(base$id, "_lift"),
     name = paste0("Working-response lift (approximate) of: ", base$name),
     run = function(problem, tuning) .fs_run_lift(base, problem, tuning),
@@ -121,6 +125,7 @@ fs_lift <- function(method) {
     carries = c("groups", "slopes"),
     maturity = "experimental"
   )
+  .fs_with_base(lifted, base)
 }
 
 
@@ -128,9 +133,13 @@ fs_lift <- function(method) {
 #' @noRd
 #' @keywords internal
 .fs_run_lift <- function(base, problem, tuning) {
-  lifted <- .fs_lift_problem(problem)
+  null <- .fs_lift_null(problem)
+  lifted <- .fs_lift_problem(problem, null)
   out <- base$run(lifted, tuning)
   .check_fs_method_output(out, ncol(problem$x), base$id)
+  if (!null$converged) {
+    out$converged <- FALSE
+  }
   out
 }
 
@@ -138,8 +147,7 @@ fs_lift <- function(method) {
 #' The Gaussian, unstructured problem a lifted method hands its base
 #' @noRd
 #' @keywords internal
-.fs_lift_problem <- function(problem) {
-  null <- .fs_lift_null(problem)
+.fs_lift_problem <- function(problem, null = .fs_lift_null(problem)) {
   wr <- .fs_working_response(problem$y, null$eta, problem$family, null$theta)
   wh <- .fs_lift_whitener(wr$w, problem$groups, null$Z, null$G)
 
@@ -161,6 +169,7 @@ fs_lift <- function(method) {
 #' Returns `eta`, `theta` (the negative-binomial size, NULL otherwise), and
 #' for a grouped problem `Z` (an intercept column and the slope columns) and
 #' `G`, the covariance of one group's random effects; both NULL otherwise.
+#' `converged` is whether the backend reports that the fit converged.
 #' @noRd
 #' @keywords internal
 .fs_lift_null <- function(problem) {
@@ -197,6 +206,13 @@ fs_lift <- function(method) {
     }
   }
   eta <- as.numeric(stats::predict(fit, type = "link"))
+  converged <- if (family == "negbin") {
+    fit$fit$convergence == 0L && isTRUE(fit$sdr$pdHess)
+  } else if (grouped) {
+    .fs_mer_converged(fit)
+  } else {
+    isTRUE(fit$converged)
+  }
 
   # Random design and covariance of a group's effects --------------------------
   Z <- NULL
@@ -211,7 +227,7 @@ fs_lift <- function(method) {
     G <- matrix(as.numeric(vc), nrow = q, ncol = q)
     Z <- cbind(1, problem$x[, slopes, drop = FALSE])
   }
-  list(eta = eta, theta = theta, Z = Z, G = G)
+  list(eta = eta, theta = theta, Z = Z, G = G, converged = converged)
 }
 
 

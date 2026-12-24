@@ -32,7 +32,9 @@
 #' is the first entry of \eqn{\Sigma_{AA}^{-1} \Sigma_{AY}}, with \eqn{A} the
 #' treatment followed by \eqn{S} and \eqn{\Sigma} the implied covariance.
 #' The estimand is identified when `dagitty::adjustmentSets()` returns a set;
-#' `sets` holds them all.
+#' `sets` holds the minimal ones. When a regime's sample is selected on a
+#' node, that node is in every fit, and `sets` holds the controls that are
+#' valid together with it.
 #'
 #' **Roles.** Each observed node other than the treatment and the outcome
 #' carries a causal role, and each role a verdict under two label sets:
@@ -40,6 +42,11 @@
 #' cause criterion does (VanderWeele 2019), and
 #' `"hahn"`, which keeps it among the confounders (Hahn et al. 2018). A
 #' mediator is dropped for the total effect and kept for the direct effect.
+#' That label reads the role alone and takes no account of an unobserved
+#' common cause of the mediator and the outcome. With one, as in the presets
+#' `"cinelli_11v"` and `"vanderweele_moc"`, the direct effect is not
+#' identified, and keeping the mediator, though labelled `"keep"`, leaves
+#' bias: read `identified` and `verdict` beside the label.
 #' The roles of a preset are those of its source. For a graph of your own,
 #' give them in `roles`; nodes left out are `"unlabelled"`.
 #'
@@ -48,7 +55,9 @@
 #' treatment or the outcome defaults to 0.5 and every other edge to 0.4.
 #' Taking the nodes in causal order, a node whose parents would explain 0.8
 #' of its variance or more has its incoming coefficients scaled down
-#' together until they explain 0.75. `coef` may replace some or all of a
+#' together until they explain 0.75. The preset `"near_instrument"` departs
+#' from this rule: its coefficients are 0.8 on `Z->X`, 0.1 on `Z->Y` and 0.5
+#' on `X->Y`. `coef` may replace some or all of a
 #' preset's coefficients. The preset `"hahn_ric"` is built from the
 #' parameters `rho2`, `kappa2`, `phi2`, `k`, `p` and `seed`, passed in
 #' `...` (Hahn et al. 2018, section 3.2).
@@ -124,6 +133,12 @@ fs_regime <- function(
   extra <- list(...)
   meta <- NULL
   if (is.character(dag) && length(dag) == 1L &&
+      grepl("^[A-Za-z0-9_.]+$", dag) &&
+      !dag %in% names(.fs_regime_presets)) {
+    .fs_regime_invalid(paste0("`", dag, "` is not a preset. fs_regimes() ",
+      "lists the presets; a graph is written \"dag { X -> Y }\"."))
+  }
+  if (is.character(dag) && length(dag) == 1L &&
       dag %in% names(.fs_regime_presets)) {
     meta <- .fs_regime_preset(dag, extra)
     if (!is.null(roles)) {
@@ -156,6 +171,11 @@ fs_regime <- function(
   r$verdict <- meta$verdict
   r$control <- meta$control
   r$select <- meta$select
+  if (!is.null(r$select)) {
+    r$sets <- .fs_regime_sets(r$graph, treatment, outcome, estimand,
+      r$select$node)
+    r$identified <- length(r$sets) > 0L
+  }
   r
 }
 
@@ -174,8 +194,9 @@ fs_regime <- function(
 #' `"bad"`, `"neutral"`, or `"undecidable"` where no adjustment set exists.
 #' `select` names a node on which the sample is selected, with the value
 #' and the half-width of the band kept around it. The default coefficients
-#' follow the rule in [fs_regime()]; `"hahn_ric"` lists its parameters
-#' instead.
+#' follow the rule in [fs_regime()], except those of `"near_instrument"`,
+#' which are set to a strong effect of the control on the treatment and a
+#' weak one on the outcome; `"hahn_ric"` lists its parameters instead.
 #'
 #' @returns A data frame with one row per preset: `name`, `source`,
 #'   `estimand`, `control`, `verdict`, `select` and `coef`.
@@ -217,7 +238,10 @@ print.fs_regime <- function(x, ...) {
       paste0("{", paste(s, collapse = ", "), "}")
     }, character(1L))
     cat("  identified by adjusting for ", paste(sets, collapse = " or "),
-      "\n", sep = "")
+      if (!is.null(x$select)) {
+        paste0(", with ", x$select$node, " (the sample is selected on it) ",
+          "in every fit")
+      }, "\n", sep = "")
   } else {
     cat("  not identified by adjustment\n")
   }
@@ -376,9 +400,7 @@ print.fs_regime <- function(x, ...) {
   } else {
     B[treatment, outcome]
   }
-  sets <- dagitty::adjustmentSets(g, treatment, outcome, type = "minimal",
-    effect = estimand)
-  sets <- lapply(sets, as.character)
+  sets <- .fs_regime_sets(g, treatment, outcome, estimand)
 
   candidates <- setdiff(observed, c(treatment, outcome))
   candidates <- order[order %in% candidates]
@@ -409,6 +431,21 @@ print.fs_regime <- function(x, ...) {
     effect = effect, identified = length(sets) > 0L, sets = sets,
     roles = role_table
   ), class = "fs_regime")
+}
+
+
+#' Minimal adjustment sets, less a node that is in every fit
+#'
+#' dagitty puts a node marked as adjusted in every set it returns.
+#' @noRd
+#' @keywords internal
+.fs_regime_sets <- function(g, treatment, outcome, estimand, always = NULL) {
+  if (!is.null(always)) {
+    dagitty::adjustedNodes(g) <- always
+  }
+  sets <- dagitty::adjustmentSets(g, treatment, outcome, type = "minimal",
+    effect = estimand)
+  lapply(sets, function(s) setdiff(as.character(s), always))
 }
 
 

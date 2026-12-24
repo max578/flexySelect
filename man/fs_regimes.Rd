@@ -22,8 +22,9 @@ default coefficients.
 \code{"bad"}, \code{"neutral"}, or \code{"undecidable"} where no adjustment set exists.
 \code{select} names a node on which the sample is selected, with the value
 and the half-width of the band kept around it. The default coefficients
-follow the rule in \code{\link[=fs_regime]{fs_regime()}}; \code{"hahn_ric"} lists its parameters
-instead.
+follow the rule in \code{\link[=fs_regime]{fs_regime()}}, except those of \code{"near_instrument"},
+which are set to a strong effect of the control on the treatment and a
+weak one on the outcome; \code{"hahn_ric"} lists its parameters instead.
 }
 \examples{
 fs_regimes()[, c("name", "verdict", "control")]

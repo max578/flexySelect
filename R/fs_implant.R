@@ -19,19 +19,32 @@
 #'     Gaussian `y`, the outcome's mean, its group variance and its total
 #'     variance are those of the null fit of `y` (one-way analysis of
 #'     variance by `groups`), and the planted signal takes the share `r2` of
-#'     that total from the residual. Without `y`, the total is one and the
-#'     group share is `r2_group`. For a binomial or Poisson outcome, `y`
+#'     that total from the residual. Without `y`, a Gaussian outcome has
+#'     residual variance one and the group share is `r2_group`, so with
+#'     planted and group shares that sum to \eqn{s} the total is
+#'     \eqn{1 / (1 - s)}. For a binomial or count outcome, `y`
 #'     sets the intercept only, and the shares are of the latent variance
-#'     as in [fs_design()]. The truth is complete.
+#'     as in [fs_design()]. The intercept keeps the prevalence of a binomial
+#'     `y`, and approximately the mean of a count `y`. The truth is complete.
 #'   * `"spike"` adds the planted signal to the real Gaussian `y`, scaled so
-#'     that it explains the share `r2` of the new outcome's variance. Only
+#'     that it explains the share `r2` of the new outcome's variance when it
+#'     is uncorrelated with `y`. Columns that drive `y` make it correlated,
+#'     and the share is then larger or smaller. [summary.fs_sim()] gives the
+#'     realised share. Only
 #'     the implants are labelled: any signal already in `y` counts against a
 #'     method as a false positive.
 #'   * `"null"` permutes `y` within groups (or over all rows without
-#'     groups). Nothing is true.
+#'     groups). Nothing is true. Permuting within groups keeps the group
+#'     means of `y`, and with them any relation of those means to the
+#'     columns. A column that is constant within every group is therefore
+#'     left unlabelled and out of scoring. A column that varies within the
+#'     groups is unrelated to `y` given the group, so score a method that
+#'     fits the groups, or leave `groups` out to remove every relation.
 #'   * `"decoys"` appends `n_decoys` columns made by permuting the rows of
 #'     randomly chosen columns of `x` together, so the decoys keep the
-#'     correlation among themselves and lose any relation to `y`. The
+#'     correlation among themselves and lose any relation to `y`. Each
+#'     column of `x` is used once before any is used again, and every pass
+#'     over the columns has a row permutation of its own. The
 #'     original columns are left unlabelled and out of scoring, and every
 #'     decoy a method selects is a false positive.
 #'
@@ -40,6 +53,18 @@
 #' column a Gaussian effect. Schreck et al. (2024) warn that a sparse
 #' outcome model favours sparse methods in the comparisons made on it, so a
 #' benchmark that runs both gives each kind of selector its own case.
+#'
+#' **Size of the effects.** The size a true predictor gets from `effects` is
+#' per unit of its column, and `r2` scales all of them by one factor. Equal
+#' effects on columns with unequal standard deviations therefore explain
+#' unequal shares of the variance: a true predictor on a scale 100 times
+#' smaller than another explains a share 10,000 times smaller, and no
+#' selector can find it. Printing the result, or its [summary.fs_sim()],
+#' gives the share of each. When the terms differ more than tenfold in
+#' standard deviation per unit of effect, a warning of class
+#' `fs_unequal_scales` says so. Give `scale(x)` for `x` to plant effects per
+#' standard deviation. A column that is constant over the rows is never a
+#' true predictor.
 #'
 #' With `resample = TRUE`, rows are first drawn with replacement by whole
 #' groups (or by row without groups), and each drawn group is a new group.
@@ -56,8 +81,10 @@
 #'     (`"quadratic"`), a sine over one period of the column's range
 #'     (`"sine"`), or the indicator above the median (`"threshold"`). Each
 #'     term is standardised over the rows and shares `r2` with the linear
-#'     effects. A shaped column stays in the support, its `beta` is `NA`,
-#'     and `truth$shapes` records its shape and coefficient. A quadratic
+#'     effects. The shaped columns are drawn from the true columns whose term
+#'     is not constant and not linear, which leaves out every two-valued
+#'     column, such as an indicator. A shaped column stays in the support,
+#'     its `beta` is `NA`, and `truth$shapes` records its shape and coefficient. A quadratic
 #'     term of a symmetric column has almost no linear correlation with the
 #'     outcome.
 #'   * *A hidden confounder* U with share `r2_confounder`, built from the
@@ -71,8 +98,9 @@
 #'     omitted-variable bias of each column's coefficient when U is left
 #'     out, \eqn{\beta_U (X^\top X)^{-1} X^\top U} with an intercept in the
 #'     fit. [fs_score()] scores a selected proxy under `proxy_rule`.
-#'   * *A random slope* on column `slope` across `groups`, with population
-#'     variance `r2_slope` times the total, as in [fs_design()]. The
+#'   * *A random slope* on column `slope` across `groups`, which
+#'     contributes population variance `r2_slope` times the total to the
+#'     linear predictor, as in [fs_design()]. The
 #'     problem's `slopes` names it, so methods that do not carry slopes
 #'     decline.
 #'
@@ -85,11 +113,13 @@
 #'
 #' @param x Numeric matrix or data frame of the predictors. In a data frame,
 #'   factor, character and logical columns become indicator columns with
-#'   treatment contrasts (the first level is the reference), named as
-#'   [stats::model.matrix()] names them. The indicators from one column share
-#'   a block (see `block`), and `truth$sources` records the column each came
+#'   treatment contrasts (the first level is the reference), named by the
+#'   column and the level, as `siteB`. Numeric columns keep their names. No
+#'   two resulting columns may share a name. Values must be finite. The
+#'   indicators from one column share a block (see `block`), and `truth$sources` records the column each came
 #'   from.
-#' @param y The real outcome, one value per row of `x`, or the name of a
+#' @param y The real outcome, one finite value per row of `x`, coded for
+#'   `family` as in [fs_problem()], or the name of a
 #'   column of the data frame `x`, which is then left out of the predictors.
 #'   Required except in mode `"simulate"`, where it is optional and calibrates
 #'   the new outcome.
@@ -109,7 +139,7 @@
 #'   by grouped selectors. Each column is its own block when `NULL`. For a
 #'   data frame, one block per column before expansion.
 #' @param effects `"equal"`, `"gaussian"` or `"decreasing"`, as in
-#'   [fs_design()].
+#'   [fs_design()], per unit of each column (see Details).
 #' @param signs `"random"` or `"positive"`.
 #' @param r2 Share of variance the true predictors explain, in modes
 #'   `"simulate"` and `"spike"`; ignored in modes `"null"` and `"decoys"`.
@@ -131,10 +161,14 @@
 #' @param n_proxies Number of proxy columns of the confounder.
 #' @param confound Number of true columns the confounder is tied to.
 #' @param slope Column of `x`, as an index or a name, whose slope varies
-#'   across `groups`.
+#'   across `groups`. For a data frame, both refer to the columns after
+#'   expansion.
 #' @param r2_slope Share of variance of the random slope. Above zero exactly
 #'   when `slope` is given.
 #' @param seed Integer seed. The caller's random-number state is put back.
+#'   Use another seed than the one `x` was simulated under: the noise is
+#'   drawn under `seed`, and under one seed it can repeat the numbers of `x`.
+#'   A Gaussian outcome whose noise is a copy of a column is refused.
 #' @param beta Optional named vector of main effects in modes `"simulate"`
 #'   and `"spike"`, as in `c(nitro_x_LO = 0.3, bv = 0)`. The names are columns
 #'   of `x` (after a data frame is expanded), and the columns given a non-zero
@@ -213,15 +247,16 @@ fs_implant <- function(
     outcome = !missing(outcome))
   scale_given <- !missing(scale)
   theta_given <- !missing(theta)
-  mode <- match.arg(mode)
-  family <- match.arg(family)
-  outcome <- match.arg(outcome)
-  support <- match.arg(support)
-  effects <- match.arg(effects)
-  signs <- match.arg(signs)
-  heredity <- match.arg(heredity)
-  pair_form <- match.arg(pair_form)
-  shape <- match.arg(shape)
+  mode <- .fs_match_arg(mode)
+  family <- .fs_match_arg(family)
+  outcome <- .fs_match_arg(outcome)
+  support <- .fs_match_arg(support)
+  effects <- .fs_match_arg(effects)
+  signs <- .fs_match_arg(signs)
+  heredity <- .fs_match_arg(heredity)
+  pair_form <- .fs_match_arg(pair_form)
+  shape <- .fs_match_arg(shape)
+  .fs_check_flag(resample, "resample")
   tab <- .fs_table_x(x, list(y = y, groups = groups), block, "fs_implant()")
   x <- .check_fs_implant_x(tab$x)
   y <- tab$roles$y
@@ -232,7 +267,7 @@ fs_implant <- function(
   if (is.null(block)) {
     block <- seq_len(p)
   }
-  scale <- match.arg(scale)
+  scale <- .fs_match_arg(scale)
   stated <- !is.null(beta)
   if (stated) {
     .fs_refuse_with_beta(given, "fs_implant()")
@@ -279,6 +314,10 @@ fs_implant <- function(
   if (!is.null(groups)) {
     groups <- factor(groups)
   }
+  # A real outcome is recorded, and lends its prevalence, as it was given.
+  real_y <- if (!is.null(y) && mode %in% c("simulate", "spike")) {
+    .fs_outcome_numbers(y, family)
+  }
   extra <- list(n_pairs = n_pairs, heredity = heredity,
     pair_form = pair_form, r2_pair = r2_pair, n_nonlinear = n_nonlinear,
     shape = shape, r2_confounder = r2_confounder, n_proxies = n_proxies,
@@ -286,9 +325,12 @@ fs_implant <- function(
   spec <- c(list(mode = mode, family = family, outcome = outcome,
     n_true = n_true, support = support, effects = effects, signs = signs,
     r2 = r2, r2_group = r2_group, n_decoys = n_decoys, resample = resample,
-    predictors = "user", seed = seed, rng_kind = RNGkind()), extra)
+    predictors = "user", seed = seed,
+    rng_kind = .fb_sel_with_seed(seed, RNGkind())), extra)
   if (mode %in% c("null", "decoys")) {
     spec[c("n_true", "r2")] <- NULL
+  } else if (outcome == "dense") {
+    spec$n_true <- NULL
   }
   if (stated) {
     spec[c("n_true", "support", "effects", "signs", "r2", "outcome")] <- NULL
@@ -300,6 +342,9 @@ fs_implant <- function(
   }
   if (family == "negbin") {
     spec$theta <- theta
+  }
+  if (family == "binomial" && !is.null(real_y)) {
+    prevalence <- real_y[["prevalence"]]
   }
 
   .fb_sel_with_seed(seed, {
@@ -344,9 +389,7 @@ fs_implant <- function(
     if (!is.null(tab$sources)) {
       truth$sources <- tab$sources
     }
-    if (!is.null(y) && mode %in% c("simulate", "spike")) {
-      truth$real_y <- .fs_outcome_numbers(y, family)
-    }
+    truth$real_y <- real_y
     x_out <- built$x %||% x
     # Each decoy is a block of its own, after the blocks of x.
     block_out <- c(block, max(block) + seq_len(ncol(x_out) - p))
@@ -426,6 +469,12 @@ fs_implant <- function(
   assign <- assign[assign > 0L]
   attr(out, "assign") <- NULL
   attr(out, "contrasts") <- NULL
+  # model.matrix() quotes the names a formula could not hold.
+  colnames(out) <- unlist(lapply(seq_along(x), function(j) {
+    if (numeric_col[[j]]) names(x)[j] else {
+      paste0(names(x)[j], levels(x[[j]])[-1L])
+    }
+  }))
   rownames(out) <- if (.row_names_info(x) < 0L) NULL else row.names(x)
   list(x = out, roles = roles,
     block = if (is.null(block)) assign else block[assign],
@@ -442,9 +491,13 @@ fs_implant <- function(
     stop(call. = FALSE, "`x` must be a numeric matrix or data frame with ",
       "no missing values, at least three rows and one column.")
   }
+  if (any(!is.finite(x))) {
+    stop(call. = FALSE, "`x` must hold finite numbers.")
+  }
   if (is.null(colnames(x))) {
     colnames(x) <- paste0("x", seq_len(ncol(x)))
   }
+  .fs_check_distinct_names(colnames(x))
   x
 }
 
@@ -483,6 +536,9 @@ fs_implant <- function(
     stop(call. = FALSE, "Mode \"spike\" adds signal to a Gaussian outcome ",
       "only. Use `family = \"gaussian\"`, or `mode = \"simulate\"` for a ",
       "new outcome of another family.")
+  }
+  if (!is.null(y)) {
+    .check_fs_implant_y(y, mode, family)
   }
   if (!is.null(groups) && (length(groups) != n || anyNA(groups))) {
     stop(call. = FALSE, "`groups` must have one value per row of `x` and ",
@@ -524,6 +580,37 @@ fs_implant <- function(
   }
   if (!is.null(n_decoys) && !.fs_is_count(n_decoys, 1L)) {
     stop(call. = FALSE, "`n_decoys` must be a positive whole number.")
+  }
+  invisible(TRUE)
+}
+
+
+#' Check that the real outcome is finite, coded for its family, and holds
+#' what the mode reads from it
+#' @noRd
+#' @keywords internal
+.check_fs_implant_y <- function(y, mode, family) {
+  if (any(!is.finite(y))) {
+    stop(call. = FALSE, "`y` must hold finite numbers.")
+  }
+  if (family == "binomial") {
+    if (!all(y %in% c(0, 1))) {
+      stop(call. = FALSE, "A binomial `y` must be coded 0 and 1.")
+    }
+    if (mode == "simulate" && length(unique(y)) < 2L) {
+      stop(call. = FALSE, "A binomial `y` must hold both 0 and 1 to set the ",
+        "prevalence of a new outcome. Drop `y`, or give `prevalence` in ",
+        "its place.")
+    }
+  }
+  if (family %in% c("poisson", "negbin")) {
+    if (any(y < 0) || any(y != round(y))) {
+      stop(call. = FALSE, "A count `y` must hold non-negative whole numbers.")
+    }
+    if (mode == "simulate" && all(y == 0)) {
+      stop(call. = FALSE, "`y` holds no count above 0, so it cannot set the ",
+        "mean of a new outcome. Drop `y`.")
+    }
   }
   invisible(TRUE)
 }
@@ -646,19 +733,85 @@ fs_implant <- function(
 
 
 #' Coefficients of the outcome model, before scaling
+#'
+#' Only columns that vary over the rows can be true predictors.
 #' @noRd
 #' @keywords internal
-.fs_implant_raw_beta <- function(p, outcome, n_true, support, block, effects,
+.fs_implant_raw_beta <- function(x, outcome, n_true, support, block, effects,
                                  signs) {
+  p <- ncol(x)
   beta <- numeric(p)
+  varies <- which(!.fs_constant_columns(x))
   if (outcome == "dense") {
-    beta[] <- stats::rnorm(p)
-    return(list(beta = beta, support = seq_len(p)))
+    beta[varies] <- stats::rnorm(p)[varies]
+    return(list(beta = beta, support = varies))
   }
-  set <- .fs_place_support(p, n_true, support, block)
+  if (n_true > length(varies)) {
+    stop(call. = FALSE, "`n_true` (", n_true, ") is more than the ",
+      .fs_count(length(varies), "column"), " that vary over the rows. ",
+      "Lower `n_true`.")
+  }
+  set <- varies[.fs_place_support(length(varies), n_true, support,
+    block[varies])]
   beta[set] <- .fs_effect_sizes(n_true, effects) *
     .fs_draw_signs(n_true, signs)
   list(beta = beta, support = set)
+}
+
+
+#' Warn when equal effects per unit give the true terms very unequal sizes
+#'
+#' A shaped term is standardised, so its standard deviation is one.
+#' @noRd
+#' @keywords internal
+.fs_warn_unequal_scales <- function(x, support, shaped) {
+  if (length(support) < 2L) {
+    return(invisible(NULL))
+  }
+  sds <- apply(x[, support, drop = FALSE], 2L, stats::sd)
+  sds[support %in% shaped] <- 1
+  if (max(sds) <= 10 * min(sds)) {
+    return(invisible(NULL))
+  }
+  at <- c(which.min(sds), which.max(sds))
+  warning(warningCondition(paste0("fs_implant(): the true predictors have ",
+    "standard deviations from ", signif(sds[[at[1L]]], 2L), " (`",
+    colnames(x)[support[at[1L]]], "`) to ", signif(sds[[at[2L]]], 2L), " (`",
+    colnames(x)[support[at[2L]]], "`), and their effects are sized per unit ",
+    "of the column, so some carry almost none of the planted variance. See ",
+    "the shares in summary(), or give `scale(x)` for `x`."),
+    class = "fs_unequal_scales", call = NULL))
+}
+
+
+#' Refuse Gaussian noise that repeats a column of x
+#'
+#' Under one seed the first normal draws are the same numbers wherever they
+#' are made, so a column simulated under `seed` can come back as the noise.
+#' @noRd
+#' @keywords internal
+.fs_check_noise <- function(noise, x) {
+  r <- suppressWarnings(abs(stats::cor(x, noise)))
+  copied <- which(r > 1 - 1e-10)
+  if (length(copied)) {
+    stop(call. = FALSE, "fs_implant(): under this `seed` the noise is a copy ",
+      "of column `", colnames(x)[copied[1L]], "`. `x` was simulated under ",
+      "the same seed. Give another `seed`.")
+  }
+  invisible(TRUE)
+}
+
+
+#' Refuse groups of one row each, which cannot split the variance of y
+#' @noRd
+#' @keywords internal
+.fs_check_group_rows <- function(groups) {
+  if (!is.null(groups) && nlevels(groups) == length(groups)) {
+    stop(call. = FALSE, "`groups` has one row in every group, so the group ",
+      "variance of `y` cannot be told from its residual variance. Drop ",
+      "`groups`, or give groups with two rows or more.")
+  }
+  invisible(TRUE)
 }
 
 
@@ -693,13 +846,14 @@ fs_implant <- function(
                                  r2_group, extra, prevalence = NULL,
                                  theta = Inf) {
   n <- nrow(x)
-  raw <- .fs_implant_raw_beta(ncol(x), outcome, n_true, support, block,
+  raw <- .fs_implant_raw_beta(x, outcome, n_true, support, block,
     effects, signs)
   parts <- .fs_implant_raw_parts(x, raw, signs, extra)
   shares <- r2 + extra$r2_pair + extra$r2_confounder + extra$r2_slope
 
   # Variance budget ------------------------------------------------------------
   if (family == "gaussian" && !is.null(y)) {
+    .fs_check_group_rows(groups)
     null_fit <- .fs_oneway_components(y, groups)
     total <- sum(null_fit)
     var_group <- null_fit[["group"]]
@@ -725,7 +879,7 @@ fs_implant <- function(
     var_group <- r2_group * total
     centre <- switch(family,
       gaussian = 0,
-      binomial = if (is.null(y)) 0 else stats::qlogis(mean(y)),
+      binomial = 0,
       poisson = ,
       negbin = log(if (is.null(y)) 5 else mean(y)) -
         (shares + r2_group) * total / 2
@@ -757,7 +911,11 @@ fs_implant <- function(
   }
   eta <- intercept + fixed + eta_random
   y_new <- switch(family,
-    gaussian = eta + stats::rnorm(n, sd = sqrt(var_residual)),
+    gaussian = {
+      noise <- stats::rnorm(n, sd = sqrt(var_residual))
+      .fs_check_noise(noise, x)
+      eta + noise
+    },
     binomial = stats::rbinom(n, 1L, stats::plogis(eta)),
     poisson = stats::rpois(n, exp(eta)),
     negbin = stats::rnbinom(n, size = theta, mu = exp(eta))
@@ -779,7 +937,7 @@ fs_implant <- function(
 #' @keywords internal
 .fs_implant_spike <- function(x, y, outcome, n_true, support, block, effects,
                               signs, r2, extra) {
-  raw <- .fs_implant_raw_beta(ncol(x), outcome, n_true, support, block,
+  raw <- .fs_implant_raw_beta(x, outcome, n_true, support, block,
     effects, signs)
   parts <- .fs_implant_raw_parts(x, raw, signs, extra)
   var_y <- stats::var(y)
@@ -815,11 +973,19 @@ fs_implant <- function(
   n <- nrow(x)
   support <- unname(which(beta != 0))
   beta <- unname(beta)
+  flat <- support[.fs_constant_columns(x[, support, drop = FALSE])]
+  if (length(flat)) {
+    stop(call. = FALSE, "fs_implant(): ",
+      paste0("`", colnames(x)[flat], "`", collapse = ", "),
+      if (length(flat) == 1L) " is" else " are", " constant over the rows, ",
+      "so a coefficient has no effect. Drop it from `beta`.")
+  }
   if (mode == "spike") {
     var_group <- 0
     var_residual <- stats::var(y)
     total <- var_residual
   } else if (family == "gaussian" && !is.null(y)) {
+    .fs_check_group_rows(groups)
     null_fit <- .fs_oneway_components(y, groups)
     total <- sum(null_fit)
     var_group <- null_fit[["group"]]
@@ -864,7 +1030,7 @@ fs_implant <- function(
   var_slope <- extra$r2_slope * total
   centre <- switch(family,
     gaussian = if (is.null(y)) 0 else mean(y),
-    binomial = if (is.null(y)) 0 else stats::qlogis(mean(y)),
+    binomial = 0,
     poisson = ,
     negbin = log(if (is.null(y)) 5 else mean(y)) -
       (var_fixed + var_slope + var_group) / 2
@@ -888,7 +1054,11 @@ fs_implant <- function(
   }
   eta <- intercept + fixed + eta_random
   y_new <- switch(family,
-    gaussian = eta + stats::rnorm(n, sd = sqrt(var_residual)),
+    gaussian = {
+      noise <- stats::rnorm(n, sd = sqrt(var_residual))
+      .fs_check_noise(noise, x)
+      eta + noise
+    },
     binomial = stats::rbinom(n, 1L, stats::plogis(eta)),
     poisson = stats::rpois(n, exp(eta)),
     negbin = stats::rnbinom(n, size = theta, mu = exp(eta))
@@ -917,14 +1087,25 @@ fs_implant <- function(
   beta_lin <- raw$beta
   shapes <- .fs_empty_shapes()
   if (extra$n_nonlinear > 0L) {
-    pick <- raw$support[sample.int(length(raw$support), extra$n_nonlinear)]
+    bends <- raw$support[.fs_shape_bends(x[, raw$support, drop = FALSE],
+      extra$shape)]
+    if (length(bends) < extra$n_nonlinear) {
+      stop(call. = FALSE, "`n_nonlinear` (", extra$n_nonlinear, ") is more ",
+        "than the ", .fs_count(length(bends), "true column"), " with a \"",
+        extra$shape, "\" term that is neither constant nor linear. A ",
+        "two-valued column has none. Lower `n_nonlinear`, or leave such ",
+        "columns out of `x`.")
+    }
+    pick <- bends[sample.int(length(bends), extra$n_nonlinear)]
     shapes <- .fs_shape_cuts(x, sort(pick), extra$shape)
     shapes$coef <- raw$beta[shapes$j]
     beta_lin[shapes$j] <- 0
   }
   pairs <- data.frame(j = integer(0L), k = integer(0L))
   if (extra$n_pairs > 0L) {
-    pairs <- .fs_draw_pairs(ncol(x), raw$support, integer(0L),
+    # A product with a constant column is a main effect of the other one.
+    constant <- which(.fs_constant_columns(x))
+    pairs <- .fs_draw_pairs(ncol(x), raw$support, constant,
       extra$n_pairs, extra$heredity)
     pairs <- .fs_pair_cuts(x, pairs, extra$pair_form)
     pairs$coef <- .fs_draw_signs(nrow(pairs), signs)
@@ -934,6 +1115,7 @@ fs_implant <- function(
     confounder <- .fs_draw_confounder(x, raw$support, pairs,
       extra$n_proxies, extra$confound)
   }
+  .fs_warn_unequal_scales(x, raw$support, shapes$j)
   list(beta_lin = beta_lin, shapes = shapes, pairs = pairs,
     confounder = confounder)
 }
@@ -1043,12 +1225,25 @@ fs_implant <- function(
   raw <- .fs_shape_raw(x, shapes)
   shapes$centre <- colMeans(raw)
   shapes$scale <- apply(raw, 2L, stats::sd)
-  flat <- which(!(shapes$scale > 0))
-  if (length(flat)) {
-    stop(call. = FALSE, "The ", shape, " term of column ", j[flat[1L]],
-      " is constant over the rows.")
-  }
   shapes
+}
+
+
+#' TRUE for each column whose shaped term is neither constant nor linear
+#'
+#' A sine that is zero at every value of a column comes back as rounding
+#' error, and a square of a symmetric two-valued column as a constant, so a
+#' term counts as constant below a tolerance on the scale of the term.
+#' @noRd
+#' @keywords internal
+.fs_shape_bends <- function(cols, shape) {
+  if (!ncol(cols)) {
+    return(logical(0L))
+  }
+  raw <- .fs_shape_raw(cols, .fs_shape_cuts(cols, seq_len(ncol(cols)), shape))
+  size <- if (shape == "quadratic") apply(cols, 2L, stats::var) else 1
+  values <- apply(cols, 2L, function(v) length(unique(v)))
+  unname(values > 2L & apply(raw, 2L, stats::sd) > 1e-8 * size)
 }
 
 
@@ -1091,7 +1286,8 @@ fs_implant <- function(
 #' @noRd
 #' @keywords internal
 .fs_draw_confounder <- function(x, support, pairs, n_proxies, confound) {
-  pool <- setdiff(seq_len(ncol(x)), c(support, pairs$j, pairs$k))
+  pool <- setdiff(which(!.fs_constant_columns(x)),
+    c(support, pairs$j, pairs$k))
   if (length(pool) < n_proxies) {
     stop(call. = FALSE, "A hidden confounder needs `n_proxies` (",
       n_proxies, ") columns off the support and outside the pairs; ",
@@ -1118,6 +1314,9 @@ fs_implant <- function(
 
 
 #' Null: the real outcome permuted within groups
+#'
+#' A column constant within every group keeps its relation to the group means
+#' of y, so it is left unlabelled, as the original columns are in "decoys".
 #' @noRd
 #' @keywords internal
 .fs_implant_null <- function(x, y, groups) {
@@ -1126,26 +1325,45 @@ fs_implant <- function(
   } else {
     split(seq_along(y), groups)
   }
+  unlabelled <- integer(0L)
+  if (!is.null(groups)) {
+    first <- match(groups, groups)
+    unlabelled <- unname(which(colSums(x != x[first, , drop = FALSE]) == 0 &
+      !.fs_constant_columns(x)))
+    if (length(unlabelled) == ncol(x)) {
+      stop(call. = FALSE, "fs_implant(): every column of `x` is constant ",
+        "within every group, and permuting `y` within groups keeps its ",
+        "relation to such columns. Drop `groups` to permute over all rows.")
+    }
+  }
+  beta <- numeric(ncol(x))
+  beta[unlabelled] <- NA_real_
   y_new <- y
   for (rows in units) {
     y_new[rows] <- y[rows[sample.int(length(rows))]]
   }
   list(
-    y = y_new, support = integer(0L), beta = numeric(ncol(x)),
+    y = y_new, support = integer(0L), beta = beta, weak = unlabelled,
     intercept = mean(y), variance = c(fixed = 0, residual = stats::var(y))
   )
 }
 
 
 #' Decoys: row-permuted copies of columns of x appended as known nulls
+#'
+#' Each pass takes up to all the columns of x once, under one row permutation.
 #' @noRd
 #' @keywords internal
 .fs_implant_decoys <- function(x, y, n_decoys) {
   p <- ncol(x)
   k <- n_decoys %||% p
-  source <- sample.int(p, k, replace = k > p)
-  decoys <- x[sample.int(nrow(x)), source, drop = FALSE]
-  colnames(decoys) <- paste0("decoy", seq_len(k))
+  passes <- lapply(seq_len(ceiling(k / p)), function(i) {
+    source <- sample.int(p, min(p, k - (i - 1L) * p))
+    x[sample.int(nrow(x)), source, drop = FALSE]
+  })
+  decoys <- do.call(cbind, passes)
+  colnames(decoys) <- make.unique(
+    c(colnames(x), paste0("decoy", seq_len(k))))[p + seq_len(k)]
   list(
     x = cbind(x, decoys), y = y, support = integer(0L),
     beta = c(rep(NA_real_, p), numeric(k)), weak = seq_len(p),

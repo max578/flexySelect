@@ -1,9 +1,6 @@
 # The public verb's own refusals --- registry population for fb_select(),
 # fb_decision() and the INLA prior gate.
 #
-# Contract: SPEC_bayesian_selection_v5_2026-09-12.md sections 3.1, 3.3, 4.5
-# and 10.
-#
 # Three codes land with the integration tranche, and each is thrown by a
 # named site and fired by a named test:
 #
@@ -52,9 +49,8 @@
       "fb_select(): the Bayesian workflow needs %s, which is not installed, ",
       "and fallback = \"none\"."
     ),
-    registered_in_adr = "SPEC v5 section 3.3",
     plan_field = "selection_plan",
-    since_version = "0.11.0"
+    since_version = "0.2.0"
   )
 
   .register_selection_refusal(
@@ -68,9 +64,8 @@
       "rather than several minutes into a sampling run."
     ),
     message_template = "fb_decision(): %s",
-    registered_in_adr = "SPEC v5 section 3.3",
     plan_field = "selection_plan",
-    since_version = "0.11.0"
+    since_version = "0.2.0"
   )
 
   .register_selection_refusal(
@@ -86,9 +81,8 @@
     ),
     message_template =
       "fb_select(): the score contract of the `%s` arm cannot be verified: %s.",
-    registered_in_adr = "U-SCORE-1 (DEC-HASH-01)",
     plan_field = "selection_plan",
-    since_version = "0.13.0"
+    since_version = "0.2.0"
   )
 
   .register_selection_refusal(
@@ -105,9 +99,8 @@
       "fb_select(): refit = list(method = \"bayes\") has no frozen support to ",
       "refit: %s."
     ),
-    registered_in_adr = "fb_select(refit = ), 0.14.0",
     plan_field = "selection_plan",
-    since_version = "0.14.0"
+    since_version = "0.2.0"
   )
 
   .register_selection_refusal(
@@ -122,9 +115,8 @@
     ),
     message_template =
       "fb_select(): the two valuations' value contracts differ in: %s.",
-    registered_in_adr = "fb_select(refit = ), 0.14.0",
     plan_field = "selection_plan",
-    since_version = "0.14.0"
+    since_version = "0.2.0"
   )
 
   .register_selection_refusal(
@@ -140,9 +132,8 @@
       "fb_select(): ablation = TRUE needs workflow = ",
       "\"penalized_optimizer\"; workflow = \"%s\" walks no penalised path."
     ),
-    registered_in_adr = "fb_select(ablation = ), 0.14.0",
     plan_field = "selection_plan",
-    since_version = "0.14.0"
+    since_version = "0.2.0"
   )
 
   invisible(NULL)

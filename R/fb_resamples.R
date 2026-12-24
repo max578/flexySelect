@@ -1,8 +1,5 @@
 # fb_resamples() --- the resampling scheme for a selection.
 #
-# Contract: SPEC_penalised_selection_v3_2026-09-11.md section 3.3, made
-# public unchanged by SPEC_bayesian_selection_v5_2026-09-12.md section 3.3.
-#
 # Why the order of the resampling contract is not an implementation detail.
 # An eigen or Cholesky rotation mixes observations within a covariance block,
 # so a row of the rotated design is a contrast among original rows rather
@@ -39,8 +36,10 @@
 #'
 #' @param unit Columns whose rows must stay together in a fold, as a
 #'   one-sided formula (`~ site`) or a character vector. `NULL` (the
-#'   default) splits rows.
-#' @param v Number of folds, at least 2.
+#'   default) splits rows. A row whose unit is missing refuses in
+#'   [fb_select()].
+#' @param v Number of folds, at least 2. Data with fewer than `v` units give
+#'   one fold per unit, and [fb_select()] warns.
 #' @param repeats Number of repetitions of the whole partition, at least 1.
 #'   Repeats are scored as repeated measurements of the same units, never as
 #'   independent evidence.
@@ -49,8 +48,10 @@
 #'   partition and a scheme that would build one are two answers to the same
 #'   question.
 #' @param strata Columns to stratify the fold assignment on, as a one-sided
-#'   formula or a character vector. A stratifier that varies inside a unit
-#'   refuses.
+#'   formula or a character vector. The units of each stratum are dealt to the
+#'   folds in turn, each stratum starting where the last one stopped, so the
+#'   folds differ by at most one unit within each stratum and overall. A
+#'   stratifier that varies inside a unit refuses.
 #' @param weights_by Columns naming the groups whose observation weights are
 #'   re-estimated in each fold, as a one-sided formula (`~ trial`) or a
 #'   character vector. In each fold the base is refitted without weights on

@@ -1,10 +1,6 @@
 # Exact-limit bridges between a shrinkage prior's posterior mode and a
 # penalised optimiser.
 #
-# Contract: SPEC_bayesian_selection_v5_2026-09-12.md sections 4.3, 8.1 and
-# 8.2, on the whitened substrate of SPEC_penalised_selection_v3_2026-09-11.md
-# section 5.1.
-#
 # The canonical objective, and the only one this file knows about, is
 #
 #   0.5 * || z - A beta ||^2  +  pen(beta)
@@ -97,7 +93,7 @@
     as.numeric(value)
   }
 
-  # (0, 1]: elastic_net's alpha alone (P6, final specification B6). One is
+  # (0, 1]: elastic_net's alpha alone. One is
   # the lasso corner of the elastic-net path -- l2 = 0 there, not merely
   # small -- and the fold with it reaches `.fb_sel_glmnet_at()` on the same
   # (l1, l2) coordinate `laplace()` already uses, certified by the same KKT

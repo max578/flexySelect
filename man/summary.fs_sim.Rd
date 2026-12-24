@@ -14,22 +14,35 @@
 }
 \value{
 An object of class \code{summary.fs_sim}: a list with \code{shares} (a
-data frame of \code{part}, \code{requested} and \code{realised}), \code{outcome} (mean,
+data frame of \code{part}, \code{requested} and \code{realised}), \code{terms} (a data
+frame of \code{term}, \code{form}, \code{coefficient} and \code{share}, one row per true
+predictor, or \code{NULL}), \code{outcome} (mean,
 SD, minimum, maximum, and the prevalence of a binomial outcome or the
 mean of a count), \code{real_y} (the same for \code{y}, or \code{NULL}),
 \code{correlation} (among up to ten true predictors, or \code{NULL}), \code{family}
 and \code{n}.
 }
 \description{
-Gives the requested and realised variance shares, summary statistics of
+Gives the requested and realised variance shares, the share of each true
+predictor, summary statistics of
 the outcome, and the correlations among the true predictors. For
 \code{\link[=fs_implant]{fs_implant()}} with a real outcome \code{y} in modes \code{"simulate"} and
 \code{"spike"}, it also summarises \code{y}.
 
 A realised share is the variance of one part of the linear predictor
 over the rows, divided by the total latent variance in \code{truth$variance}.
+In mode \code{"spike"} of \code{\link[=fs_implant]{fs_implant()}} it is divided by the variance of the
+new outcome, so it departs from the request when the planted signal is
+correlated with \code{y}.
+
 A requested share is \code{NA} for main effects set by \code{beta} and for a group
-variance estimated from \code{y}.
+variance estimated from \code{y}. With \code{beta}, a share such as \code{r2_group} is
+requested of the outcome before main effects. It is shown here as a share
+of the total with them, to compare with the realised one.
+
+The share of a true predictor is the variance of its own term over the
+same total. The shares of correlated predictors do not add up to that of
+the fixed part.
 }
 \examples{
 sim <- fs_design(n = 200L, p = 10L, n_true = 3L, r2 = 0.4, seed = 1L)

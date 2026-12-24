@@ -208,8 +208,12 @@ test_that("fb_select() on a weighted base scores each fold as the weighted GLS w
   formulas <- list(protected_only = ~ 1, full = ~ x1 + x2 + x3)
   for (split in sel$folds) {
     record <- cov$folds[[match(split$label, labels)]]
+    expect_false(is.null(record$models$full))
     for (model in names(formulas)) {
-      hand <- weights_gls_by_hand(d, split, record, formulas[[model]])
+      # The full model's components are its own; the protected model's are
+      # the fold's.
+      components <- if (model == "full") record$models$full else record
+      hand <- weights_gls_by_hand(d, split, components, formulas[[model]])
       got <- clusters[clusters$model == model &
                         clusters$fold == split$label, , drop = FALSE]
       got <- got[match(hand$cluster, got$cluster), , drop = FALSE]
@@ -263,7 +267,9 @@ test_that("every fold and every stability subsample of the optimiser is weighted
     seed = 1L
   )
   expect_true(sel$certificate$covariance$weights)
-  expect_length(seen, 4L + 3L)
+  # The protected and the full benchmark model on each fold, then the
+  # subsamples.
+  expect_length(seen, 2L * 4L + 3L)
   expect_true(all(seen))
 })
 

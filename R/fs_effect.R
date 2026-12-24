@@ -25,21 +25,32 @@
 #'
 #' `adjust` chooses the covariates: `"none"`, `"all"` the columns of `x`,
 #' `"selected"` those in `selections`, one element per simulation, as
-#' column indices or names (for example the `selected` of [fs_select()]),
-#' or, for a generated regime, `"valid"`, the first adjustment set of
-#' `dagitty::adjustmentSets()`. A regime whose estimand has no valid set is
-#' declined under `"valid"`. A node on which a regime's sample is selected
-#' is adjusted for under every choice.
+#' column indices, names, a logical vector over the columns or the result of
+#' [fs_select()], or, for a generated regime, `"valid"`, the first of the
+#' regime's minimal adjustment sets (`sets` of [fs_regime()]). A regime whose
+#' estimand has no valid set is declined under `"valid"`. A node on which a
+#' regime's sample is selected is adjusted for under every choice.
+#' A method that declined has selected no columns, and its `selected` alone
+#' cannot be told from an empty selection. Give the result itself, and a
+#' declined one is refused.
 #' `rows = "complete"` fits on the clone's complete cases only, for the
 #' sensitivity analysis of imputed covariates.
 #'
+#' An estimate is returned only when every contrast is estimable beside the
+#' covariates and residual degrees of freedom remain. Covariates that
+#' determine the treatment, or as many coefficients as rows (a numeric
+#' treatment with one value per row, or more covariates than rows), stop the
+#' call.
+#'
 #' With two outcomes, the correlation of their fitted residuals in each
-#' simulation is returned in the attribute `"resid_cor"`.
+#' simulation is returned in the columns `resid_outcomes` (the two names),
+#' `resid_cor` and `rho` (the planted value), repeated on every row of the
+#' simulation, and once per simulation in the attribute `"resid_cor"`.
 #'
 #' @param sims An `fs_sim` from [fs_plant()], or a list of them.
 #' @param adjust `"none"`, `"all"`, `"selected"` or `"valid"`.
 #' @param selections With `adjust = "selected"`, a list with one element per
-#'   simulation: the selected columns.
+#'   simulation: the selected columns, or the `fs_result` of [fs_select()].
 #' @param rows `"all"`, or `"complete"` for the complete cases recorded by
 #'   [fs_from_clone()].
 #' @param level Confidence level of the intervals.
@@ -47,7 +58,8 @@
 #' @returns A data frame with one row per simulation, outcome and treatment
 #'   level other than the lowest: `sim`, `outcome`, `level`, `truth`,
 #'   `estimate`, `se`, `lower`, `upper`, `p_global`, `n`, `adjust`, `rows`
-#'   and `estimator`.
+#'   and `estimator`, and with two outcomes `resid_outcomes`, `resid_cor`
+#'   and `rho`.
 #'
 #' @references
 #' Morris, T. P., White, I. R., & Crowther, M. J. (2019). Using simulation
@@ -55,6 +67,7 @@
 #' 38(11), 2074--2102. \doi{10.1002/sim.8086}
 #'
 #' @examples
+#' set.seed(100L)
 #' x <- matrix(stats::rnorm(400L), ncol = 2L)
 #' trt <- rep(c("a", "b"), 100L)
 #' sims <- lapply(1:20, function(s) fs_plant(x, trt, effect = 0.3, seed = s))
@@ -80,6 +93,9 @@ fs_effect <- function(
       }, logical(1L)))) {
     stop(call. = FALSE, "fs_effect(): `sims` must be an fs_sim from ",
       "fs_plant(), or a list of them.")
+  }
+  if (inherits(selections, "fs_result")) {
+    selections <- list(selections)
   }
   if (adjust == "selected" &&
       (!is.list(selections) || length(selections) != length(sims))) {
@@ -134,7 +150,7 @@ fs_effect <- function(
   cols <- switch(adjust,
     none = character(0L),
     all = colnames(x),
-    selected = .fs_effect_columns(selected, colnames(x)),
+    selected = .fs_effect_columns(selected, colnames(x), i),
     valid = causal$valid
   )
   cols <- union(causal$always, cols)
@@ -156,6 +172,8 @@ fs_effect <- function(
     d$.grp <- droplevels(groups[keep])
     rhs <- paste(rhs, "+ (1 | .grp)")
   }
+  .check_fs_effect_design(d[c(".trt", names(d)[seq_along(cols)])],
+    length(levs), i)
 
   est <- list()
   resid <- list()
@@ -174,10 +192,6 @@ fs_effect <- function(
       df <- Inf
     }
     terms <- if (continuous) ".trt" else paste0(".trt", levs)
-    if (!all(terms %in% names(b)) || anyNA(b[terms])) {
-      stop(call. = FALSE, "fs_effect(): simulation ", i, ", outcome `", o,
-        "`: a treatment contrast is not estimable on the rows used.")
-    }
     bt <- b[terms]
     vt <- v[terms, terms, drop = FALSE]
     se <- sqrt(diag(vt))
@@ -202,22 +216,67 @@ fs_effect <- function(
     )
     resid[[o]] <- stats::residuals(fit)
   }
+  est <- do.call(rbind, est)
   rc <- NULL
   if (length(resid) == 2L) {
     rc <- data.frame(sim = i, outcomes = paste(names(resid), collapse = ":"),
       estimate = stats::cor(resid[[1L]], resid[[2L]]), truth = causal$rho,
       stringsAsFactors = FALSE)
+    est$resid_outcomes <- rc$outcomes
+    est$resid_cor <- rc$estimate
+    est$rho <- rc$truth
   }
-  list(est = do.call(rbind, est), resid_cor = rc)
+  list(est = est, resid_cor = rc)
+}
+
+
+#' Check that every treatment contrast is estimable beside the covariates
+#'
+#' `d` holds the treatment, as `.trt`, and the covariates; `m` is the number
+#' of contrasts. lm() and lmer() drop the later of two collinear terms, the
+#' covariate, so the fitted coefficients do not show the problem.
+#' @noRd
+#' @keywords internal
+.check_fs_effect_design <- function(d, m, i) {
+  mm <- stats::model.matrix(~ ., data = d)
+  on_trt <- attr(mm, "assign") == 1L
+  rank_all <- qr(mm)$rank
+  if (rank_all >= nrow(mm)) {
+    stop(call. = FALSE, "fs_effect(): simulation ", i, ": the treatment and ",
+      "the covariates take ", rank_all, " coefficients on ", nrow(mm),
+      " rows, so no residual degrees of freedom remain. Adjust for fewer ",
+      "columns, or plant a treatment with fewer levels.")
+  }
+  if (rank_all - qr(mm[, !on_trt, drop = FALSE])$rank < m) {
+    stop(call. = FALSE, "fs_effect(): simulation ", i, ": a treatment ",
+      "contrast is not estimable on the rows used. A treatment level is ",
+      "absent from them, or the covariates determine the treatment.")
+  }
+  invisible(TRUE)
 }
 
 
 #' The selected columns of one simulation, as names
 #' @noRd
 #' @keywords internal
-.fs_effect_columns <- function(selected, names_x) {
+.fs_effect_columns <- function(selected, names_x, i) {
+  if (inherits(selected, "fs_result")) {
+    if (!identical(selected$status, "selected")) {
+      stop(call. = FALSE, "fs_effect(): simulation ", i, ": method `",
+        selected$method, "` made no selection (status \"", selected$status,
+        "\"), so there is no adjustment to fit.")
+    }
+    selected <- selected$selected
+  }
   if (is.null(selected) || !length(selected)) {
     return(character(0L))
+  }
+  if (is.logical(selected)) {
+    if (length(selected) != length(names_x) || anyNA(selected)) {
+      stop(call. = FALSE, "fs_effect(): a logical selection must have one ",
+        "value per column of `x`.")
+    }
+    return(names_x[selected])
   }
   if (is.numeric(selected)) {
     if (any(!selected %in% seq_along(names_x))) {
@@ -237,7 +296,8 @@ fs_effect <- function(
 #'
 #' @description
 #' Summarises the estimates of [fs_effect()] for each outcome, treatment
-#' level, adjustment and row set: bias, empirical SE, mean squared error,
+#' level, adjustment, row set and planted value: bias, empirical SE, mean
+#' squared error,
 #' coverage of the intervals and the rejection rate of the global test, each
 #' with its Monte Carlo SE.
 #'
@@ -262,14 +322,17 @@ fs_effect <- function(
 #' (8\,MSE^{3/2})}. With normal errors and no bias that is a relative
 #' \eqn{1/(4 n_{sim})}, 0.125% at 200 replicates.
 #'
-#' When `effects` carries residual correlations, rows with `level`
-#' `"residual correlation"` give their mean, bias and empirical SE.
+#' When `effects` holds two outcomes, rows with `level`
+#' `"residual correlation"` give the bias and empirical SE of their residual
+#' correlation, one row for each adjustment, row set and planted value.
 #'
-#' @param effects A data frame from [fs_effect()].
+#' @param effects A data frame from [fs_effect()], or several stacked with
+#'   `rbind()`.
 #' @param alpha Level of the global test for the rejection rate.
 #'
-#' @returns A data frame with one row per outcome, level, adjustment and row
-#'   set: `outcome`, `level`, `adjust`, `rows`, `n_sim`, `truth`, `bias`,
+#' @returns A data frame with one row per outcome, level, adjustment, row
+#'   set and planted value: `outcome`, `level`, `adjust`, `rows`, `n_sim`,
+#'   `truth`, `bias`,
 #'   `bias_mcse`, `emp_se`, `emp_se_mcse`, `mse`, `mse_mcse`, `rmse`,
 #'   `rmse_mcse`, `coverage`,
 #'   `coverage_mcse`, `rejection` and `rejection_mcse`.
@@ -291,8 +354,9 @@ fs_effect_ademp <- function(effects, alpha = 0.05) {
   if (!is.numeric(alpha) || length(alpha) != 1L || !(alpha > 0 && alpha < 1)) {
     stop(call. = FALSE, "fs_effect_ademp(): `alpha` must be in (0, 1).")
   }
+  planted <- match(effects$truth, sort(unique(effects$truth), na.last = TRUE))
   cell <- interaction(effects$outcome, effects$level, effects$adjust,
-    effects$rows, drop = TRUE, lex.order = TRUE)
+    effects$rows, planted, drop = TRUE, lex.order = TRUE)
   out <- do.call(rbind, lapply(split(effects, cell), function(e) {
     th <- e$estimate
     n <- length(th)
@@ -307,21 +371,56 @@ fs_effect_ademp <- function(effects, alpha = 0.05) {
       stringsAsFactors = FALSE
     )
   }))
-  rc <- attr(effects, "resid_cor")
-  if (!is.null(rc)) {
-    rc_rows <- data.frame(
-      outcome = rc$outcomes[1L], level = "residual correlation",
-      adjust = effects$adjust[1L], rows = effects$rows[1L],
-      n_sim = nrow(rc), truth = rc$truth[1L],
-      .fs_perf_continuous(rc$estimate, rc$truth[1L]),
-      coverage = NA_real_, coverage_mcse = NA_real_,
-      rejection = NA_real_, rejection_mcse = NA_real_,
-      stringsAsFactors = FALSE
-    )
-    out <- rbind(out, rc_rows)
-  }
+  out <- rbind(out, .fs_effect_cor_rows(effects))
   rownames(out) <- NULL
   out
+}
+
+
+#' Performance rows of the residual correlation, or NULL
+#'
+#' The correlation is repeated on every row of a simulation, so each
+#' simulation is counted once. Stacked tables can hold one simulation number
+#' several times: its first rows for each outcome and level are one
+#' simulation, its second rows the next, and simulations planted with
+#' different effects are summarised apart. A table cut down to one of the two outcomes
+#' has no such row.
+#' @noRd
+#' @keywords internal
+.fs_effect_cor_rows <- function(effects) {
+  if (is.null(effects$resid_cor)) {
+    return(NULL)
+  }
+  key <- interaction(effects$resid_outcomes, effects$adjust, effects$rows,
+    match(effects$rho, sort(unique(effects$rho))), drop = TRUE,
+    lex.order = TRUE)
+  do.call(rbind, lapply(split(effects, key), function(e) {
+    if (length(unique(e$outcome)) < 2L) {
+      return(NULL)
+    }
+    sim <- e$sim %||% rep(1L, nrow(e))
+    copy <- stats::ave(seq_len(nrow(e)), sim, e$outcome, e$level,
+      FUN = seq_along)
+    one <- split(seq_len(nrow(e)), interaction(sim, copy, drop = TRUE,
+      lex.order = TRUE))
+    planted <- vapply(one, function(i) {
+      i <- i[order(e$outcome[i], e$level[i])]
+      paste(match(e$truth[i], unique(e$truth)), collapse = " ")
+    }, character(1L))
+    cors <- vapply(one, function(i) e$resid_cor[i[1L]], numeric(1L))
+    do.call(rbind, lapply(split(unname(cors),
+      factor(planted, unique(planted))), function(rc) {
+      data.frame(
+        outcome = e$resid_outcomes[1L], level = "residual correlation",
+        adjust = e$adjust[1L], rows = e$rows[1L],
+        n_sim = length(rc), truth = e$rho[1L],
+        .fs_perf_continuous(rc, e$rho[1L]),
+        coverage = NA_real_, coverage_mcse = NA_real_,
+        rejection = NA_real_, rejection_mcse = NA_real_,
+        stringsAsFactors = FALSE
+      )
+    }))
+  }))
 }
 
 
@@ -332,7 +431,8 @@ fs_effect_ademp <- function(effects, alpha = 0.05) {
 .fs_perf_continuous <- function(th, truth) {
   n <- length(th)
   if (n < 2L) {
-    stop(call. = FALSE, "fs_effect_ademp(): a cell needs at least two ",
+    stop(call. = FALSE, "fs_effect_ademp(): a cell (outcome, level, ",
+      "adjustment, row set and planted value) needs at least two ",
       "replicates for its Monte Carlo SEs.")
   }
   dev2 <- (th - mean(th))^2

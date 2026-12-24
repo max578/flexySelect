@@ -1,8 +1,5 @@
 # Selection design --- the protected reduction and the term algebra
 #
-# Contract: SPEC_penalised_selection_v3_2026-09-11.md sections 5.2, 5.3, 6
-# and 12. This file carries oracles 5 and 6 of the correctness ledger.
-#
 #   Oracle 5  the protected reduction. "After accounting for X0" is not an
 #             implementation, so the contract names one: Frisch-Waugh-Lovell
 #             on the whitened design. The provider is handed the residualised

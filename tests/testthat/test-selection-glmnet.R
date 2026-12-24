@@ -630,7 +630,7 @@ test_that("the provider certificate carries every field the contract names", {
     path$equivalence_level$level,
     "map_exact_fixed_covariance"
   )
-  expect_identical(path$contract, "SPEC_bayesian_selection_v5_2026-09-12")
+  expect_identical(path$contract, "5")
   expect_identical(path$covariance_estimand, "reml_plugin_covariance")
   expect_identical(path$prediction, "new_cluster")
 

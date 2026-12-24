@@ -96,9 +96,13 @@
 .fs_run_adaptive_lasso <- function(problem, tuning) {
   y <- problem$y
   des <- .fs_protect_design(problem)
-  x <- des$x
+  # The weights are ridge coefficients, whose sizes follow the units of the
+  # columns, so the columns are standardised first.
+  std <- .fs_d_standardise(des$x)
+  x <- std$x
   p <- des$p
   n <- length(y)
+  .fs_need_columns(ncol(x), "adaptive_lasso")
   gamma <- tuning$gamma
   if (!is.numeric(gamma) || length(gamma) != 1L || is.na(gamma) ||
       !is.finite(gamma) || gamma < 0) {
@@ -121,6 +125,7 @@
   fit <- glmnet::cv.glmnet(x, y, family = problem$family, alpha = 1,
     penalty.factor = weight, foldid = foldid)
   beta <- as.matrix(stats::coef(fit, s = paste0("lambda.", tuning$rule)))[-1L, 1L]
+  beta <- beta / std$scale
   .fs_glmnet_result(beta[seq_len(p)])
 }
 
@@ -137,6 +142,7 @@
 .fs_run_relaxed_lasso <- function(problem, tuning) {
   y <- problem$y
   des <- .fs_protect_design(problem)
+  .fs_need_columns(ncol(des$x), "relaxed_lasso")
   .fs_glmnet_check(tuning, length(y))
   fit <- glmnet::cv.glmnet(des$x, y, family = problem$family, relax = TRUE,
     penalty.factor = des$penalty, nfolds = as.integer(tuning$nfolds))

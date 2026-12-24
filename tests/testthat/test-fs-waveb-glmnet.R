@@ -8,7 +8,11 @@ wb_sim <- function(family = "gaussian", n = 150L, p = 12L) {
 test_that("adaptive lasso equals a direct glmnet call under the same seed", {
   skip_if_not_installed("glmnet")
   sim <- wb_sim()
-  x <- sim$problem$x
+  # Weights are ridge coefficients of columns with variance 1 (divisor n).
+  size <- unname(apply(sim$problem$x, 2L, function(v) {
+    sqrt(mean((v - mean(v))^2))
+  }))
+  x <- scale(sim$problem$x, scale = size)
   y <- sim$problem$y
   res <- fs_select(sim$problem, .fs_method_adaptive_lasso(), seed = 7L)
 
@@ -19,18 +23,22 @@ test_that("adaptive lasso equals a direct glmnet call under the same seed", {
   b_ridge <- as.numeric(as.matrix(stats::coef(ridge, s = ridge$lambda.min))[-1, 1])
   fit <- glmnet::cv.glmnet(x, y, family = "gaussian", alpha = 1,
     penalty.factor = 1 / abs(b_ridge), foldid = foldid)
-  b <- as.numeric(as.matrix(stats::coef(fit, s = fit$lambda.1se))[-1, 1])
+  b <- as.numeric(as.matrix(stats::coef(fit, s = fit$lambda.1se))[-1, 1]) / size
 
   expect_identical(res$status, "selected")
   expect_identical(res$selected, which(b != 0))
-  expect_equal(unname(res$estimates), b)
-  expect_equal(unname(res$scores), abs(b))
+  expect_equal(unname(res$estimates), unname(b))
+  expect_equal(unname(res$scores), unname(abs(b)))
 })
 
 test_that("adaptive lasso honours rule = \"min\" and gamma", {
   skip_if_not_installed("glmnet")
   sim <- wb_sim()
-  x <- sim$problem$x
+  # Weights are ridge coefficients of columns with variance 1 (divisor n).
+  size <- unname(apply(sim$problem$x, 2L, function(v) {
+    sqrt(mean((v - mean(v))^2))
+  }))
+  x <- scale(sim$problem$x, scale = size)
   y <- sim$problem$y
   res <- fs_select(sim$problem, .fs_method_adaptive_lasso(), seed = 7L,
     rule = "min", gamma = 2)
@@ -41,9 +49,9 @@ test_that("adaptive lasso honours rule = \"min\" and gamma", {
   b_ridge <- as.numeric(as.matrix(stats::coef(ridge, s = ridge$lambda.min))[-1, 1])
   fit <- glmnet::cv.glmnet(x, y, alpha = 1,
     penalty.factor = 1 / abs(b_ridge)^2, foldid = foldid)
-  b <- as.numeric(as.matrix(stats::coef(fit, s = fit$lambda.min))[-1, 1])
+  b <- as.numeric(as.matrix(stats::coef(fit, s = fit$lambda.min))[-1, 1]) / size
   expect_identical(res$selected, which(b != 0))
-  expect_equal(unname(res$estimates), b)
+  expect_equal(unname(res$estimates), unname(b))
 })
 
 test_that("relaxed lasso equals a direct glmnet call under the same seed", {

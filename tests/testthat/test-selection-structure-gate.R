@@ -217,7 +217,7 @@ test_that("a us() translation refuses as unrun rather than being assumed", {
   gate <- .fb_sel_structure_gate(ir)
   unrun <- gate[gate$verdict == "unrun", , drop = FALSE]
   expect_gte(nrow(unrun), 1L)
-  expect_match(paste(unrun$reason, collapse = " "), "no gate has been executed")
+  expect_match(paste(unrun$reason, collapse = " "), "has not been checked")
   expect_error(
     .fb_sel_require_projectable(ir),
     class = "flexybayes_refusal_projection_structure_unsupported"

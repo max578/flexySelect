@@ -1,9 +1,6 @@
 # Selection resampling refusals --- registry population for the fold,
 # prediction and scoring machinery.
 #
-# Contract: SPEC_penalised_selection_v3_2026-09-11.md sections 3.3, 4.1, 4.2,
-# 5.4, 9 and 10.2.
-#
 # Codes register as their throwing sites land, never in advance. A registered
 # code with no triggering test is a defect: a refusal nobody has seen fire is
 # not a refusal, it is a string. Each entry below is thrown by
@@ -28,9 +25,8 @@
       "fb_select(): `repeats = %d` randomises the fold assignment and no ",
       "`seed` was given."
     ),
-    registered_in_adr = "SPEC v3 section 3.1",
     plan_field = "selection_plan",
-    since_version = "0.10.0.9000"
+    since_version = "0.2.0"
   )
 
   .register_selection_refusal(
@@ -42,9 +38,8 @@
     ),
     message_template =
       "fb_select(): fold %s carries level(s) of `%s` absent from training: %s.",
-    registered_in_adr = "SPEC v3 section 3.3",
     plan_field = "selection_plan",
-    since_version = "0.10.0.9000"
+    since_version = "0.2.0"
   )
 
   .register_selection_refusal(
@@ -58,9 +53,8 @@
       "fb_resamples(): `unit` was given without a scheme; supply `v`, ",
       "`repeats` or `fold_id`."
     ),
-    registered_in_adr = "SPEC v3 section 3.3",
     plan_field = "selection_plan",
-    since_version = "0.10.0.9000"
+    since_version = "0.2.0"
   )
 
   .register_selection_refusal(
@@ -72,9 +66,8 @@
     ),
     message_template =
       "fb_resamples(): the explicit `fold_id` is not a usable partition: %s.",
-    registered_in_adr = "SPEC v3 section 3.3",
     plan_field = "selection_plan",
-    since_version = "0.10.0.9000"
+    since_version = "0.2.0"
   )
 
   .register_selection_refusal(
@@ -85,9 +78,8 @@
     ),
     message_template =
       "fb_select(): `%s` names column(s) absent from the data: %s.",
-    registered_in_adr = "SPEC v3 section 3.3",
     plan_field = "selection_plan",
-    since_version = "0.10.0.9000"
+    since_version = "0.2.0"
   )
 
   .register_selection_refusal(
@@ -98,9 +90,8 @@
       "a fold without splitting it."
     ),
     message_template = "fb_select(): `%s` is not constant within unit(s): %s.",
-    registered_in_adr = "SPEC v3 section 3.3",
     plan_field = "selection_plan",
-    since_version = "0.10.0.9000"
+    since_version = "0.2.0"
   )
 
   .register_selection_refusal(
@@ -108,13 +99,14 @@
     description = paste0(
       "fb_select(): a fold has no training rows, no assessment rows, or ",
       "fewer training rows than its design can estimate, so nothing can be ",
-      "learned on it or nothing can be scored on it."
+      "learned on it or nothing can be scored on it. Also a row with no ",
+      "resampling unit, and a design column with a missing or non-finite ",
+      "value on a row a fold trains on or scores."
     ),
     message_template =
       "fb_select(): fold %s has %d training and %d assessment rows.",
-    registered_in_adr = "SPEC v3 section 4.2",
     plan_field = "selection_plan",
-    since_version = "0.10.0.9000"
+    since_version = "0.2.0"
   )
 
   .register_selection_refusal(
@@ -128,9 +120,8 @@
       "fb_select(): the training covariance of fold %s is not positive ",
       "definite."
     ),
-    registered_in_adr = "SPEC v3 section 5.4",
     plan_field = "selection_plan",
-    since_version = "0.10.0.9000"
+    since_version = "0.2.0"
   )
 
   .register_selection_refusal(
@@ -144,9 +135,8 @@
       "fb_select(): fold %s learned these quantities from its assessment ",
       "rows: %s."
     ),
-    registered_in_adr = "SPEC v3 section 4.1",
     plan_field = "selection_plan",
-    since_version = "0.10.0.9000"
+    since_version = "0.2.0"
   )
 
   # Thrown by R/selection_resamples.R on the benchmark substrate and by
@@ -166,9 +156,8 @@
     ),
     message_template =
       "fb_select(): on fold %s these formula variables read other rows: %s.",
-    registered_in_adr = "SPEC v3 section 4.1",
     plan_field = "selection_plan",
-    since_version = "0.13.0"
+    since_version = "0.2.0"
   )
 
   # Thrown by R/selection_candidate_space.R for every fold before any fold is
@@ -186,9 +175,8 @@
       "fb_select(): on fold %s the protected design is not identified on the ",
       "training rows: %s."
     ),
-    registered_in_adr = "PLAN green 0.13.0 section 6, P2",
     plan_field = "selection_plan",
-    since_version = "0.13.0"
+    since_version = "0.2.0"
   )
 
   .register_selection_refusal(
@@ -205,9 +193,8 @@
       "fb_select(): on fold %s these candidate columns are unidentified and ",
       "this route cannot drop them: %s."
     ),
-    registered_in_adr = "PLAN green 0.13.0 section 6, P2",
     plan_field = "selection_plan",
-    since_version = "0.13.0"
+    since_version = "0.2.0"
   )
 
   .register_selection_refusal(
@@ -222,9 +209,8 @@
       "fb_select(): the scoring unit `%s` yields %d independent unit(s); at ",
       "least two are needed."
     ),
-    registered_in_adr = "SPEC v3 section 9",
     plan_field = "selection_plan",
-    since_version = "0.10.0.9000"
+    since_version = "0.2.0"
   )
 
   invisible(NULL)

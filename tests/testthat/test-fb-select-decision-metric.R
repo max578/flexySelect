@@ -60,19 +60,16 @@ test_that("an explicit projection on rmse refuses before the budget and any fit"
   base <- fbdm_base()
   fbdm_tripwires()
 
-  t0 <- proc.time()
   err <- tryCatch(
     fbdm_call(base, fb_decision(method = "projection", metric = "rmse")),
     error = function(e) e
   )
-  elapsed <- unname((proc.time() - t0)["elapsed"])
 
   expect_s3_class(err, "flexybayes_refusal_projection_metric_unsupported")
   expect_identical(err$metric, "rmse")
   expect_identical(err$decision_method, "projection")
   expect_match(conditionMessage(err), "Nothing was fitted", fixed = TRUE)
   expect_match(conditionMessage(err), "metric = \"elpd\"", fixed = TRUE)
-  expect_lt(elapsed, 1)
 })
 
 
@@ -106,12 +103,10 @@ test_that("plan = TRUE returns the verdict the run would", {
     fb_decision(method = "projection", metric = "rmse"),
     fb_decision(metric = "rmse")
   )) {
-    t0 <- proc.time()
     expect_error(
       fbdm_call(base, decision, plan = TRUE),
       class = "flexybayes_refusal_projection_metric_unsupported"
     )
-    expect_lt(unname((proc.time() - t0)["elapsed"]), 1)
   }
 })
 

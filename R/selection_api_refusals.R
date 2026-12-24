@@ -14,8 +14,7 @@
       "whose folds are model refits with no whitened data."
     ),
     message_template = "%s",
-    registered_in_adr = "PLAN_v10_two_stage_study_01Oct2026 (U-SEL-API)",
     plan_field = NA_character_,
-    since_version = "0.15.0"
+    since_version = "0.2.0"
   )
 }

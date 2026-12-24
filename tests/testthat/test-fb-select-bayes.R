@@ -138,7 +138,7 @@ test_that("a horseshoe with a projection decision records four axes", {
   expect_identical(cert$workflow, "bayes")
   expect_identical(cert$provider, "brms")
   expect_identical(cert$decision, "projection")
-  expect_identical(cert$contract, "SPEC_bayesian_selection_v5_2026-09-12")
+  expect_identical(cert$contract, "5")
   expect_identical(cert$covariance$estimand, "integrated")
   expect_true(cert$covariance$integrated)
   # The prior scales are calibrated against the 30 sites, not the 240 rows.
@@ -992,7 +992,7 @@ test_that("the plan and the printed result lead with the structure-gate table", 
   joined <- paste(out, collapse = "\n")
   expect_match(joined, "response family", fixed = TRUE)
   expect_match(joined, "(1 | site)", fixed = TRUE)
-  expect_match(joined, "probes C1-C3", fixed = TRUE)
+  expect_match(joined, "cross-validated over whole groups", fixed = TRUE)
   # One row per structural feature the model carries, with a verdict.
   gate <- plan$selection$structure_gate
   expect_true(is.data.frame(gate))
@@ -1041,11 +1041,14 @@ test_that("decision = \"auto\" resolves against the gate and records the resolut
   expect_identical(red$selection$decision, "full")
   expect_identical(red$selection$decision_resolved_from, "auto")
   expect_match(
-    red$selection$decision_resolution_reason, "gate is red", fixed = TRUE
+    red$selection$decision_resolution_reason,
+    "does not support this model's structure", fixed = TRUE
   )
   red_out <- paste(utils::capture.output(print(red)), collapse = "\n")
   expect_match(red_out, "gr(gen, cov = K)", fixed = TRUE)
-  expect_match(red_out, "probe C5", fixed = TRUE)
+  expect_match(
+    red_out, "refuses a function call on the right-hand side", fixed = TRUE
+  )
 
   # And naming the projection explicitly on the same base still refuses --
   # before the reference model is sampled, not several minutes into it.

@@ -1,11 +1,6 @@
 # Selection resampling --- folds, the prediction estimand, and the scoring
 # unit for fb_select().
 #
-# Contract: SPEC_penalised_selection_v3_2026-09-11.md sections 3.3, 4.1, 4.2,
-# 5.4, 9 and 12. This file carries oracles 4, 7 and 9 of the correctness
-# ledger, and none of them is trusted before it has been seen red on its own
-# defect.
-#
 #   Oracle 4  no fold leakage. Folds fall on original units, before any
 #             rotation, and every quantity learned from data is learned on
 #             the training rows. The gate is a falsifier rather than a
@@ -98,7 +93,25 @@
 # advanced the session's stream would make everything downstream of an
 # fb_select() call depend on whether fb_select() had been run, which is the
 # kind of dependence that shows up months later as an irreproducible figure.
+#
+# The generator, normal and sampling kinds are R's defaults under the seed
+# whatever the caller uses, so one seed gives one result in every session.
 .fb_sel_with_seed <- function(seed, expr) {
+  .fb_sel_keep_rng({
+    set.seed(
+      seed,
+      kind = "Mersenne-Twister",
+      normal.kind = "Inversion",
+      sample.kind = "Rejection"
+    )
+    expr
+  })
+}
+
+
+# .fb_sel_keep_rng() --- evaluate and put the caller's random stream and
+# generator kinds back exactly as they were found.
+.fb_sel_keep_rng <- function(expr) {
   had_seed <- exists(".Random.seed", envir = globalenv(), inherits = FALSE)
   if (had_seed) {
     old <- get(".Random.seed", envir = globalenv(), inherits = FALSE)
@@ -109,15 +122,11 @@
     # otherwise change it for the caller. RNGkind() reseeds, so the seed
     # it creates is removed after.
     kind <- RNGkind()
-    on.exit({
+    on.exit(suppressWarnings({
       do.call(RNGkind, as.list(kind))
-      suppressWarnings(rm(
-        list = ".Random.seed",
-        envir = globalenv()
-      ))
-    }, add = TRUE)
+      rm(list = ".Random.seed", envir = globalenv())
+    }), add = TRUE)
   }
-  set.seed(seed)
   force(expr)
 }
 
@@ -156,6 +165,7 @@
 
   .fb_sel_require_columns(data, spec$unit, "unit")
   .fb_sel_require_columns(data, spec$strata, "strata")
+  .fb_sel_require_unit_present(data, spec$unit, "unit")
 
   unit_key <- if (length(spec$unit) > 0L) {
     .fb_sel_key(data, spec$unit)
@@ -310,6 +320,56 @@
 }
 
 
+# .fb_sel_require_unit_present() --- every row names its unit. Rows without
+# one would be held together as one more unit.
+.fb_sel_require_unit_present <- function(data, vars, arg) {
+  absent <- which(Reduce(
+    `|`,
+    lapply(vars, function(v) is.na(data[[v]])),
+    logical(nrow(data))
+  ))
+  if (length(absent) == 0L) {
+    return(invisible(NULL))
+  }
+  stop(.fb_refusal_condition(
+    reason_code = "selection_fold_not_usable",
+    message = paste0(
+      "fb_select(): `", arg, "` (", paste(vars, collapse = ", "),
+      ") is missing on ", length(absent), " row(s) of the data: ",
+      paste(utils::head(absent, 5L), collapse = ", "),
+      if (length(absent) > 5L) ", ..." else "",
+      ". A row with no unit cannot be kept with its unit in a fold. Name ",
+      "the unit of each row, or leave those rows out and refit the base."
+    ),
+    rows = absent
+  ))
+}
+
+
+# .fb_sel_warn_few_units() --- a scheme that asks for more folds than there
+# are units gives one fold per unit.
+.fb_sel_warn_few_units <- function(resamples, data) {
+  if (!identical(resamples$scheme, "v_fold")) {
+    return(invisible(NULL))
+  }
+  .fb_sel_require_columns(data, resamples$unit, "unit")
+  n_units <- if (length(resamples$unit) > 0L) {
+    length(unique(.fb_sel_key(data, resamples$unit)))
+  } else {
+    nrow(data)
+  }
+  if (n_units < resamples$v) {
+    warning(
+      "fb_select(): `v = ", resamples$v, "` folds were asked for and there ",
+      "are ", n_units, " units, so there are ", n_units, " folds of one ",
+      "unit each.",
+      call. = FALSE
+    )
+  }
+  invisible(NULL)
+}
+
+
 # .fb_sel_unit_strata() --- the stratum of each unit. A stratifying variable
 # that varies inside a unit puts the unit in two strata at once, which can
 # only be resolved by splitting the unit, so it refuses instead.
@@ -346,19 +406,23 @@
 #
 # Dealing rather than cutting keeps the fold sizes within one unit of each
 # other in every stratum, which is what makes the per-fold scores comparable.
+# Each stratum's deal starts at the fold after the one the last stratum
+# stopped at, which keeps the sizes within one unit over all strata too.
 # `order_units` fixes the order the deal walks in: the natural order for the
 # systematic path, a permutation for the seeded one.
 .fb_sel_deal <- function(order_units, units, stratum, v) {
   label <- character(length(units))
   names(label) <- units
+  dealt <- 0L
   for (s in unique(stratum)) {
     in_stratum <- order_units[stratum[order_units] == s]
     if (length(in_stratum) == 0L) {
       next
     }
     label[in_stratum] <- as.character(
-      rep(seq_len(v), length.out = length(in_stratum))
+      (dealt + seq_along(in_stratum) - 1L) %% v + 1L
     )
+    dealt <- dealt + length(in_stratum)
   }
   label
 }
@@ -457,8 +521,56 @@
 # the training parameters to every row. Levels and contrasts stay the whole
 # data's. A transform no method covers is refused by
 # `.fb_sel_require_fold_local()`.
+#
+# A candidate formula that `.fb_sel_code_candidates()` marked carries the
+# protected right-hand side in its attribute `beside`. Its matrix is the
+# candidates' columns of the joint formula, coded as the penalty's map codes
+# them.
 .fb_sel_design <- function(formula, data, train_rows = NULL) {
-  fb_fixed_design(formula, data, train_rows = train_rows)
+  beside <- attr(formula, "beside")
+  if (is.null(beside)) {
+    return(fb_fixed_design(formula, data, train_rows = train_rows))
+  }
+  env <- environment(formula)
+  protected <- stats::as.formula(paste("~", beside), env = env)
+  labels <- attr(stats::terms(formula, data = data), "term.labels")
+  joint <- fb_fixed_design(
+    stats::as.formula(paste("~", paste(c(beside, labels), collapse = " + ")),
+                      env = env),
+    data, train_rows = train_rows
+  )
+  n_protected <- length(attr(stats::terms(protected), "term.labels"))
+  at <- which(joint$assign > n_protected)
+  contrasts <- attr(joint$X, "contrasts")
+  joint$X <- joint$X[, at, drop = FALSE]
+  joint$assign <- joint$assign[at]
+  attr(joint$X, "assign") <- joint$assign
+  attr(joint$X, "contrasts") <- contrasts
+  joint$column_terms <- joint$column_terms[at]
+  joint$asreml_order <- match(
+    joint$asreml_order[joint$asreml_order %in% at], at
+  )
+  joint
+}
+
+
+# .fb_sel_n_folds() --- the folds a scheme gives on these rows: never more
+# than there are units.
+.fb_sel_n_folds <- function(resamples, data = NULL) {
+  if (identical(resamples$scheme, "explicit")) {
+    return(length(unique(resamples$fold_id)))
+  }
+  v <- as.integer(resamples$v)
+  if (is.data.frame(data) && nrow(data) > 0L &&
+        all(resamples$unit %in% names(data))) {
+    units <- if (length(resamples$unit) > 0L) {
+      length(unique(.fb_sel_key(data, resamples$unit)))
+    } else {
+      nrow(data)
+    }
+    v <- min(v, units)
+  }
+  v * as.integer(resamples$repeats)
 }
 
 
@@ -648,9 +760,18 @@
 # A column with no spread among the training rows keeps a scale of one: it
 # carries no information on this fold, and dividing by its zero spread would
 # replace a harmless constant with NaN somewhere far from here.
-.fb_sel_preprocessing <- function(X, train_rows) {
+#
+# `standardise = FALSE` is `fb_penalty(scaling = "none")`: every column stays
+# as supplied, with centre 0 and scale 1.
+.fb_sel_preprocessing <- function(X, train_rows, standardise = TRUE) {
   if (ncol(X) == 0L) {
     return(list(centre = numeric(0), scale = numeric(0)))
+  }
+  if (!isTRUE(standardise)) {
+    return(list(
+      centre = stats::setNames(rep(0, ncol(X)), colnames(X)),
+      scale = stats::setNames(rep(1, ncol(X)), colnames(X))
+    ))
   }
   block <- X[train_rows, , drop = FALSE]
   centre <- colMeans(block)
@@ -682,6 +803,14 @@
 # nothing, and a two-way interaction as two crossed intercepts, so the
 # benchmark scored a covariance the base does not have.
 .fb_sel_benchmark_random <- function(fb) {
+  .fb_sel_require_units_residual(
+    fb,
+    paste0(
+      "the generalised-least-squares benchmark (covariance = ",
+      "\"reml_plugin\") estimates one residual variance common to every row"
+    ),
+    reason_code = "selection_covariance_not_buildable"
+  )
   out <- character(0)
   refused <- character(0)
   for (t in fb$random_terms %||% list()) {
@@ -818,16 +947,21 @@
       return(NULL)
     }
     solve_h <- function(m) backsolve(factor_h, forwardsolve(t(factor_h), m))
-    xtx <- crossprod(x_t, solve_h(x_t))
-    factor_x <- tryCatch(chol(xtx), error = function(e) NULL)
-    if (is.null(factor_x)) {
-      return(NULL)
+    # A base with no fixed effect has no X'H^-1X to factor.
+    residual <- y_t
+    factor_x <- diag(0)
+    if (rank > 0L) {
+      xtx <- crossprod(x_t, solve_h(x_t))
+      factor_x <- tryCatch(chol(xtx), error = function(e) NULL)
+      if (is.null(factor_x)) {
+        return(NULL)
+      }
+      beta <- backsolve(
+        factor_x,
+        forwardsolve(t(factor_x), crossprod(x_t, solve_h(y_t)))
+      )
+      residual <- y_t - drop(x_t %*% beta)
     }
-    beta <- backsolve(
-      factor_x,
-      forwardsolve(t(factor_x), crossprod(x_t, solve_h(y_t)))
-    )
-    residual <- y_t - drop(x_t %*% beta)
     weighted_ss <- sum(residual * solve_h(residual))
     list(
       criterion = (n_t - rank) *
@@ -1135,7 +1269,8 @@
   offsets = character(0),
   fold_space = NULL,
   protected_alias = "refuse",
-  weights = NULL
+  weights = NULL,
+  standardise = TRUE
 ) {
   prediction <- match.arg(prediction)
   # The response through the resolver the fit itself uses, so a transformed
@@ -1207,9 +1342,21 @@
   kept_candidate <- which(colnames(x_candidate) %in% fold_space$kept_columns)
 
   # Learned on the training rows, and only there.
-  preprocessing <- .fb_sel_preprocessing(x_candidate, split$train_rows)
+  preprocessing <- .fb_sel_preprocessing(
+    x_candidate, split$train_rows, standardise = standardise
+  )
+  # With no constant among the protected columns a centred candidate is
+  # another model, so the columns are scaled and not centred. That is read on
+  # the rows trained on and scored together: a protected column that is
+  # constant on the training rows alone does not carry a shift to the others.
+  if (!.fb_sel_spans_constant(protected_design$X[
+    c(split$train_rows, split$assess_rows), , drop = FALSE
+  ])) {
+    preprocessing$centre[] <- 0
+  }
   x_candidate <- .fb_sel_apply_preprocessing(x_candidate, preprocessing)
 
+  covariance_inputs <- NULL
   if (is.null(cov_spec)) {
     # The REML plug-in estimates a residual variance common to every row.
     if (.FB_KNOWN_VARIANCE_COL %in% names(data)) {
@@ -1236,6 +1383,8 @@
       components$estimand,
       weights = weights
     )
+    # What `.fb_sel_model_blocks()` estimates another model's covariance from.
+    covariance_inputs <- list(Z = Z, weights = weights)
   }
 
   # A covariance factored block by block never forms V_TT (see
@@ -1284,6 +1433,7 @@
       candidate_kept = fold_space$kept_columns,
       candidate_space = fold_space,
       blocks = blocks,
+      covariance_inputs = covariance_inputs,
       # Every entry here is claimed to be a function of the training rows
       # alone. The leakage gate holds the claim to account.
       learned = list(
@@ -1300,6 +1450,64 @@
       )
     ),
     class = "fb_sel_substrate"
+  )
+}
+
+
+# .fb_sel_model_blocks() --- the covariance one unpenalised model of a fold is
+# fitted and scored under.
+#
+# The substrate's V is estimated with the protected columns alone, so what the
+# candidates explain sits in its variances. Under the REML plug-in a model
+# that holds candidate columns gets its own estimate, with `x`, its columns
+# over all rows, as the fixed part. Two cases keep the substrate's V: a fold
+# covariance read off a refit of the base model, and a model whose fixed and
+# random columns together have the rank of the fold's training rows, where the
+# restricted likelihood has no maximum: the residual variance goes to zero.
+# `components` is NULL there.
+.fb_sel_model_blocks <- function(substrate, x) {
+  shared <- list(
+    blocks = substrate$blocks,
+    v_s_given_t = substrate$assessment$v_s_given_t,
+    components = NULL
+  )
+  inputs <- substrate$covariance_inputs
+  train_rows <- substrate$train_rows
+  if (is.null(inputs) || ncol(x) == ncol(substrate$x_protected)) {
+    return(shared)
+  }
+  columns <- do.call(cbind, lapply(
+    c(list(x), unname(inputs$Z)),
+    function(m) as.matrix(m[train_rows, , drop = FALSE])
+  ))
+  if (length(train_rows) <= qr(columns)$rank) {
+    return(shared)
+  }
+  components <- .fb_sel_reml_components(
+    substrate$response,
+    x,
+    inputs$Z,
+    train_rows,
+    label = substrate$label,
+    weights = inputs$weights
+  )
+  blocks <- .fb_sel_fold_blocks(
+    .fb_sel_cov_spec(
+      inputs$Z,
+      components$residual,
+      components$terms,
+      components$estimand,
+      weights = inputs$weights
+    ),
+    train_rows,
+    substrate$assess_rows,
+    prediction = substrate$prediction,
+    label = substrate$label
+  )
+  list(
+    blocks = blocks,
+    v_s_given_t = blocks$v_s_given_t,
+    components = components
   )
 }
 
@@ -1492,6 +1700,13 @@
 # times, not three independent pieces of evidence, and treating the three fold
 # scores as independent divides the standard error by a factor the data never
 # earned.
+#
+# `rmse` is the root of the `mse` score, the mean over units of each unit's
+# mean squared error. Its `per_unit` value is the unit's first-order
+# contribution to that root, rmse + (mse_u - mse) / (2 rmse): the values
+# average to the score, their standard error is the delta-method
+# se(mse) / (2 rmse), and paired differences between two models average to
+# the difference of their scores.
 .fb_sel_aggregate_scores <- function(
   clusters,
   metric = c("rmse", "mse", "nlpd"),
@@ -1504,11 +1719,23 @@
   } else {
     as.character(clusters$repeat_id)
   }
+  loss <- clusters[[metric]]
   per_unit <- vapply(
-    split(clusters[[metric]], factor(key, levels = unique(key))),
+    split(
+      if (identical(metric, "rmse")) loss^2 else loss,
+      factor(key, levels = unique(key))
+    ),
     mean,
     numeric(1L)
   )
+  if (identical(metric, "rmse")) {
+    root <- sqrt(mean(per_unit))
+    per_unit <- if (isTRUE(root > 0)) {
+      root + (per_unit - root^2) / (2 * root)
+    } else {
+      sqrt(per_unit)
+    }
+  }
   if (length(per_unit) < 2L) {
     stop(.fb_refusal_condition(
       reason_code = "selection_scoring_unit_undeclared",
@@ -1564,7 +1791,9 @@
           call. = FALSE
         )
       }
-      threshold <- scores$score[[best]] * (1 + tolerance)
+      # A difference in the units of the loss, which is defined for a loss of
+      # either sign: a log density loss is negative at a small residual scale.
+      threshold <- scores$score[[best]] + tolerance
       inside <- which(scores$score <= threshold)
       inside[which.min(scores$complexity[inside])]
     }
@@ -1578,7 +1807,7 @@
       rule,
       min = scores$score[[best]],
       one_se = scores$score[[best]] + scores$se[[best]],
-      tolerance = scores$score[[best]] * (1 + tolerance)
+      tolerance = scores$score[[best]] + tolerance
     )
   )
 }
@@ -1615,7 +1844,8 @@
   cov_model = NULL,
   protected_alias = "refuse",
   weights = NULL,
-  fold_weights = NULL
+  fold_weights = NULL,
+  standardise = TRUE
 ) {
   prediction <- match.arg(prediction)
   metric <- match.arg(metric)
@@ -1714,7 +1944,8 @@
       cov_spec = fold_cov$spec,
       offsets = offsets,
       fold_space = space$folds[[split$label]],
-      weights = split$weights %||% weights
+      weights = split$weights %||% weights,
+      standardise = standardise
     )
     substrate$covariance_record <- fold_cov$record %||% list(
       fold = split$label,
@@ -1723,6 +1954,7 @@
     )
     substrate$covariance_record$weights_by <- weights_record
     fold_scored <- list()
+    model_components <- list()
 
     for (name in names(sets)) {
       # The set's columns this fold keeps; the set itself is declared once.
@@ -1734,13 +1966,20 @@
         substrate$x_protected,
         substrate$x_candidate[, columns, drop = FALSE]
       )
+      model <- .fb_sel_model_blocks(substrate, x)
+      if (!is.null(model$components)) {
+        model_components[[name]] <- list(
+          residual = model$components$residual,
+          terms = model$components$terms
+        )
+      }
       fit <- .fb_sel_gls_fit(
-        substrate$blocks$factor_tt,
+        model$blocks$factor_tt,
         x[split$train_rows, , drop = FALSE],
         substrate$response[split$train_rows]
       )
       mu <- .fb_sel_fold_predict(
-        substrate$blocks,
+        model$blocks,
         fit$beta,
         x[split$train_rows, , drop = FALSE],
         substrate$response[split$train_rows],
@@ -1749,7 +1988,7 @@
       scored <- .fb_sel_score_fold(
         substrate$assessment$y,
         mu,
-        substrate$assessment$v_s_given_t,
+        model$v_s_given_t,
         cluster_key[split$assess_rows],
         label = split$label,
         repeat_id = split$repeat_id,
@@ -1761,6 +2000,9 @@
         clusters = scored$clusters
       )
     }
+    # The components of each model scored under its own estimate; a model
+    # not named here was scored under the fold's `residual` and `terms`.
+    substrate$covariance_record$models <- model_components
 
     list(
       label = split$label,
@@ -1825,7 +2067,7 @@
     metric = metric,
     prediction = prediction,
     seed = seed,
-    # The four axes of SPEC v5 section 2, as far as this route resolves them.
+    # The four axes, as far as this route resolves them.
     # This is the unpenalised BENCHMARK: a closed-form GLS on a covariance
     # estimated once per fold and plugged in. It is never labelled Bayesian.
     workflow = "unpenalized_benchmark",
@@ -1841,8 +2083,7 @@
     # Read from the fold objects, never from an argument. Each substrate
     # carries the estimand of the `fb_sel_cov_spec` it actually worked in,
     # which `.fb_sel_reml_components()` set; a certificate built from this
-    # field cannot disagree with what ran, which is the defect SPEC v5
-    # section 9.2 closes. `unique()` rather than the first fold's value, so a
+    # field cannot disagree with what ran. `unique()` rather than the first fold's value, so a
     # run in which the folds disagreed reports two estimands rather than
     # silently reporting one of them.
     covariance_estimand = unique(vapply(

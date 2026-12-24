@@ -8,3 +8,4 @@
 ^\.cursor$
 ^README\.Rmd$
 ^cran-comments\.md$
+^_pkgdown\.yml$

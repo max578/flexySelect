@@ -41,12 +41,14 @@ fs_implant(
 \arguments{
 \item{x}{Numeric matrix or data frame of the predictors. In a data frame,
 factor, character and logical columns become indicator columns with
-treatment contrasts (the first level is the reference), named as
-\code{\link[stats:model.matrix]{stats::model.matrix()}} names them. The indicators from one column share
-a block (see \code{block}), and \code{truth$sources} records the column each came
+treatment contrasts (the first level is the reference), named by the
+column and the level, as \code{siteB}. Numeric columns keep their names. No
+two resulting columns may share a name. Values must be finite. The
+indicators from one column share a block (see \code{block}), and \code{truth$sources} records the column each came
 from.}
 
-\item{y}{The real outcome, one value per row of \code{x}, or the name of a
+\item{y}{The real outcome, one finite value per row of \code{x}, coded for
+\code{family} as in \code{\link[=fs_problem]{fs_problem()}}, or the name of a
 column of the data frame \code{x}, which is then left out of the predictors.
 Required except in mode \code{"simulate"}, where it is optional and calibrates
 the new outcome.}
@@ -74,7 +76,7 @@ by grouped selectors. Each column is its own block when \code{NULL}. For a
 data frame, one block per column before expansion.}
 
 \item{effects}{\code{"equal"}, \code{"gaussian"} or \code{"decreasing"}, as in
-\code{\link[=fs_design]{fs_design()}}.}
+\code{\link[=fs_design]{fs_design()}}, per unit of each column (see Details).}
 
 \item{signs}{\code{"random"} or \code{"positive"}.}
 
@@ -111,12 +113,16 @@ when \code{n_pairs} is.}
 \item{confound}{Number of true columns the confounder is tied to.}
 
 \item{slope}{Column of \code{x}, as an index or a name, whose slope varies
-across \code{groups}.}
+across \code{groups}. For a data frame, both refer to the columns after
+expansion.}
 
 \item{r2_slope}{Share of variance of the random slope. Above zero exactly
 when \code{slope} is given.}
 
-\item{seed}{Integer seed. The caller's random-number state is put back.}
+\item{seed}{Integer seed. The caller's random-number state is put back.
+Use another seed than the one \code{x} was simulated under: the noise is
+drawn under \code{seed}, and under one seed it can repeat the numbers of \code{x}.
+A Gaussian outcome whose noise is a copy of a column is refused.}
 
 \item{beta}{Optional named vector of main effects in modes \code{"simulate"}
 and \code{"spike"}, as in \code{c(nitro_x_LO = 0.3, bv = 0)}. The names are columns
@@ -157,19 +163,32 @@ Four modes:
 Gaussian \code{y}, the outcome's mean, its group variance and its total
 variance are those of the null fit of \code{y} (one-way analysis of
 variance by \code{groups}), and the planted signal takes the share \code{r2} of
-that total from the residual. Without \code{y}, the total is one and the
-group share is \code{r2_group}. For a binomial or Poisson outcome, \code{y}
+that total from the residual. Without \code{y}, a Gaussian outcome has
+residual variance one and the group share is \code{r2_group}, so with
+planted and group shares that sum to \eqn{s} the total is
+\eqn{1 / (1 - s)}. For a binomial or count outcome, \code{y}
 sets the intercept only, and the shares are of the latent variance
-as in \code{\link[=fs_design]{fs_design()}}. The truth is complete.
+as in \code{\link[=fs_design]{fs_design()}}. The intercept keeps the prevalence of a binomial
+\code{y}, and approximately the mean of a count \code{y}. The truth is complete.
 \item \code{"spike"} adds the planted signal to the real Gaussian \code{y}, scaled so
-that it explains the share \code{r2} of the new outcome's variance. Only
+that it explains the share \code{r2} of the new outcome's variance when it
+is uncorrelated with \code{y}. Columns that drive \code{y} make it correlated,
+and the share is then larger or smaller. \code{\link[=summary.fs_sim]{summary.fs_sim()}} gives the
+realised share. Only
 the implants are labelled: any signal already in \code{y} counts against a
 method as a false positive.
 \item \code{"null"} permutes \code{y} within groups (or over all rows without
-groups). Nothing is true.
+groups). Nothing is true. Permuting within groups keeps the group
+means of \code{y}, and with them any relation of those means to the
+columns. A column that is constant within every group is therefore
+left unlabelled and out of scoring. A column that varies within the
+groups is unrelated to \code{y} given the group, so score a method that
+fits the groups, or leave \code{groups} out to remove every relation.
 \item \code{"decoys"} appends \code{n_decoys} columns made by permuting the rows of
 randomly chosen columns of \code{x} together, so the decoys keep the
-correlation among themselves and lose any relation to \code{y}. The
+correlation among themselves and lose any relation to \code{y}. Each
+column of \code{x} is used once before any is used again, and every pass
+over the columns has a row permutation of its own. The
 original columns are left unlabelled and out of scoring, and every
 decoy a method selects is a false positive.
 }
@@ -179,6 +198,18 @@ plants \code{n_true} effects placed by \code{support}, and \code{"dense"} gives 
 column a Gaussian effect. Schreck et al. (2024) warn that a sparse
 outcome model favours sparse methods in the comparisons made on it, so a
 benchmark that runs both gives each kind of selector its own case.
+
+\strong{Size of the effects.} The size a true predictor gets from \code{effects} is
+per unit of its column, and \code{r2} scales all of them by one factor. Equal
+effects on columns with unequal standard deviations therefore explain
+unequal shares of the variance: a true predictor on a scale 100 times
+smaller than another explains a share 10,000 times smaller, and no
+selector can find it. Printing the result, or its \code{\link[=summary.fs_sim]{summary.fs_sim()}},
+gives the share of each. When the terms differ more than tenfold in
+standard deviation per unit of effect, a warning of class
+\code{fs_unequal_scales} says so. Give \code{scale(x)} for \code{x} to plant effects per
+standard deviation. A column that is constant over the rows is never a
+true predictor.
 
 With \code{resample = TRUE}, rows are first drawn with replacement by whole
 groups (or by row without groups), and each drawn group is a new group.
@@ -195,8 +226,10 @@ enter through \code{shape} in place of a linear term: the centred square
 (\code{"quadratic"}), a sine over one period of the column's range
 (\code{"sine"}), or the indicator above the median (\code{"threshold"}). Each
 term is standardised over the rows and shares \code{r2} with the linear
-effects. A shaped column stays in the support, its \code{beta} is \code{NA},
-and \code{truth$shapes} records its shape and coefficient. A quadratic
+effects. The shaped columns are drawn from the true columns whose term
+is not constant and not linear, which leaves out every two-valued
+column, such as an indicator. A shaped column stays in the support,
+its \code{beta} is \code{NA}, and \code{truth$shapes} records its shape and coefficient. A quadratic
 term of a symmetric column has almost no linear correlation with the
 outcome.
 \item \emph{A hidden confounder} U with share \code{r2_confounder}, built from the
@@ -210,8 +243,9 @@ confounded columns, the correlation of each column with U, and the
 omitted-variable bias of each column's coefficient when U is left
 out, \eqn{\beta_U (X^\top X)^{-1} X^\top U} with an intercept in the
 fit. \code{\link[=fs_score]{fs_score()}} scores a selected proxy under \code{proxy_rule}.
-\item \emph{A random slope} on column \code{slope} across \code{groups}, with population
-variance \code{r2_slope} times the total, as in \code{\link[=fs_design]{fs_design()}}. The
+\item \emph{A random slope} on column \code{slope} across \code{groups}, which
+contributes population variance \code{r2_slope} times the total to the
+linear predictor, as in \code{\link[=fs_design]{fs_design()}}. The
 problem's \code{slopes} names it, so methods that do not carry slopes
 decline.
 }

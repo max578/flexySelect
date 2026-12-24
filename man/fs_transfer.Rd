@@ -34,14 +34,14 @@ selectors' runs. The caller's random-number state is put back.}
 
 \item{level}{The level \eqn{\alpha} of the threshold.}
 
-\item{n_null}{Number of half-splits of the real data for the threshold.
+\item{n_null}{Number of splits of the real data for the threshold.
 Zero for no threshold.}
 }
 \value{
 An object of class \code{fs_transfer}: a list with \code{table} (one row
 per quantity: \code{observable}, \code{tau}, \code{n_methods}), \code{d}, \code{threshold} and
 \code{pass} (missing when \code{n_null} is zero), \code{null} (the draws of \eqn{d}
-over the half-splits), \code{observables} (a list with \code{real} and \code{clone},
+over the splits), \code{observables} (a list with \code{real} and \code{clone},
 each a data frame with one row per selector and quantity: \code{method},
 \code{observable}, \code{value}, \code{failed}), \code{level} and \code{n_null}.
 }
@@ -69,8 +69,11 @@ as real ones are appended by \code{\link[=fs_implant]{fs_implant()}} with \code{
 
 Folds, half-samples and decoys are drawn from \code{seed}, the same for every
 selector, and the same for the real data and the clone when they have
-the same number of rows. A run that declines or fails leaves the value
-missing, and the column \code{failed} counts such runs.
+the same number of rows. Every run keeps the problem's groups, random
+slopes, relationship matrix and protected columns, cut to the rows in
+use, and a protected column also enters each fold's refit. The decoys
+have no random slopes of their own. A run that declines or fails leaves
+the value missing, and the column \code{failed} counts such runs.
 
 For each quantity, Kendall's tau between the selectors' values on the
 real data and on the clone is \eqn{1 - 2K}, with \eqn{K} the normalised
@@ -86,10 +89,14 @@ are unrelated to those on the real data, 2 when every one is reversed.
 
 With \code{n_null} above zero, the threshold for \eqn{d} is the \eqn{1 -
 \alpha} quantile of \eqn{d} over \code{n_null} random splits of the real data
-into two halves (by whole groups when it has groups) compared with each
-other, fixed before the clone is seen, as the thresholds of \code{\link[=fs_accept]{fs_accept()}}
-are. The halves hold half the rows of the comparison between real data
-and clone, so the threshold carries the noise of the smaller samples.
+into two parts (by whole groups when it has groups) compared with each
+other, as the thresholds of \code{\link[=fs_accept]{fs_accept()}} are. The parts are in the ratio
+of the rows of the real data and the clone, and a clone with more rows than
+the real data is first cut to a random subset of the same size, because
+the rankings of selectors change with the number of rows. The parts hold
+fewer rows than the two sides, so the threshold carries the noise of the
+smaller samples. A clone given as observables has no known size, and the
+parts are then halves.
 }
 \examples{
 \donttest{

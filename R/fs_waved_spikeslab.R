@@ -94,7 +94,8 @@
 .fs_wd2_result <- function(problem, tuning, pip, beta, draws = NULL) {
   selected <- .fs_posterior_set(tuning$rule, pip = pip, draws = draws,
     beta = beta, x = problem$x, level = if (is.null(tuning$level)) 0.95 else
-      tuning$level, q = if (is.null(tuning$q)) 0.1 else tuning$q)
+      tuning$level, q = if (is.null(tuning$q)) 0.1 else tuning$q,
+    y_scale = .fs_d_y_scale(problem))
   list(selected = selected, scores = pip, score_type = "probability",
     estimates = beta)
 }
@@ -115,10 +116,10 @@
   fs_method(
     id = "bas_mpm",
     name = "Bayesian model averaging (BAS)",
-    run = .fs_run_bas_mpm,
+    run = .fs_on_varying(.fs_run_bas_mpm),
     families = c("gaussian", "binomial", "poisson"),
     route = "whitened",
-    output = "ranking",
+    output = "probability",
     backend = "BAS",
     # 5000 MCMC iterations run in well under a second at p = 20
     tuning = list(rule = "median", iterations = 5000L, q = 0.1)
@@ -177,24 +178,30 @@
     route = "whitened",
     output = "ranking",
     backend = "SSLASSO",
-    # variance = "unknown" because the default "fixed" holds sigma = 1,
-    # which makes the selection depend on the unit of y
+    # variance = "unknown" because the default "fixed" holds the residual
+    # standard deviation at 1, which on the standardised response is the
+    # standard deviation of y
     tuning = list(rule = "map", penalty = "adaptive", variance = "unknown")
   )
 }
 
 
-#' Fit the SSLASSO path on standardised columns
+#' Fit the SSLASSO path on standardised columns and response
 #'
 #' The help says SSLASSO standardises X, but the installed code only
 #' centres it, and the default spike penalties (1 to n) are meant for
-#' columns of squared norm n. The columns are therefore scaled to unit
-#' variance (divisor n) here and the coefficients divided back, so
-#' estimates are on the original scale of x. Scores are the absolute
-#' coefficients at the last spike penalty (the model SSLASSO reports).
+#' columns of squared norm n. The penalties are in units of the inverse
+#' coefficient, so they carry the unit of y as well. The columns are
+#' therefore scaled to unit variance (divisor n) and the response to unit
+#' standard deviation here, and the coefficients are mapped back to the
+#' original scale of x and y. Scores are the absolute coefficients at the
+#' last spike penalty (the model SSLASSO reports). `converged` is `FALSE`
+#' when the fit at that penalty used all `max.iter` iterations, the test
+#' behind SSLASSO's own warning.
 #' @noRd
 #' @keywords internal
 .fs_run_ss_lasso <- function(problem, tuning) {
+  .fs_need_columns(ncol(problem$x), "ss_lasso")
   .fs_wd2_check_rule(tuning, c("map", "savs"))
   penalty <- tuning$penalty
   if (!is.character(penalty) || length(penalty) != 1L ||
@@ -206,19 +213,20 @@
       !variance %in% c("fixed", "unknown")) {
     stop(call. = FALSE, "`variance` must be \"fixed\" or \"unknown\".")
   }
-  x <- problem$x
-  sc <- sqrt(colMeans(sweep(x, 2L, colMeans(x))^2))
-  sc[sc == 0] <- 1
-  fit <- SSLASSO::SSLASSO(sweep(x, 2L, sc, "/"), problem$y,
-    penalty = penalty, variance = variance)
-  beta <- as.vector(fit$beta[, ncol(fit$beta)]) / sc
+  std <- .fs_d_standardise(problem$x)
+  y_scale <- .fs_d_y_scale(problem)
+  max_iter <- 500L  # the default of SSLASSO()
+  fit <- SSLASSO::SSLASSO(std$x, .fs_d_standardise_y(problem),
+    penalty = penalty, variance = variance, max.iter = max_iter)
+  last <- ncol(fit$beta)
+  beta <- as.vector(fit$beta[, last]) * y_scale / std$scale
   selected <- if (tuning$rule == "map") {
     which(beta != 0)
   } else {
-    .fs_posterior_set("savs", beta = beta, x = x)
+    .fs_posterior_set("savs", beta = beta, x = problem$x, y_scale = y_scale)
   }
   list(selected = selected, scores = abs(beta), score_type = "ranking",
-    estimates = beta)
+    estimates = beta, converged = fit$iter[[last]] < max_iter)
 }
 
 
@@ -238,7 +246,7 @@
     run = .fs_run_susie,
     families = "gaussian",
     route = "whitened",
-    output = "ranking",
+    output = "probability",
     backend = "susieR",
     # L = 10 and max_iter = 100 are the susie() defaults (the help says an L
     # above p is set to p)
@@ -251,6 +259,7 @@
 #'
 #' `pip` is the marginal posterior inclusion probability of each column;
 #' coef() returns the intercept first, on the original scale of x.
+#' `converged` is susie()'s own flag.
 #' @noRd
 #' @keywords internal
 .fs_run_susie <- function(problem, tuning) {
@@ -259,7 +268,9 @@
   max_iter <- .fs_wd2_check_count(tuning$max_iter, "max_iter", 1L)
   fit <- susieR::susie(problem$x, problem$y, L = L, max_iter = max_iter)
   beta <- as.vector(stats::coef(fit))[-1L]
-  .fs_wd2_result(problem, tuning, as.vector(fit$pip), beta)
+  out <- .fs_wd2_result(problem, tuning, as.vector(fit$pip), beta)
+  out$converged <- isTRUE(fit$converged)
+  out
 }
 
 
@@ -280,7 +291,7 @@
     run = .fs_run_spike_slab,
     families = c("gaussian", "binomial", "poisson"),
     route = "whitened",
-    output = "ranking",
+    output = "probability",
     backend = "BoomSpikeSlab",
     # 2000 draws, the first quarter discarded; a few tenths of a second
     tuning = list(rule = "median", niter = 2000L, burnin = 0.25,
@@ -293,7 +304,10 @@
 #'
 #' The first column of `beta` is the intercept and is dropped. Estimates
 #' are the posterior means of the remaining columns (zeros in the spike
-#' included).
+#' included). The default prior of the backend treats the intercept as one of
+#' the coefficients, so the fit moves with the origin of the columns; they
+#' are centred here, as is a Gaussian response, which leaves the coefficients
+#' on their original scale.
 #' @noRd
 #' @keywords internal
 .fs_run_spike_slab <- function(problem, tuning) {
@@ -310,6 +324,10 @@
     stop(call. = FALSE, "`level` must be a single number between 0 and 1.")
   }
   d <- .fs_wd2_frame(problem)
+  d[-1L] <- lapply(d[-1L], function(v) v - mean(v))
+  if (problem$family == "gaussian") {
+    d$y <- d$y - mean(d$y)
+  }
   seed <- sample.int(.Machine$integer.max, 1L)
   fit <- switch(problem$family,
     gaussian = BoomSpikeSlab::lm.spike(y ~ ., niter = niter, data = d,

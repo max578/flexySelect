@@ -45,12 +45,20 @@
 #' coefficients. With hidden nodes the best set can depend on the
 #' coefficients (their example 5, p.597). Otherwise,
 #' and whenever a selection node is in every fit, it is found by trying
-#' every valid set of at most `max_controls` controls. A regime whose
-#' estimand is not identified has no optimal set.
+#' every set of the observed controls, when there are at most
+#' `max_controls` of them. With more, the optimal set is not determined:
+#' `optimal` is `NA` on the valid sets and the attribute is `NULL`. A regime
+#' whose estimand is not identified has no optimal set.
+#'
+#' When the graph has no path from the treatment to the outcome, the effect
+#' is zero and the definition of \eqn{O(X, Y)} does not apply. The set is then
+#' the outcome's parents if they are observed and no descendant of the outcome
+#' is, which is \eqn{O(X, Y)} once an edge of coefficient 0 joins the
+#' treatment to the outcome. Otherwise it is found by the search.
 #'
 #' **Sets.** With `sets = NULL`, every subset of the observed controls when
 #' there are at most `max_controls` of them; otherwise the empty set, all
-#' controls, the adjustment sets dagitty returns and the optimal set.
+#' controls, the minimal adjustment sets of the regime and the optimal set.
 #'
 #' @param regime An `fs_regime`, or the name of a preset of [fs_regimes()].
 #' @param sets `NULL`, or a list of character vectors, each a set of
@@ -63,7 +71,8 @@
 #' @returns A data frame with one row per set: `set` (a label such as
 #'   `"{Z, W}"`), `controls` (a list column with the set), `size`,
 #'   `valid`, `optimal`, `slope`, `bias`, `avar`, and with `n` also `se`
-#'   and `rmse`. The attribute `"optimal"` holds the optimal set, or `NULL`.
+#'   and `rmse`. The attribute `"optimal"` holds the optimal set, or `NULL`
+#'   when there is none or it was not determined.
 #'
 #' @references
 #' Henckel, L., Perkovic, E., & Maathuis, M. H. (2022). Graphical criteria
@@ -94,6 +103,7 @@ fs_adjustment <- function(regime, sets = NULL, n = NULL, max_controls = 10L) {
 
   # The optimal valid set ------------------------------------------------------
   optimal <- .fs_adjustment_optimal(r, max_controls)
+  searched <- .fs_optimal_searched(r, max_controls)
 
   # The sets to cost -----------------------------------------------------------
   if (is.null(sets)) {
@@ -119,10 +129,10 @@ fs_adjustment <- function(regime, sets = NULL, n = NULL, max_controls = 10L) {
     }
     data.frame(
       set = .fs_set_label(s), size = length(s), valid = valid,
-      optimal = if (r$estimand == "total") {
-        !is.null(optimal) && setequal(s, optimal)
-      } else {
+      optimal = if (r$estimand != "total" || (valid && !searched)) {
         NA
+      } else {
+        !is.null(optimal) && setequal(s, optimal)
       },
       slope = slope, bias = slope - r$effect, avar = avar,
       stringsAsFactors = FALSE
@@ -216,11 +226,15 @@ fs_adjustment <- function(regime, sets = NULL, n = NULL, max_controls = 10L) {
 }
 
 
-#' Henckel's optimal set O(X, Y) read from the regime's edges
+#' Henckel's optimal set O(X, Y) read from the regime's edges, or NULL
 #'
 #' cn: nodes other than X on a causal path from X to Y; forb: the
 #' descendants of cn, and X; O = pa(cn) minus forb. Taken from the edge
-#' list so that an edge with coefficient 0 still counts.
+#' list so that an edge with coefficient 0 still counts. Without a causal
+#' path cn is empty and O is not defined. An edge X -> Y of coefficient 0
+#' then changes neither the covariance nor, when no descendant of Y is
+#' observed, the valid sets, and it makes cn = Y. NULL when a descendant of
+#' Y is observed.
 #' @noRd
 #' @keywords internal
 .fs_optimal_graph <- function(r) {
@@ -239,9 +253,37 @@ fs_adjustment <- function(regime, sets = NULL, n = NULL, max_controls = 10L) {
   }
   x <- r$treatment
   cn <- intersect(setdiff(reach(x, from, to), x), reach(r$outcome, to, from))
+  if (!length(cn)) {
+    if (any(setdiff(reach(r$outcome, from, to), r$outcome) %in% r$observed)) {
+      return(NULL)
+    }
+    cn <- r$outcome
+  }
   forb <- union(reach(cn, from, to), x)
   o <- setdiff(unique(from[to %in% cn]), forb)
   r$nodes[r$nodes %in% o]
+}
+
+
+#' The optimal set the graph alone gives, or NULL when a search is needed
+#' @noRd
+#' @keywords internal
+.fs_optimal_from_graph <- function(r) {
+  if (!is.null(r$select)) {
+    return(NULL)
+  }
+  o <- .fs_optimal_graph(r)
+  if (all(o %in% r$observed)) o else NULL
+}
+
+
+#' Whether the optimal set of a total effect can be determined: FALSE when
+#' the graph does not give it and the controls are too many to search
+#' @noRd
+#' @keywords internal
+.fs_optimal_searched <- function(r, max_controls) {
+  !r$identified || length(.fs_adjustment_controls(r)) <= max_controls ||
+    !is.null(.fs_optimal_from_graph(r))
 }
 
 
@@ -252,13 +294,11 @@ fs_adjustment <- function(regime, sets = NULL, n = NULL, max_controls = 10L) {
   if (r$estimand != "total" || !r$identified) {
     return(NULL)
   }
-  always <- r$select$node
-  if (is.null(always)) {
-    o <- .fs_optimal_graph(r)
-    if (all(o %in% r$observed)) {
-      return(o)
-    }
+  o <- .fs_optimal_from_graph(r)
+  if (!is.null(o)) {
+    return(o)
   }
+  always <- r$select$node
   controls <- .fs_adjustment_controls(r)
   if (length(controls) > max_controls) {
     return(NULL)

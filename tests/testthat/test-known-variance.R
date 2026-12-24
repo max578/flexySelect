@@ -687,8 +687,9 @@ test_that("the grouped ablation of a known-variance base scores the protected mo
                    ablation = TRUE)
   expect_true(sel$certificate$covariance$known_variance)
   # Dropping the only declared block leaves the protected model, so each
-  # trial's ablated loss is the root mean squared error of the GLS fit with
-  # V = diag(sigma^2 + v) + sigma_t^2 Z Z', written out above.
+  # trial's ablated loss is its contribution to the root mean squared error
+  # of the GLS fit with V = diag(sigma^2 + v) + sigma_t^2 Z Z', written out
+  # above: rmse + (mse_u - mse) / (2 rmse), with mse the mean over trials.
   cov <- sel$certificate$covariance
   labels <- vapply(cov$folds, function(r) r$fold, character(1L))
   hand <- NULL
@@ -696,7 +697,10 @@ test_that("the grouped ablation of a known-variance base scores the protected mo
     record <- cov$folds[[match(split$label, labels)]]
     hand <- rbind(hand, fbkv_gls_clusters(d, d$v, split, record, ~variety))
   }
-  hand_rmse <- stats::setNames(sqrt(hand$mse), hand$cluster)
+  rmse <- sqrt(mean(hand$mse))
+  hand_rmse <- stats::setNames(
+    rmse + (hand$mse - rmse^2) / (2 * rmse), hand$cluster
+  )
   units <- sel$ablation$units
   expect_setequal(units$unit, names(hand_rmse))
   expect_lt(fbkv_rel(units$loss_ablated, hand_rmse[units$unit]), 1.5e-8)

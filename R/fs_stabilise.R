@@ -20,9 +20,9 @@
 #' halves are drawn by whole groups instead, each holding `floor(G / 2)` of
 #' the `G` groups, and a relationship matrix is cut to the rows of the half.
 #'
-#' The wrapped method keeps the base method's families, route, backend and
-#' the random structures it carries, so [fs_select()] declines it where it
-#' would decline the base. Its tuning
+#' The wrapped method keeps the base method's families, route, backend,
+#' maturity and the random structures it carries and requires, so
+#' [fs_select()] declines it where it would decline the base. Its tuning
 #' is the base method's tuning together with `B` and `cutoff`, and tuning
 #' given to [fs_select()] reaches the base method on every half.
 #'
@@ -67,7 +67,7 @@ fs_stabilise <- function(method, B = 50L, cutoff = 0.75) {
       "parameter ", paste0("`", clash, "`", collapse = ", "), ", which the ",
       "stability wrapper also uses.")
   }
-  fs_method(
+  wrapped <- fs_method(
     id = paste0(base$id, "_cpss"),
     name = paste0("Complementary-pairs stability selection of: ", base$name),
     run = function(problem, tuning) .fs_run_cpss(base, problem, tuning),
@@ -76,8 +76,11 @@ fs_stabilise <- function(method, B = 50L, cutoff = 0.75) {
     output = "probability",
     backend = base$backend,
     tuning = c(base$tuning, list(B = B, cutoff = cutoff)),
-    carries = base$carries
+    carries = base$carries,
+    requires = base$requires,
+    maturity = base$maturity
   )
+  .fs_with_base(wrapped, base)
 }
 
 

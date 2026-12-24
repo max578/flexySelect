@@ -31,6 +31,11 @@
 #' given the role `design` with the action `keep` in masque, which null
 #' mode leaves as it is. The treatment is returned as the clone holds it.
 #'
+#' **Factor covariates.** Only numeric columns become predictors. With
+#' `covariates = NULL`, a covariate column of another type is left out and a
+#' message names it. To plant on factors as well, give the clone's table as a
+#' data frame to [fs_plant()], which expands them to indicator columns.
+#'
 #' @param clone A `masque` object made by `masque::mask()` with
 #'   `mode = "null"`.
 #' @param treatment Name of the treatment column, a single string.
@@ -141,7 +146,8 @@ fs_from_clone <- function(
 .check_fs_from_clone_clone <- function(clone) {
   if (!requireNamespace("masque", quietly = TRUE)) {
     stop(call. = FALSE, "fs_from_clone() reads a clone made by 'masque', ",
-      "which is not installed. Install it with install.packages(\"masque\").")
+      "which is not installed. Install it with install.packages(\"masque\", ",
+      "repos = c(\"https://max578.r-universe.dev\", getOption(\"repos\"))).")
   }
   if (!inherits(clone, "masque::masque")) {
     stop(call. = FALSE, "`clone` must be a masque object made by ",
@@ -209,7 +215,12 @@ fs_from_clone <- function(
   if (is.null(covariates)) {
     covariates <- setdiff(roles$col[roles$role == "covariate"],
       c(treatment, groups))
-    covariates <- covariates[numeric_col(covariates)]
+    is_num <- numeric_col(covariates)
+    if (any(!is_num)) {
+      message("fs_from_clone(): left out of the predictors, not numeric: ",
+        paste0("`", covariates[!is_num], "`", collapse = ", "), ".")
+    }
+    covariates <- covariates[is_num]
     if (!length(covariates)) {
       stop(call. = FALSE, "fs_from_clone(): the clone has no numeric ",
         "column with the role \"covariate\". Name the predictors in ",
@@ -231,7 +242,10 @@ fs_from_clone <- function(
   not_num <- covariates[!numeric_col(covariates)]
   if (length(not_num)) {
     stop(call. = FALSE, "fs_from_clone(): covariates must be numeric, and ",
-      paste0("`", not_num, "`", collapse = ", "), " is not.")
+      paste0("`", not_num, "`", collapse = ", "), " is not. Leave it out, ",
+      "or give the clone's table, as.data.frame(masque::synthetic(clone)), ",
+      "to fs_plant() as `x`: it expands a factor to indicator columns and ",
+      "needs rows without missing values.")
   }
   covariates
 }

@@ -34,6 +34,11 @@ wd2_spike <- function(problem, niter = 2000L, burnin = 0.25, seed = 7L) {
   set.seed(seed)
   s <- sample.int(.Machine$integer.max, 1L)
   d <- wd2_frame(problem)
+  # centred columns, and a centred Gaussian response
+  d[-1L] <- lapply(d[-1L], function(v) v - mean(v))
+  if (problem$family == "gaussian") {
+    d$y <- d$y - mean(d$y)
+  }
   fit <- switch(problem$family,
     gaussian = BoomSpikeSlab::lm.spike(y ~ ., niter = niter, data = d,
       seed = s, ping = -1),
@@ -43,6 +48,11 @@ wd2_spike <- function(problem, niter = 2000L, burnin = 0.25, seed = 7L) {
       seed = s, nthreads = 1L, ping = -1))
   draws <- fit$beta[seq.int(floor(burnin * niter) + 1L, niter), -1L]
   list(draws = draws, pip = colMeans(draws != 0), beta = colMeans(draws))
+}
+
+# What rule "savs" divides the coefficients by
+wd2_y_scale <- function(problem) {
+  if (problem$family == "gaussian") sd(problem$y) else 1
 }
 
 wd2_sim <- function(family = "gaussian", n = 200L, p = 10L, seed = 3L) {
@@ -62,7 +72,8 @@ test_that("bas_mpm matches a direct BAS call under one seed, for every rule", {
       expect_identical(res$status, "selected", label = lab)
       expect_identical(res$selected,
         .fs_posterior_set(rule, pip = ref$pip, beta = ref$beta,
-          x = sim$problem$x, q = 0.1), label = lab)
+          x = sim$problem$x, q = 0.1,
+          y_scale = wd2_y_scale(sim$problem)), label = lab)
       expect_equal(unname(res$estimates), unname(ref$beta), label = lab)
       expect_equal(unname(res$scores), unname(ref$pip), label = lab)
       expect_identical(res$score_type, "probability", label = lab)
@@ -81,14 +92,15 @@ test_that("bas_mpm tuning is checked and credible intervals are refused", {
   expect_error(fs_select(sim$problem, m, q = 1.5), "`q`")
 })
 
-test_that("ss_lasso matches a direct SSLASSO call on standardised columns", {
+test_that("ss_lasso matches a direct SSLASSO call on standardised data", {
   skip_if_not_installed("SSLASSO")
   sim <- wd2_sim()
   x <- sim$problem$x
   sc <- sqrt(colMeans(sweep(x, 2L, colMeans(x))^2))
-  fit <- SSLASSO::SSLASSO(sweep(x, 2L, sc, "/"), sim$problem$y,
+  sy <- sd(sim$problem$y)
+  fit <- SSLASSO::SSLASSO(sweep(x, 2L, sc, "/"), sim$problem$y / sy,
     variance = "unknown")
-  beta <- fit$beta[, ncol(fit$beta)] / sc
+  beta <- fit$beta[, ncol(fit$beta)] * sy / sc
   res <- fs_select(sim$problem, .fs_method_ss_lasso(), seed = 7L)
   expect_identical(res$status, "selected")
   expect_identical(res$selected, unname(which(beta != 0)))
@@ -98,7 +110,7 @@ test_that("ss_lasso matches a direct SSLASSO call on standardised columns", {
   expect_identical(res$score_type, "ranking")
   sv <- fs_select(sim$problem, .fs_method_ss_lasso(), rule = "savs")
   expect_identical(sv$selected,
-    .fs_posterior_set("savs", beta = unname(beta), x = x))
+    .fs_posterior_set("savs", beta = unname(beta), x = x, y_scale = sy))
 })
 
 test_that("ss_lasso estimates are on the original scale of x", {
@@ -133,7 +145,8 @@ test_that("susie matches a direct susieR call, for every rule", {
     expect_identical(res$status, "selected", label = rule)
     expect_identical(res$selected,
       .fs_posterior_set(rule, pip = ref$pip, beta = ref$beta,
-        x = sim$problem$x, q = 0.1), label = rule)
+        x = sim$problem$x, q = 0.1, y_scale = sd(sim$problem$y)),
+      label = rule)
     expect_equal(unname(res$estimates), unname(ref$beta), label = rule)
     expect_equal(unname(res$scores), unname(ref$pip), label = rule)
   }
@@ -164,7 +177,8 @@ test_that("spike_slab matches direct BoomSpikeSlab calls, for every rule", {
       expect_identical(res$status, "selected", label = lab)
       expect_identical(res$selected,
         .fs_posterior_set(rule, pip = ref$pip, draws = ref$draws,
-          beta = ref$beta, x = sim$problem$x, level = 0.95, q = 0.1),
+          beta = ref$beta, x = sim$problem$x, level = 0.95, q = 0.1,
+          y_scale = wd2_y_scale(sim$problem)),
         label = lab)
       expect_equal(unname(res$estimates), unname(ref$beta), label = lab)
       expect_equal(unname(res$scores), unname(ref$pip), label = lab)

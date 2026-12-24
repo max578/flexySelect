@@ -27,7 +27,9 @@ run's own.}
 \value{
 A data frame with one row per fold and path point: \code{fold},
 \code{lambda_index}, \code{s}, \code{lambda} (the canonical lambda), \code{n_support} and
-\code{support}, the selected candidate columns sorted and joined by \code{";"}.
+\code{support}, the selected candidate columns sorted and joined by \code{";"}. A column whose own
+name holds a semicolon, such as one factor level, cannot be split back
+from it.
 Attribute \code{alpha} holds the alpha solved at.
 }
 \description{

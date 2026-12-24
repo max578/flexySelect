@@ -1,7 +1,5 @@
 # The decision layer --- projection predictive selection, and its gate
 #
-# Contract: SPEC_bayesian_selection_v5_2026-09-12.md sections 6.1 and 6.3.
-#
 # Two things live here and they are deliberately separate.
 #
 # The STRUCTURE GATE answers, before any search runs, whether the
@@ -9,7 +7,8 @@
 # come from runs: `get_refmodel()` accepted a grouped random intercept and
 # a validated grouped k-fold search ran on it (probes C1-C3); it refused a
 # known-covariance carrier (probe C5) and a non-linear partition (probe
-# C6). Every row that has NOT been executed refuses exactly as a row that
+# C6). The probe numbers stay in these comments: the reasons are printed, so
+# they say what was checked. Every row that has NOT been executed refuses exactly as a row that
 # was executed and came back red. Unrun is not a permission, and turning a
 # row green means writing a test that runs it.
 #
@@ -37,20 +36,18 @@
     list(
       verdict = "unrun",
       reason = paste0(
-        "no gate has been executed for ", what, " under projection, and an ",
-        "unrun cell refuses"
+        "projection has not been checked for ", what, ", so it is refused"
       )
     )
   }
   switch(
     type,
     simple = supported(paste0(
-      "grouped random intercept: get_refmodel() accepted it and a ",
-      "validated grouped k-fold search ran (probes C1-C3)"
+      "grouped random intercept: projpred accepts it, and a search ",
+      "cross-validated over whole groups has been run on one"
     )),
     simple_slope_cor = supported(paste0(
-      "grouped random slope: get_refmodel() accepted the grouped-term ",
-      "construct (probes C1-C3)"
+      "grouped random slope: projpred accepts a model that carries one"
     )),
     # Executed, and it corrects the row the contract carried. projpred
     # 2.10.0 refuses the `||` spelling outright -- "Unexpected number of
@@ -66,12 +63,12 @@
     vm = refused(paste0(
       "a known-covariance carrier lowers to (1 | gr(g, cov = K)), and ",
       "projpred refuses a function call on the right-hand side of a ",
-      "group-term `|` (probe C5)"
+      "group-term `|`"
     )),
     ped = refused(paste0(
       "a pedigree carrier lowers to (1 | gr(g, cov = A)), and projpred ",
       "refuses a function call on the right-hand side of a group-term ",
-      "`|` (probe C5)"
+      "`|`"
     )),
     us = unrun("a us() translation"),
     us_gxe = unrun("a us() translation"),
@@ -100,8 +97,8 @@
   list(
     verdict = "unrun",
     reason = paste0(
-      "no gate has been executed for the residual structure `", type,
-      "` under projection, and an unrun cell refuses"
+      "projection has not been checked for the residual structure `", type,
+      "`, so it is refused"
     )
   )
 }
@@ -184,7 +181,7 @@
         "non-linear parameter partition",
         list(
           verdict = "refused",
-          reason = "projpred does not support non-linear models (probe C6)"
+          reason = "projpred does not support non-linear models"
         )
       )
     }
@@ -200,7 +197,7 @@
             verdict = "refused",
             reason = paste0(
               "projpred refuses a function call on the right-hand side of ",
-              "a group-term `|` (probe C5)"
+              "a group-term `|`"
             )
           )
         } else if (grepl("||", label, fixed = TRUE)) {
@@ -209,8 +206,8 @@
           list(
             verdict = "supported",
             reason = paste0(
-              "grouped random term: get_refmodel() accepted it and a ",
-              "validated grouped k-fold search ran (probes C1-C3)"
+              "grouped random term: projpred accepts it, and a search ",
+              "cross-validated over whole groups has been run on one"
             )
           )
         }
@@ -257,7 +254,7 @@
     "population-level effects",
     list(
       verdict = "supported",
-      reason = "the fixed part is what the search selects over (probe C2)"
+      reason = "the fixed part is what the search selects over"
     )
   )
   # An offset reaches the brms reference model, and whether projpred carries
@@ -270,8 +267,7 @@
       list(
         verdict = "unrun",
         reason = paste0(
-          "no gate has been executed for an offset under projection, and ",
-          "an unrun cell refuses"
+          "projection has not been checked for an offset, so it is refused"
         )
       )
     )
@@ -370,8 +366,8 @@
       "metric = \"", metric, "\" was asked for",
       if (identical(requested_method, "auto")) {
         paste0(
-          " with method = \"auto\", which resolves to the projection on this ",
-          "model's green structure gate"
+          " with method = \"auto\", which resolves to the projection because ",
+          "it supports this model's structure"
         )
       } else {
         ""
@@ -418,15 +414,7 @@
     )
   }
   repeats <- unique(vapply(folds, function(s) s$repeat_id, integer(1L)))
-  if (length(repeats) > 1L) {
-    stop(
-      ".fb_sel_project(): projpred's k-fold cross-validation takes one ",
-      "partition, and this resampling scheme carries ", length(repeats),
-      " repeats. Pass a single-repeat scheme, or score the repeats ",
-      "separately.",
-      call. = FALSE
-    )
-  }
+  .fb_sel_require_single_partition(length(repeats))
   n <- attr(folds, "n_rows")
   out <- integer(n)
   for (i in seq_along(folds)) {
@@ -442,6 +430,55 @@
   attr(out, "unit_key") <- attr(folds, "unit_key")
   attr(out, "unit") <- attr(folds, "unit")
   out
+}
+
+
+#' Refuse a repeated partition for the projection
+#'
+#' @param repeats The number of repeats of the resampling scheme.
+#' @return `TRUE`, invisibly, or a `projection_structure_unsupported`
+#'   refusal.
+#' @noRd
+#' @keywords internal
+.fb_sel_require_single_partition <- function(repeats) {
+  if (is.null(repeats) || repeats <= 1L) {
+    return(invisible(TRUE))
+  }
+  stop(.fb_refusal_condition(
+    reason_code = "projection_structure_unsupported",
+    message = paste0(
+      "fb_select(): the projection's cross-validation takes one partition of ",
+      "the rows, and this resampling scheme carries ", repeats, " repeats. ",
+      "Use fb_resamples(repeats = 1), or decision = fb_decision(method = ",
+      "\"full\") or \"posterior_threshold\", which read the reference ",
+      "posterior directly."
+    ),
+    feature = "repeated_folds",
+    repeats = repeats
+  ))
+}
+
+
+# .fb_sel_require_observed_response() --- the provider pairs the reference
+# model's rows, which are the observed ones, with folds over every row of the
+# data, and stops after the reference model has been sampled.
+.fb_sel_require_observed_response <- function(base) {
+  y <- base$data[[base$fb$response]]
+  if (is.null(y) || !anyNA(y)) {
+    return(invisible(TRUE))
+  }
+  stop(.fb_refusal_condition(
+    reason_code = "projection_structure_unsupported",
+    message = paste0(
+      "fb_select(): the projection needs a response on every row, and ",
+      sum(is.na(y)), " row(s) of the base's data have none. Leave those rows ",
+      "out and refit the base, or use decision = fb_decision(method = ",
+      "\"full\") or \"posterior_threshold\", which leave them out of fitting ",
+      "and scoring."
+    ),
+    feature = "missing_response",
+    rows = which(is.na(y))
+  ))
 }
 
 
@@ -667,11 +704,13 @@
 # answer whatever its elpd.
 .fb_sel_decide <- function(unit_elpd, spec, floor_size = 0L) {
   tab <- unit_elpd$table
-  admissible <- tab$size >= floor_size
-  if (!any(admissible)) {
-    admissible <- rep(TRUE, nrow(tab))
+  idx <- which(tab$size >= floor_size)
+  if (length(idx) == 0L) {
+    stop(
+      ".fb_sel_decide(): no scored submodel holds the forced terms.",
+      call. = FALSE
+    )
   }
-  idx <- which(admissible)
   best <- idx[which.max(tab$elpd[idx])]
 
   if (identical(spec$rule, "min")) {
@@ -729,6 +768,55 @@
   }
   block <- paste(forced, collapse = " + ")
   c(block, paste0(block, " + ", free))
+}
+
+# How many terms projpred counts in each label. A group term counts its group
+# intercept and every slope, so `(x | g)` is two; anything else is one. The
+# search stops at `nterms_max` on this count, forced terms included.
+.fb_sel_search_term_count <- function(labels) {
+  vapply(
+    as.character(labels),
+    function(label) {
+      if (!grepl("|", label, fixed = TRUE)) {
+        return(1L)
+      }
+      inside <- sub("^\\(", "", sub("\\s*\\|.*$", "", label))
+      slopes <- attr(
+        stats::terms(stats::as.formula(paste("~", inside))), "term.labels"
+      )
+      1L + length(slopes)
+    },
+    integer(1L),
+    USE.NAMES = FALSE
+  )
+}
+
+
+#' Refuse a search size that leaves no room for a candidate
+#'
+#' @param nterms_max The size limit of the decision, or `NULL`.
+#' @param forced The protected and random terms forced into every submodel.
+#' @return `TRUE`, invisibly, or a `selection_decision_invalid` refusal.
+#' @noRd
+#' @keywords internal
+.fb_sel_require_nterms_max <- function(nterms_max, forced) {
+  n_forced <- sum(.fb_sel_search_term_count(forced))
+  if (is.null(nterms_max) || nterms_max > n_forced) {
+    return(invisible(TRUE))
+  }
+  stop(.fb_refusal_condition(
+    reason_code = "selection_decision_invalid",
+    message = paste0(
+      "fb_select(): `nterms_max = ", nterms_max, "` leaves the projection no ",
+      "candidate to search. It counts the terms forced into every submodel, ",
+      "and this model forces ", n_forced, ": ",
+      paste(forced, collapse = ", "),
+      " (a random slope counts as two). Use at least ", n_forced + 1L,
+      ", or NULL for every eligible term."
+    ),
+    nterms_max = nterms_max,
+    n_forced = n_forced
+  ))
 }
 
 # .fb_sel_chosen_terms() --- the terms of the first `size` ranking entries.
@@ -859,7 +947,9 @@
   forced <- intersect(all_terms, forced)
   free <- setdiff(all_terms, forced)
   search_terms <- .fb_sel_search_terms(forced, free)
-  nterms_max <- spec$nterms_max %||% (length(forced) + length(free))
+  .fb_sel_require_nterms_max(spec$nterms_max, forced)
+  nterms_max <- spec$nterms_max %||%
+    sum(.fb_sel_search_term_count(c(forced, free)))
 
   t0 <- proc.time()
   # The seed goes to projpred AND around the whole call, and the reference
@@ -869,13 +959,17 @@
   # by up to a tenth of a nat. Measured, not assumed: with the construction
   # moved inside, three successive runs return the same table to the last
   # digit.
+  #
+  # The caller's folds reach projpred through `cvfits`, the fold-wise refits
+  # `run_cvfun()` makes on them. `cv_varsel()` has no `folds` argument: one
+  # given there is absorbed by its `...` and the rows are split at random.
   vs <- .fb_sel_with_seed(seed, {
     refmodel <- projpred::get_refmodel(brmsfit)
+    cvfits <- projpred::run_cvfun(refmodel, folds = as.integer(fold_vector))
     projpred::cv_varsel(
       refmodel,
       cv_method = "kfold",
-      K = max(fold_vector),
-      folds = fold_vector,
+      cvfits = cvfits,
       method = spec$search,
       nterms_max = nterms_max,
       validate_search = spec$validate_search,
@@ -922,6 +1016,9 @@
     rank_stability = stability,
     elpd_by_size = unit_elpd$table,
     chosen_size = chosen$size,
+    # The size counts search steps, the forced block being one of them, so
+    # the candidates among the chosen terms are counted beside it.
+    chosen_candidates = length(setdiff(chosen_terms, forced)),
     chosen_terms = chosen_terms,
     # The search ranks and chooses FORMULA TERMS, so a consumer matching the
     # chosen set against a design matches on the term, never on the column.

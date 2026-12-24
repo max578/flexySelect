@@ -145,9 +145,17 @@
   # The path and the chosen fit -----------------------------------------------
   lambda <- cbind(exp(seq(log(rng[[1L]]), log(rng[[2L]]),
     length.out = n_lambda)), 0)
-  fit <- rpql::rpqlseq(y = y, X = xmat, Z = list(zmat), id = list(g),
-    family = fam, lambda = lambda, pen.type = "adl",
-    pen.weights = start$pen.weights, start = start)
+  # rpqlseq() sends one message "Onto k" per lambda; any other passes
+  fit <- withCallingHandlers(
+    rpql::rpqlseq(y = y, X = xmat, Z = list(zmat), id = list(g),
+      family = fam, lambda = lambda, pen.type = "adl",
+      pen.weights = start$pen.weights, start = start),
+    message = function(m) {
+      if (grepl("^Onto [0-9]+", conditionMessage(m))) {
+        invokeRestart("muffleMessage")
+      }
+    }
+  )
   best <- fit$best.fits[[ics[[ic]]]]
 
   # Fixed effects only: drop the intercept column, undo the standardising -----

@@ -287,7 +287,7 @@ test_that("the certificate records the covariance, the estimand and the unit", {
   # that had not happened. It now cannot: the field is whatever the
   # substrates carry, and a run whose folds disagreed reports both.
   expect_identical(cert$covariance$estimand, "reml_plugin_covariance")
-  expect_identical(cert$covariance$builder, "block_cholesky")
+  expect_identical(cert$covariance$builder, "dense_cholesky")
   expect_identical(cert$workflow, "unpenalized_benchmark")
   expect_identical(cert$provider, "gls_reml_plugin")
   expect_identical(cert$resampling$prediction, "new_cluster")
@@ -324,7 +324,7 @@ test_that("print states the estimand rather than only the number", {
   )
   out <- paste(utils::capture.output(print(sel)), collapse = "\n")
   expect_match(out, "reml_plugin_covariance", fixed = TRUE)
-  expect_match(out, "block_cholesky", fixed = TRUE)
+  expect_match(out, "dense_cholesky", fixed = TRUE)
   expect_match(out, "new_cluster", fixed = TRUE)
   expect_match(out, "independent", fixed = TRUE)
   # And it never calls this route Bayesian.

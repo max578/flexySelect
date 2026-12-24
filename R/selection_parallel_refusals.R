@@ -35,9 +35,8 @@
       "fb_select(): the forked worker running fold %s ended without ",
       "returning a result and left no error."
     ),
-    registered_in_adr = "PLAN_green_0.12.1_to_0.15.0_2026-09-16 section 6 (P4)",
     plan_field = "selection_plan",
-    since_version = "0.13.0"
+    since_version = "0.2.0"
   )
 
   invisible(NULL)

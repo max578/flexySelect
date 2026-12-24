@@ -56,6 +56,10 @@ of the original response, because whitening and projecting out the
 intercept leave the coefficients of the candidate columns unchanged. They
 are one-step estimates from the null fit, and for strong effects they lie
 well short of the maximum-likelihood values.
+
+The result's \code{converged} is \code{FALSE} when the null fit did not converge,
+because the working response is then taken round a fit that is not a
+maximum; otherwise it is what the wrapped method reports.
 }
 \examples{
 \donttest{

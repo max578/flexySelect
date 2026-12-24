@@ -1,0 +1,77 @@
+template:
+  bootstrap: 5
+
+reference:
+- title: Select predictors
+  desc: State a selection problem and run a method on it.
+  contents:
+  - fs_problem
+  - fs_select
+  - fs_methods
+  - fs_method
+- title: Build on a method
+  desc: Repeat a method on subsamples, choose where its path stops, or carry it to another response.
+  contents:
+  - fs_stabilise
+  - fs_stability
+  - fs_nested
+  - fs_lift
+- title: Data with a known truth
+  desc: Simulate data, or plant effects into your own.
+  contents:
+  - fs_planting
+  - fs_design
+  - fs_implant
+  - fs_plant
+  - fs_from_clone
+  - summary.fs_sim
+- title: Score selections
+  desc: Compare selections with the truth, and simulated data with real data.
+  contents:
+  - fs_score
+  - fs_benchmark
+  - fs_ademp
+  - fs_accept
+  - fs_transfer
+- title: Simulation studies
+  desc: Cross settings, write the plan of a study and run it.
+  contents:
+  - fs_grid
+  - fs_study
+  - fs_run
+- title: Causal graphs and treatment effects
+  desc: Build a model from a causal graph, compare sets of controls and estimate a planted effect.
+  contents:
+  - fs_regime
+  - fs_regimes
+  - fs_adjustment
+  - fs_effect
+  - fs_effect_ademp
+- title: Fixed effects of a mixed model
+  desc: Choose candidate fixed effects of a model fitted with 'flexyBayes'.
+  contents:
+  - fb_select
+  - fb_penalty
+  - fb_resamples
+  - fb_decision
+  - tidy.fb_select
+  - glance.fb_select
+  - augment.fb_select
+  - plot.fb_select
+- title: Fold data of a mixed-model selection
+  desc: Read the data of each fold, solve the path again or refit a set of columns.
+  contents:
+  - fb_select_fold_data
+  - fb_select_path
+  - fb_select_refit
+- title: Reproducibility record
+  contents:
+  - as_orchestra_manifest.fs_result
+
+articles:
+- title: Worked examples
+  navbar: ~
+  contents:
+  - flexySelect-planted-truth
+  - flexySelect-causal
+  - flexySelect-selection

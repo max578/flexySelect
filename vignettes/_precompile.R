@@ -1,43 +1,23 @@
 # vignettes/_precompile.R
 #
-# Precompile every `flexyBayes-*.Rmd.orig` into its sibling
-# `flexyBayes-*.Rmd` so that `R CMD build` and `R CMD check` render
-# the static (already-evaluated) `.Rmd` in seconds rather than
-# re-running the live MCMC chunks every time.
+# Knit each `vignettes/*.Rmd.orig` into the `.Rmd` of the same name. The
+# `.Rmd` holds the output, so building and checking the package run none of
+# its code. flexySelect-selection.Rmd is made this way, because its models
+# take minutes to fit and need Stan and INLA.
 #
-# Run interactively whenever a `.Rmd.orig` source is touched:
+# Run from the package root after a change to a `.Rmd.orig`:
 #
-#   Rscript vignettes/_precompile.R                # all .Rmd.orig
-#   Rscript vignettes/_precompile.R --only 05,08   # selective
+#   Rscript vignettes/_precompile.R                    # every .Rmd.orig
+#   Rscript vignettes/_precompile.R --only selection   # those whose name matches
 #
-# The `--only` flag accepts a comma-separated list of vignette
-# basenames or basename suffixes. `--only 08` matches
-# `flexyBayes-08-downstream-analysis.Rmd.orig`; `--only 05,08`
-# precompiles both. Added 2026-05-26 (v0.3.8 Phase C) for the
-# selective-refresh workflow ratified by v038-plan-2026-05-25
-# §12.3 -- avoids paying the full 12-vignette MCMC cost when only
-# a subset needs refreshing.
+# `--only` takes a comma-separated list of parts of file names.
 #
-# Pre-requisites (the precompile is a one-time payment that must
-# succeed in your interactive session, not in CI):
+# It needs flexySelect installed from the current source, and flexyBayes,
+# brms, cmdstanr with CmdStan, projpred and INLA.
 #
-# - flexyBayes installed at the version matching DESCRIPTION
-#   (`devtools::install()` or `R CMD INSTALL` of a recent tarball).
-# - INLA installed (Additional_repositories binary path).
-#
-# Outputs:
-#
-# - `vignettes/<name>.Rmd` — static, ships in the package tarball.
-# - `vignettes/<name>-figs/*.png` — figures, ship alongside the
-#   static `.Rmd`. Per-vignette directory keeps figure namespaces
-#   separate.
-#
-# `.Rbuildignore` excludes:
-#
-# - `^vignettes/_precompile\.R$` — this driver.
-# - `^vignettes/.*\.Rmd\.orig$` — the live-MCMC sources.
-#
-# Audit recipe 09 (`/rpkg`).
+# It writes `vignettes/<name>.Rmd` and the figures in
+# `vignettes/<name>-figs/`. Both ship with the package. This script and the
+# `.Rmd.orig` files are listed in `.Rbuildignore`.
 
 vignettes_dir <- if (basename(getwd()) == "vignettes") {
   getwd()
@@ -65,22 +45,12 @@ if (length(orig_files) == 0L) {
   )
 }
 
-# Selective filter: --only <comma-list> restricts the precompile
-# set to vignettes whose basename (without .Rmd.orig) contains any
-# of the comma-separated tokens. Substring match -- "08" matches
-# "flexyBayes-08-downstream-analysis"; "downstream" matches the
-# same vignette. Tokens that match no vignette raise; the empty
-# filter (no --only flag) keeps the full set.
+# --only <comma-list> keeps the vignettes whose name contains any of the
+# parts given. A part that matches no vignette is an error.
 .cli_args <- commandArgs(trailingOnly = TRUE)
 
-# The knit runs against the INSTALLED flexyBayes, not this tree. A bake
-# after source edits without a reinstall ships stale output that reads
-# as fresh -- it happened twice in the v0.9.1 documentation pass (the
-# tree had moved, the installed build had not, and only a diff caught
-# it). The build stamp of the installed package is printed here so the
-# operator can refuse a stale bake; reinstall from a tarball built OFF
-# the working tree (never from a cloud-synced source directory) before
-# any bake that follows a source change.
+# The vignettes are knitted with the installed flexySelect, not this source
+# tree. Its build stamp is printed so that an old installation is noticed.
 .installed_stamp <- utils::packageDescription("flexySelect")[["Packaged"]]
 cat(sprintf(
   paste0(
@@ -144,31 +114,14 @@ cat(sprintf(
 
 # Chunk errors are failures, not output.
 #
-# `knitr::knit()` defaults to `error = TRUE`, which renders an error into
-# the document and carries on. The v0.9.1 documentation pass reported
-# "10 OK, 0 FAILED" on a batch in which one chunk had printed
-# `Error in round(): non-numeric argument to mathematical function` into
-# the page, and the only thing that caught it was reading the diff. An
-# undeclared error now aborts that vignette's knit and reaches the
-# FAILED path below. A chunk that declares `error = TRUE` in its own
-# header still renders its error, which is what the refusal pages want.
+# `knitr::knit()` prints an error into the document and carries on by
+# default. Here an error stops the knit of that vignette, unless its chunk
+# declares `error = TRUE`.
 knitr::opts_chunk$set(error = FALSE)
 
-# .chunk_error_lines() --- error output the knit put in the page.
-#
-# The backstop to the option above, for the shapes it cannot reach: a
-# chunk that declares `error = TRUE` and errors somewhere its author did
-# not intend. Two things are not errors and are excluded:
-#
-#   * a line that appears verbatim in the .Rmd.orig -- prose passes
-#     through the knit unchanged, and two shipped pages write a `#>
-#     Error:` line by hand inside a plain fenced block to show a refusal
-#     without paying for the fit that raises it;
-#   * every hit in a source that declares `error = TRUE` on a chunk of
-#     its own, because that page's subject is the refusals themselves.
-#
-# The exclusions are deliberately coarse. This is the second gate, and
-# the first one is the option above.
+# .chunk_error_lines(): lines of the knitted page that show an error. Lines
+# already in the `.Rmd.orig` are left out, and so is every line of a source
+# with a chunk that declares `error = TRUE`.
 .chunk_error_lines <- function(baked, source_file) {
   if (!file.exists(baked)) {
     return(character())
@@ -238,8 +191,7 @@ for (f in basename(orig_files)) {
   }
 
   n_ok <- n_ok + 1L
-  # Fix the units: difftime picks its own (secs / mins / hours), so a
-  # bare as.numeric() reported a 1.3-minute knit as "1.3 s".
+  # difftime() chooses its own units, so they are set here.
   cat(sprintf(
     "[precompile] OK %s (%.1f s)\n",
     out,

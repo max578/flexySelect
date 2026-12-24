@@ -21,9 +21,11 @@ fs_score(
 \arguments{
 \item{sim}{An \code{fs_sim} from \code{\link[=fs_design]{fs_design()}}, or a list of them.}
 
-\item{selected}{The selected columns of one simulation, as indices, names
-or a logical vector over the columns. A list of these when \code{sim} is a
-list.}
+\item{selected}{The selected columns of one simulation, as indices, names,
+a logical vector over the columns, or the result of \code{\link[=fs_select]{fs_select()}}. A
+list of these when \code{sim} is a list. A result that declined or failed
+holds no selection and is refused. Its element \code{selected} is empty, and
+given alone it is scored as an empty selection.}
 
 \item{scores}{Optional numeric score per column, larger meaning more
 likely to be true. A list when \code{sim} is a list.}
@@ -76,12 +78,26 @@ rests on that forgiveness. When \code{truth_def} is \code{NULL}, \code{"exact"} 
 with \code{"correlation"} added when the design's predictors are correlated.
 
 Columns of a weak tail (see \code{\link[=fs_design]{fs_design()}}) are left out of every count:
-selecting one is neither a true nor a false positive.
+selecting one is neither a true nor a false positive. A weak tail covers
+every column after the support, so no column is left that could be a false
+positive, and \code{fdp}, \code{precision}, \code{f1} and \code{mcc} are missing. The original
+columns in the mode \code{"decoys"} of \code{\link[=fs_implant]{fs_implant()}} are left out in the same
+way, so there \code{n_selected} and \code{fp} both count the decoys selected, \code{fdp}
+is 1 when any decoy is selected and 0 otherwise, and its mean over
+replicates is the probability of selecting at least one decoy.
+
+\strong{Interacting pairs.} Under \code{heredity = "none"} both members of a pair,
+and under \code{"weak"} one of them, are outside the support although the
+outcome depends on them through the pair's term. The support holds main
+effects only, so selecting such a member counts as a false positive in
+\code{fp}, \code{fdp} and \code{precision}. \code{member_tpr} and \code{pair_tpr} give the credit
+for finding a pair.
 
 \strong{A hidden confounder.} When \code{\link[=fs_implant]{fs_implant()}} planted a confounder U, its
 proxies are columns with no effect of their own that are associated
 with the outcome through U. \code{proxy_rule} states how a selected proxy
-counts: under \code{"causal"} it is a false positive; under \code{"predictive"} U
+counts: under \code{"causal"} it is a false positive, whatever its correlation
+with a true predictor; under \code{"predictive"} U
 is one more true predictor, found when any proxy is selected, and every
 selected proxy is a true positive; under \code{"excluded"} the proxies are
 left out of every count, as a weak tail is. The table then has one row
@@ -93,9 +109,13 @@ confounder in any simulation, neither column appears.
 
 \strong{Metrics.} The counts are \code{n_selected}, \code{tp}, \code{fp} and \code{fn} (true
 predictors not found). The rates are \code{tpr}, \code{fdp}, \code{precision} (missing
-when nothing is selected) and \code{f1}. The Matthews correlation \code{mcc} is
+when nothing is selected) and \code{f1}. When nothing is selected although
+true predictors exist, \code{f1} is 0. Without a true predictor \code{tpr} and \code{f1}
+are missing. The Matthews correlation \code{mcc} is
 given under \code{"exact"} only, since the other definitions do not partition
-the columns. With \code{scores}, the
+the columns. It is 0 when nothing or everything is selected, the limit of
+its formula there, and missing when the columns scored are all true
+or all false. With \code{scores}, the
 average precision \code{auprc} of the ranking against the exact support, and
 with \code{score_type = "probability"} the Brier score \code{brier}. With
 \code{estimates}, \code{l2_error}, the squared distance to the true main effects on
@@ -107,7 +127,8 @@ interacting pairs in the truth,
 selected. With \code{pairs} as well, \code{pair_tpr} and \code{pair_fdp} score the
 selected pairs.
 \code{auprc}, \code{brier} and \code{l2_error} do not depend on \code{truth_def} and are
-reported under \code{"exact"} only.
+reported under \code{"exact"} only. They do not depend on \code{proxy_rule} either:
+a proxy counts as a column that is not true.
 
 \strong{By causal role.} With \code{by = "role"}, each simulation must be drawn
 from a regime (see \code{\link[=fs_regime]{fs_regime()}} and \code{\link[=fs_plant]{fs_plant()}}), and the selection is
@@ -123,7 +144,8 @@ mediator depends on the outcome given the others. The cost of each
 replicate's choice is exact: \code{bias} is the population bias of the
 treatment's coefficient when the selected set is adjusted for, and
 \code{var_ratio} its asymptotic variance over that of the optimal valid set
-(see \code{\link[=fs_adjustment]{fs_adjustment()}}), \code{NA} when the regime has none. A selected
+(see \code{\link[=fs_adjustment]{fs_adjustment()}}), \code{NA} when the regime has none or its more than
+ten controls keep it from being determined. A selected
 instrument shows as a \code{var_ratio} above 1 with no bias when every
 confounder is observed, and as bias when one is hidden. The result is an
 \code{fs_role_score}: \code{table} holds one row per replicate, label set and role,

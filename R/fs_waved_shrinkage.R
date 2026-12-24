@@ -38,11 +38,16 @@
 #
 # BGLR: the help lists a Gaussian response (and an ordinal probit one,
 # which has no log-odds coefficient), so only "gaussian" is declared.
-# ETA[[1]]$b holds the posterior means on the scale of the columns,
-# ETA[[1]]$d the posterior means of the inclusion indicators (the
+# ETA[[1]]$d holds the posterior means of the inclusion indicators (the
 # posterior inclusion probabilities), and saveEffects = TRUE writes the
 # post-burn-in draws of the coefficients, read back with readBinMat(), so
-# all four rules are available. BGLR writes its files to saveAt; they go
+# all four rules are available. A draw is zero when its column is excluded,
+# and the estimates are the means of these draws; ETA[[1]]$b averages the
+# slab value even where the column is excluded, so it is not used. BGLR
+# gives every column the same prior and updates the intercept apart from the
+# coefficients, so the fit depends on the origin and the relative units of
+# the columns: they are centred and scaled to unit variance here (divisor
+# n), and estimates and draws are mapped back to the scale of x. BGLR writes its files to saveAt; they go
 # to a temporary directory that is removed on exit.
 
 #' The horseshoe method (bayesreg)
@@ -52,7 +57,7 @@
   fs_method(
     id = "horseshoe",
     name = "Horseshoe prior",
-    run = .fs_run_horseshoe,
+    run = .fs_on_varying(.fs_run_horseshoe),
     families = c("gaussian", "binomial", "poisson"),
     route = "whitened",
     output = "ranking",
@@ -72,7 +77,7 @@
   fs_method(
     id = "horseshoe_plus",
     name = "Horseshoe+ prior",
-    run = .fs_run_horseshoe_plus,
+    run = .fs_on_varying(.fs_run_horseshoe_plus),
     families = c("gaussian", "binomial", "poisson"),
     route = "whitened",
     output = "ranking",
@@ -90,7 +95,7 @@
   fs_method(
     id = "bayes_lasso",
     name = "Bayesian lasso",
-    run = .fs_run_bayes_lasso,
+    run = .fs_on_varying(.fs_run_bayes_lasso),
     families = c("gaussian", "binomial", "poisson"),
     route = "whitened",
     output = "ranking",
@@ -217,6 +222,49 @@
 }
 
 
+#' Columns centred and scaled to unit variance (divisor n)
+#'
+#' Returns the standardised matrix `x`, the `scale` each column was divided
+#' by, and `constant`, the columns that do not vary beyond rounding error.
+#' A constant column is returned as zeros with scale 1.
+#' @noRd
+#' @keywords internal
+.fs_d_standardise <- function(x) {
+  centre <- colMeans(x)
+  xc <- sweep(x, 2L, centre)
+  scale <- sqrt(colMeans(xc^2))
+  constant <- which(scale <= 1e-13 * abs(centre))
+  xc[, constant] <- 0
+  scale[constant] <- 1
+  list(x = sweep(xc, 2L, scale, "/"), scale = unname(scale),
+    constant = unname(constant))
+}
+
+
+#' The standard deviation of a Gaussian response, 1 for the other families
+#' @noRd
+#' @keywords internal
+.fs_d_y_scale <- function(problem) {
+  if (problem$family != "gaussian") {
+    return(1)
+  }
+  s <- stats::sd(problem$y)
+  if (s > 0) s else 1
+}
+
+
+#' A Gaussian response centred and scaled to unit standard deviation; any
+#' other response unchanged
+#' @noRd
+#' @keywords internal
+.fs_d_standardise_y <- function(problem) {
+  if (problem$family != "gaussian") {
+    return(problem$y)
+  }
+  (problem$y - mean(problem$y)) / .fs_d_y_scale(problem)
+}
+
+
 #' Fit a bayesreg model and select by a posterior rule
 #'
 #' bayesreg gives draws and no inclusion probabilities, so the scores are
@@ -250,7 +298,7 @@
   draws <- t(fit$beta)
   beta <- as.vector(fit$mu.beta)
   sel <- .fs_posterior_set(rule, draws = draws, beta = beta, x = x,
-    level = level)
+    level = level, y_scale = .fs_d_y_scale(problem))
   list(selected = sel, scores = abs(beta), score_type = "ranking",
     estimates = beta)
 }
@@ -259,6 +307,10 @@
 #' Fit a BGLR spike-and-slab regression and select by a posterior rule
 #'
 #' Scores are the posterior inclusion probabilities, `ETA[[1]]$d`.
+#' The columns are centred and scaled to unit variance before the fit, so the
+#' selection does not depend on their origin or unit; estimates are the means
+#' of the draws, mapped back to the scale of x. A constant column gets
+#' probability and estimate zero.
 #' @noRd
 #' @keywords internal
 .fs_run_bglr <- function(problem, tuning, model) {
@@ -278,17 +330,21 @@
   on.exit(unlink(dir, recursive = TRUE), add = TRUE)
   prefix <- file.path(dir, "bglr_")
 
+  std <- .fs_d_standardise(problem$x)
   fit <- BGLR::BGLR(problem$y,
-    ETA = list(list(X = problem$x, model = model, saveEffects = TRUE)),
+    ETA = list(list(X = std$x, model = model, saveEffects = TRUE)),
     nIter = n_iter, burnIn = burn_in, thin = thin, saveAt = prefix,
     verbose = FALSE)
 
-  eta <- fit$ETA[[1L]]
-  beta <- as.vector(eta$b)
-  pip <- as.vector(eta$d)
+  pip <- as.vector(fit$ETA[[1L]]$d)
   draws <- BGLR::readBinMat(paste0(prefix, "ETA_1_b.bin"))
+  draws <- sweep(draws, 2L, std$scale, "/")
+  # a constant column has no likelihood, so its draws are those of the prior
+  pip[std$constant] <- 0
+  draws[, std$constant] <- 0
+  beta <- colMeans(draws)
   sel <- .fs_posterior_set(rule, pip = pip, draws = draws, beta = beta,
-    x = problem$x, level = level, q = q)
+    x = problem$x, level = level, q = q, y_scale = .fs_d_y_scale(problem))
   list(selected = sel, scores = pip, score_type = "probability",
     estimates = beta)
 }

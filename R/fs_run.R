@@ -41,7 +41,15 @@
 #' `"declined"` (with the reason code of the typed refusal), `"failed"`
 #' (with the error's message) or `"generator_flag"`. Declined and failed
 #' replicates stay in the table and are counted in `cells`, so a measure
-#' over fewer replicates than were run shows as such.
+#' over fewer replicates than were run shows as such. A replicate whose data
+#' could not be drawn is `"failed"` for every arm of its mechanism, and the
+#' other replicates and mechanisms run.
+#'
+#' A selector whose backend reports a fit that did not converge keeps its
+#' selection, as in [fs_benchmark()]: `converged` is `FALSE` in its status
+#' row, `not_converged` counts such rows in `cells`, and the print shows
+#' their number. `n_warnings` counts the warnings raised in the selector's
+#' run.
 #'
 #' **Generator check.** In a regime, each reference set's bias and SE are
 #' known exactly before the run (`study$known`). When the simulated bias
@@ -64,12 +72,17 @@
 #' each file written under a temporary name and then renamed, so a file
 #' present is a whole one. Run again with the same study and directory, it
 #' reads the mechanisms already written and runs only the rest; every
-#' mechanism draws from its own stream, so the result equals that of an
-#' uninterrupted run except for `runtime`. A directory holding the files of
-#' another plan (another hash), or files of its own that are not those of a
-#' run, is refused. For a method of your own, values its `run` function
-#' finds in its enclosing environment are not in the hash: change them and
-#' resume, and the mechanisms already written keep the old values.
+#' mechanism draws from its own stream, and every draw and fit runs under
+#' R's default generator kinds whatever the caller's [RNGkind()], so the
+#' result equals that of an uninterrupted run except for `runtime`. A
+#' directory holding the files of another plan (another hash), or files of
+#' its own that are not those of a run, is refused; hidden files, whose
+#' names start with a dot, are ignored. Mechanisms written by another
+#' version of flexySelect are read with a warning, and refused when their
+#' status rows lack the convergence columns. For a method of your own,
+#' values its `run` function finds in its enclosing environment are not in
+#' the hash: change them and resume, and the mechanisms already written keep
+#' the old values.
 #'
 #' @param study An `fs_study`.
 #' @param dir `NULL` (the default) to keep the run in memory only, or the
@@ -78,7 +91,8 @@
 #' @returns An object of class `fs_run`: a list with `hash` (the plan's),
 #'   `study`, `status` (one row per mechanism, arm and replicate:
 #'   `mechanism`, `arm`, `kind`, `replicate`, `status`, `reason_code`,
-#'   `message`, `n_selected`), `estimates` (target `"effect"`: the rows of
+#'   `message`, `n_selected`, and for a selector `converged` and
+#'   `n_warnings`), `estimates` (target `"effect"`: the rows of
 #'   [fs_effect()] with `mechanism`, `arm` and `replicate`), `cells`
 #'   (counts per mechanism and arm), `performance`, `roles` and `checks`
 #'   (`NULL` where they do not apply), and `runtime` in seconds.
@@ -127,9 +141,14 @@ fs_run <- function(study, dir = NULL) {
     if (!is.null(done[[key]])) {
       return(done[[key]])
     }
-    part <- .fs_run_mechanism(study, k)
+    # Every draw below sets its own seed; the kinds are fixed here for all.
+    part <- .fb_sel_with_seed(study$seed, {
+      RNGkind("Mersenne-Twister", "Inversion", "Rejection")
+      .fs_run_mechanism(study, k)
+    })
     if (!is.null(dir)) {
       .fs_run_dir_write(list(hash = study$hash, k = k,
+        version = as.character(utils::packageVersion("flexySelect")),
         label = study$mechanisms[[k]]$label, part = part),
         .fs_run_dir_file(dir, k, length(study$mechanisms)))
     }
@@ -164,16 +183,23 @@ print.fs_run <- function(x, ...) {
   st <- x$status
   cat("<fs_run> ", x$study$aims, "\n", sep = "")
   cat("  Plan hash ", substr(x$hash, 1L, 8L), "; ",
-    length(unique(st$mechanism)), " mechanisms, ",
-    length(unique(st$arm)), " arms, ", .fs_num(nrow(st)), " cells in ",
+    .fs_count(length(unique(st$mechanism)), "mechanism"), ", ",
+    .fs_count(length(unique(st$arm)), "arm"), ", ", .fs_num(nrow(st)),
+    if (nrow(st) == 1L) " cell" else " cells", " in ",
     signif(x$runtime, 3L), " s\n", sep = "")
   counts <- table(factor(st$status, levels = c("selected", "declined",
     "failed", "generator_flag")))
   cat("  Status    ", paste(names(counts), counts, sep = " ",
     collapse = ", "), "\n", sep = "")
+  stuck <- sum(x$cells$not_converged)
+  if (stuck) {
+    cat("  Converged   not in ", .fs_num(stuck),
+      if (stuck == 1L) " cell" else " cells", ": see `$cells`\n", sep = "")
+  }
   if (!is.null(x$checks) && any(x$checks$flag)) {
-    cat("  Generator check FLAGGED in ", sum(x$checks$flag),
-      " mechanism-reference pairs: see `$checks`\n", sep = "")
+    cat("  Generator check FLAGGED in ",
+      .fs_count(sum(x$checks$flag), "mechanism-reference pair"),
+      ": see `$checks`\n", sep = "")
   }
   invisible(x)
 }
@@ -210,8 +236,9 @@ print.summary.fs_run <- function(x, ...) {
     print(shown, row.names = FALSE)
   }
   if (!is.null(x$checks)) {
-    cat("\nGenerator check: ", sum(x$checks$flag), " of ", nrow(x$checks),
-      " reference rows outside 4 MCSE of their exact values\n", sep = "")
+    cat("\nGenerator check: ", sum(x$checks$flag), " of ",
+      .fs_count(nrow(x$checks), "reference row"),
+      " outside 4 MCSE of the exact value\n", sep = "")
   }
   invisible(x)
 }
@@ -267,9 +294,9 @@ print.summary.fs_run <- function(x, ...) {
   if (!dir.exists(dir) && !dir.create(dir, recursive = TRUE)) {
     stop(call. = FALSE, "fs_run(): could not create `", dir, "`.")
   }
-  # Temporary files of an interrupted write are not results.
-  present <- setdiff(list.files(dir, all.files = TRUE, no.. = TRUE),
-    list.files(dir, pattern = "\\.tmp$", all.files = TRUE))
+  # Hidden files, as a file browser leaves them, and temporary files of an
+  # interrupted write are not results.
+  present <- setdiff(list.files(dir), list.files(dir, pattern = "\\.tmp$"))
   if (!file.exists(plan_path)) {
     if (length(present)) {
       stop(call. = FALSE, "fs_run(): `", dir, "` holds files but no ",
@@ -294,31 +321,97 @@ print.summary.fs_run <- function(x, ...) {
       "this run's: ", paste(stray, collapse = ", "), ".")
   }
   done <- list()
+  versions <- character(0L)
   for (k in which(expected %in% present)) {
     rec <- readRDS(file.path(dir, expected[k]))
     if (!identical(rec$hash, study$hash) || !identical(rec$k, k)) {
       stop(call. = FALSE, "fs_run(): `", expected[k], "` in `", dir,
         "` is not mechanism ", k, " of this plan.")
     }
+    wrote <- rec$version %||% plan$version %||% "unknown"
+    if (!all(c("converged", "n_warnings") %in% names(rec$part$status))) {
+      stop(call. = FALSE, "fs_run(): `", expected[k], "` in `", dir,
+        "` was written by an earlier build of flexySelect (", wrote,
+        ") and does not say which fits converged; give a new directory.")
+    }
+    versions <- c(versions, wrote)
     done[[as.character(k)]] <- rec$part
+  }
+  current <- as.character(utils::packageVersion("flexySelect"))
+  other <- setdiff(versions, current)
+  if (length(other)) {
+    warning(call. = FALSE, "fs_run(): `", dir, "` holds mechanisms run by ",
+      "flexySelect ", paste(other, collapse = ", "), "; this is ", current,
+      ", so the result may mix versions. Give a new directory to run them ",
+      "all again.")
   }
   done
 }
 
 
-#' Run every arm of one mechanism
+#' Draw the replicates of one mechanism and run its arms on them
 #' @noRd
 #' @keywords internal
 .fs_run_mechanism <- function(study, k) {
   m <- study$mechanisms[[k]]
   seeds <- .fs_study_seeds(study, k)
-  sims <- lapply(seeds$replicates, function(s) .fs_run_draw(m, s))
+  sims <- lapply(seeds$replicates, function(s) {
+    tryCatch(.fs_run_draw(m, s), error = function(e) e)
+  })
+  undrawn <- vapply(sims, inherits, logical(1L), "error")
+  part <- if (all(undrawn)) {
+    list()
+  } else {
+    .fs_run_arms(study, m, seeds$bench, sims[!undrawn])
+  }
+  if (any(undrawn)) {
+    part <- .fs_run_add_undrawn(part, study, m$label, sims, undrawn)
+  }
+  part
+}
+
+
+#' Add the replicates whose data could not be drawn: a failed row for each
+#' arm, with the other rows renumbered to the plan's replicates
+#' @noRd
+#' @keywords internal
+.fs_run_add_undrawn <- function(part, study, label, sims, undrawn) {
+  drawn <- which(!undrawn)
+  for (nm in c("status", "estimates")) {
+    if (!is.null(part[[nm]])) {
+      part[[nm]]$replicate <- drawn[part[[nm]]$replicate]
+    }
+  }
+  code <- vapply(sims[undrawn], function(e) {
+    if (inherits(e, "flexybayes_refusal")) e$reason_code else NA_character_
+  }, character(1L))
+  why <- paste0("The data could not be drawn: ",
+    vapply(sims[undrawn], conditionMessage, character(1L)))
+  arms <- c(study$methods, study$references)
+  failed <- do.call(rbind, lapply(arms, function(arm) {
+    data.frame(mechanism = label, arm = arm,
+      kind = if (arm %in% study$methods) "selector" else "reference",
+      replicate = which(undrawn), status = "failed", reason_code = code,
+      message = why, n_selected = NA_integer_, converged = NA,
+      n_warnings = NA_integer_, stringsAsFactors = FALSE)
+  }))
+  status <- rbind(part$status, failed)
+  part$status <- status[order(match(status$arm, arms), status$replicate), ,
+    drop = FALSE]
+  part
+}
+
+
+#' Run every arm of one mechanism on the replicates drawn from it
+#' @noRd
+#' @keywords internal
+.fs_run_arms <- function(study, m, bench_seed, sims) {
   n_rep <- length(sims)
 
   # Selectors, one benchmark per method --------------------------------------
   benches <- lapply(study$methods, function(id) {
     fs_benchmark(sims, .fs_study_method(study, id),
-      seed = .fs_run_method_seed(seeds$bench, id))
+      seed = .fs_run_method_seed(bench_seed, id))
   })
   names(benches) <- study$methods
 
@@ -409,7 +502,8 @@ print.summary.fs_run <- function(x, ...) {
     replicate = st$replicate,
     status = ifelse(st$status == "error", "failed", st$status),
     reason_code = st$reason_code, message = st$message,
-    n_selected = st$n_selected, stringsAsFactors = FALSE
+    n_selected = st$n_selected, converged = st$converged,
+    n_warnings = st$n_warnings, stringsAsFactors = FALSE
   )
 }
 
@@ -445,7 +539,7 @@ print.summary.fs_run <- function(x, ...) {
       status$message[r] <- conditionMessage(one)
       next
     }
-    one$sim <- NULL
+    one[c("sim", "resid_outcomes", "resid_cor", "rho")] <- NULL
     est[[r]] <- cbind(mechanism = label, arm = arm, kind = kind,
       replicate = r, one, stringsAsFactors = FALSE)
   }
@@ -475,7 +569,8 @@ print.summary.fs_run <- function(x, ...) {
   status <- data.frame(mechanism = m$label, arm = ref, kind = "reference",
     replicate = seq_len(n_rep), status = "selected",
     reason_code = NA_character_, message = NA_character_,
-    n_selected = NA_integer_, stringsAsFactors = FALSE)
+    n_selected = NA_integer_, converged = NA, n_warnings = NA_integer_,
+    stringsAsFactors = FALSE)
   if (ref %in% c("none", "all", "valid")) {
     sets <- if (ref == "none") {
       rep(list(character(0L)), n_rep)
@@ -491,9 +586,21 @@ print.summary.fs_run <- function(x, ...) {
   o <- .fs_adjustment_optimal(m$regime, 10L)
   if (is.null(o)) {
     status$status <- "declined"
-    status$reason_code <- "causal_effect_not_identified"
-    status$message <- paste0("fs_run(): mechanism `", m$label, "` has no ",
-      "valid adjustment set, so no optimal one.")
+    known <- m$regime$identified && (m$regime$estimand != "total" ||
+      !.fs_optimal_searched(m$regime, 10L))
+    status$reason_code <- if (known) "causal_optimal_set_not_determined" else
+      "causal_effect_not_identified"
+    status$message <- paste0("fs_run(): mechanism `", m$label, "` has ",
+      if (!known) {
+        "no valid adjustment set, so no optimal one."
+      } else if (m$regime$estimand != "total") {
+        paste0("a direct effect as its estimand, and the optimal set is ",
+          "defined for a total effect.")
+      } else {
+        paste0("a valid adjustment set, but its graph does not give the ",
+          "optimal one and its controls are more than the 10 that are ",
+          "searched.")
+      })
     return(list(status = status, estimates = NULL, performance = NULL,
       sets = vector("list", n_rep)))
   }
@@ -582,6 +689,7 @@ print.summary.fs_run <- function(x, ...) {
       declined = sum(g$status == "declined"),
       failed = sum(g$status == "failed"),
       generator_flag = sum(g$status == "generator_flag"),
+      not_converged = sum(g$converged %in% FALSE),
       stringsAsFactors = FALSE)
   }))
   rownames(out) <- NULL

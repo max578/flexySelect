@@ -275,6 +275,10 @@ test_that("first entry, last exit and re-entries are read off the membership", {
     terms = c("a, b, c", "", "a", "a, b", "b", "a, b", "a, b"),
     stringsAsFactors = FALSE
   )
+  supports$support <- list(
+    c("a", "b", "c"), character(0), "a", c("a", "b"), "b", c("a", "b"),
+    c("a", "b")
+  )
   built <- .fb_sel_glmnet_support_history(
     supports,
     penalised_by_fold = list(f1 = c("a", "b", "c")),

@@ -38,9 +38,16 @@
 # chosen. Torch's generator is seeded from R's stream, so fs_select(seed =)
 # repeats the run.
 #
-# Scaling. Columns of x are standardised on the training rows. Estimates
-# are theta at the chosen lambda, the linear skip coefficients, on the
-# original scale of x; the network part has no coefficient per column.
+# Scaling. Columns of x are standardised on the training rows, and a Gaussian
+# response is centred and scaled there: the step sizes are fixed, so on a
+# response with a large spread the weights diverge. lambda is on the
+# standardised scale.
+#
+# Estimates. None are returned. theta is the coefficient of the linear skip
+# layer only: with M = 10 the hidden layer carries almost all of a column's
+# effect, so theta is a small part of it and often has the other sign, and
+# the network part has no coefficient per column.
+#
 # Scores are the largest lambda at which the column is still active (later
 # exit from the dense-to-sparse path means larger). `path` is the support
 # at each lambda, dense to sparse, with repeats of the same support dropped.
@@ -122,6 +129,10 @@
   }
   x <- sweep(sweep(problem$x, 2L, mx), 2L, sx, "/")
   y <- as.numeric(problem$y)
+  if (problem$family == "gaussian") {
+    sy <- stats::sd(y[train])
+    y <- (y - mean(y[train])) / if (isTRUE(sy > 0)) sy else 1
+  }
 
   lambda_max <- .fs_lasso_lambda_max(x[train, , drop = FALSE], y[train])
   fit <- .fs_lassonet_path(x[train, , drop = FALSE], y[train],
@@ -132,8 +143,6 @@
     x_val = x[val, , drop = FALSE], y_val = y[val])
 
   best <- which.min(fit$val_loss)
-  theta <- fit$theta[, best]
-  est <- theta / sx
   active <- fit$theta != 0
   scores <- vapply(seq_len(p), function(j) {
     if (any(active[j, ])) max(fit$lambda[active[j, ]]) else 0
@@ -142,9 +151,8 @@
   keep <- c(TRUE, !vapply(seq_along(supports)[-1L], function(k) {
     identical(supports[[k]], supports[[k - 1L]])
   }, logical(1L)))
-  list(selected = which(theta != 0), scores = scores,
-    score_type = "ranking", estimates = unname(est),
-    path = supports[keep])
+  list(selected = supports[[best]], scores = scores,
+    score_type = "ranking", path = supports[keep])
 }
 
 
@@ -298,6 +306,10 @@
       })
     }
     th <- as.numeric(theta$detach())
+    if (!all(is.finite(th))) {
+      stop(call. = FALSE, "The LassoNet weights are no longer finite: ",
+        "training diverged. A smaller `lr` may help.")
+    }
     lam_out[[k]] <- lam
     th_out[[k]] <- th
     wmax_out[[k]] <- as.numeric(W$detach()$abs()$max(dim = 2L)[[1L]])

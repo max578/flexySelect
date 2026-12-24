@@ -32,6 +32,20 @@ and with the candidates added, and \code{loss_reduction} is
 \code{loss_protected_only - loss_full}, positive when the candidates improve
 prediction.
 
+Under \code{workflow = "penalized_optimizer"}, \code{loss_full} and \code{loss_reduction}
+are those of the unpenalised model with every candidate, fitted by
+generalised least squares on each fold. The optimiser's own loss, at the
+point it chose, is \code{loss_selected}, with its standard error
+\code{loss_selected_se} over the units the path was scored at: the resampling
+unit, or the fold where none was declared. Both are \code{NA} on every other
+workflow. \code{chosen_size} counts the columns held by at least one fold at
+that point, which can be more than any one fold holds;
+\code{\link[=tidy.fb_select]{tidy.fb_select()}} gives the number of folds behind each. Under the
+projection it counts search steps, the terms forced into every submodel
+being one step together. \code{chosen_candidates} counts the candidates the
+Bayesian workflow's decision kept: terms, or coefficients under
+\code{"posterior_threshold"}. It is \code{NA} where no such decision was made.
+
 \code{value_elpd} is the held-out log predictive density summed over the held-out
 units, and \code{value_elpd_se} its standard error across units; \code{value_formula}
 states both. \code{block_share_median}, \code{block_share_lower} and

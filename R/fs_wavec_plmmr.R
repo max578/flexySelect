@@ -62,7 +62,8 @@
 #' Run plmmr's cross-validated lasso and read off the chosen lambda
 #'
 #' Selected columns have a non-zero fixed-effect coefficient at the chosen
-#' lambda. Scores are the absolute coefficients there.
+#' lambda. Scores are the absolute coefficients there. `converged` is plmmr's
+#' flag for the fit on all rows at that lambda.
 #' @noRd
 #' @keywords internal
 .fs_run_plmm <- function(problem, tuning) {
@@ -106,7 +107,8 @@
 
   beta <- as.vector(cv$fit$beta_vals[-1L, chosen])  # row 1 is the intercept
   list(selected = which(beta != 0), scores = abs(beta),
-    score_type = "ranking", estimates = beta)
+    score_type = "ranking", estimates = beta,
+    converged = isTRUE(cv$fit$converged[[chosen]]))
 }
 
 

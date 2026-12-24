@@ -214,8 +214,16 @@ test_that("the plug-in's components fed through base_model give an identical pat
   expect_identical(arm_i$clusters_by_model, arm_r$clusters_by_model)
   expect_identical(arm_i$assessment_predictions, arm_r$assessment_predictions)
   expect_identical(injected$selection$chosen_terms, reml$selection$chosen_terms)
-  expect_identical(injected$scores, reml$scores)
-  expect_identical(injected$clusters, reml$clusters)
+  # The full benchmark model is not compared: the plug-in estimates its V with
+  # the candidates in the model, and a refit of the base has none.
+  protected_rows <- function(table) {
+    table <- as.data.frame(table)
+    table[table$model == "protected_only", ]
+  }
+  expect_identical(protected_rows(injected$scores),
+                   protected_rows(reml$scores))
+  expect_identical(protected_rows(injected$clusters),
+                   protected_rows(reml$clusters))
 
   # The records say which source ran; nothing else differs.
   expect_identical(reml$certificate$covariance$source, "reml_plugin")
@@ -233,9 +241,10 @@ test_that("the plug-in's components fed through base_model give an identical pat
     resamples = fb_resamples(unit = ~site, v = 4L), seed = 1L,
     covariance = "base_model"
   )
-  expect_identical(bench_i$scores$score, bench_r$scores$score)
-  expect_identical(bench_i$scores$se, bench_r$scores$se)
-  expect_identical(bench_i$clusters, bench_r$clusters)
+  expect_identical(protected_rows(bench_i$scores),
+                   protected_rows(bench_r$scores))
+  expect_identical(protected_rows(bench_i$clusters),
+                   protected_rows(bench_r$clusters))
   expect_identical(bench_i$provider, "gls_base_model")
   expect_identical(bench_r$provider, "gls_reml_plugin")
 })
@@ -256,9 +265,11 @@ test_that("crossed intercepts: the plug-in's components give an identical path t
                    reml$benchmark$glmnet$coefficients)
   expect_identical(injected$benchmark$glmnet$support,
                    reml$benchmark$glmnet$support)
-  expect_identical(injected$scores, reml$scores)
-  # No grouping holds both terms: the certificate says the base-model V was
-  # factored densely.
+  expect_identical(
+    as.data.frame(injected$scores)[injected$scores$model == "protected_only", ],
+    as.data.frame(reml$scores)[reml$scores$model == "protected_only", ]
+  )
+  # The certificate says the base-model V was factored densely.
   expect_identical(injected$certificate$covariance$builder, "dense_cholesky")
 })
 
@@ -280,11 +291,14 @@ test_that("the base-model and REML plug-in routes agree on the support and withi
 
   expect_setequal(model$selection$chosen_terms, reml$selection$chosen_terms)
   expect_true("z1" %in% model$selection$chosen_terms)
-  for (m in c("protected_only", "full")) {
-    r <- reml$scores[reml$scores$model == m, ]
-    b <- model$scores[model$scores$model == m, ]
-    expect_lt(abs(b$score - r$score), min(b$se, r$se))
-  }
+  # The routes estimate one covariance for the protected model and the path.
+  # The full benchmark model has its own only on the plug-in route.
+  r <- reml$scores[reml$scores$model == "protected_only", ]
+  b <- model$scores[model$scores$model == "protected_only", ]
+  expect_lt(abs(b$score - r$score), min(b$se, r$se))
+  r <- reml$benchmark$glmnet$selection$scores
+  b <- model$benchmark$glmnet$selection$scores
+  expect_true(all(abs(b$score - r$score) < pmin(b$se, r$se)))
   # The spread of the base-model route across identical calls: a second run
   # chooses the same support.
   again <- fbcm_select(base, covariance = "base_model")
@@ -401,19 +415,25 @@ test_that("a single-trial ar1(row):ar1(col) field runs end to end, and V_S|T is 
   })
   base <- flexybayes(y ~ 1, random = ~ ar1(row):ar1(col), data = d,
                      backend = "inla", verbose = FALSE)
-  for (prediction in c("known_cluster", "new_cluster")) {
-    # The field is real (SD 1, correlations 0.7 and 0.4), so no fold refit
-    # reports it absent.
-    expect_no_warning(
-      sel <- fbcm_select(base, covariance = "base_model",
-                         candidates = ~ z1 + z2 + z3 + z4,
-                         resamples = fb_resamples(v = 3L),
-                         prediction = prediction),
-      message = "the autoregressive field in this fit did not identify"
-    )
-    expect_identical(sel$certificate$covariance$source, "base_model")
-    expect_identical(sel$certificate$resampling$prediction, prediction)
+  select_field <- function(prediction) {
+    fbcm_select(base, covariance = "base_model",
+                candidates = ~ z1 + z2 + z3 + z4,
+                resamples = fb_resamples(v = 3L),
+                prediction = prediction)
   }
+  # One lattice across all rows has no new level to give a held-out row.
+  expect_error(
+    select_field("new_cluster"),
+    class = "flexybayes_refusal_selection_new_cluster_not_representable"
+  )
+  # The field is real (SD 1, correlations 0.7 and 0.4), so no fold refit
+  # reports it absent.
+  expect_no_warning(
+    sel <- select_field("known_cluster"),
+    message = "the autoregressive field in this fit did not identify"
+  )
+  expect_identical(sel$certificate$covariance$source, "base_model")
+  expect_identical(sel$certificate$resampling$prediction, "known_cluster")
 
   split <- sel$folds[[1L]]
   record <- sel$certificate$covariance$folds[[1L]]
@@ -736,8 +756,8 @@ test_that("the certificate records the source, engine, point estimate, blocking 
   # The plan counts the refits.
   plan <- fbcm_select(base, covariance = "base_model", plan = TRUE)
   expect_identical(plan$selection$covariance, "base_model")
-  # One refit per fold, on four folds, beside the base fit itself.
-  expect_identical(plan$selection$cost$n_fits, 5L)
+  # One refit per fold, on four folds. The base is already fitted.
+  expect_identical(plan$selection$cost$n_fits, 4L)
 })
 
 
@@ -944,10 +964,11 @@ test_that("one field per trial: the recorded components are the fold refit's", {
                  tolerance = 1e-12)
     expect_equal(record$terms[["trial"]], moments[["sd_trial"]],
                  tolerance = 1e-12)
+    # The engine names a correlation by its column: the first is `range`.
     expect_equal(
       record$rho$spatial,
-      c(row = vc$estimate[vc$component == "rho_row"],
-        col = vc$estimate[vc$component == "rho_col"]),
+      c(row = vc$estimate[vc$component == "rho_range"],
+        col = vc$estimate[vc$component == "rho_row"]),
       tolerance = 1e-12
     )
   }

@@ -63,6 +63,8 @@
 # parameters, P(z > 0) (Phi(mu / sigma) for STG, equation 12 for the hard
 # concrete): a ranking, not a posterior probability. Estimates are theta *
 # z-hat on the original scale of x, zero for columns not selected.
+# `converged` is FALSE when a gate's probability was still moving over the
+# last fifth of the steps (.fs_gates_settled()), as after too few `epochs`.
 
 #' The stochastic-gates method
 #' @noRd
@@ -181,11 +183,44 @@
   # z-hat is zero for a closed gate, so its estimate is zero already
   est <- fit$theta * fit$z_hat * sy / sx
   list(selected = which(fit$z_hat > 0), scores = fit$open_prob,
-    score_type = "ranking", estimates = unname(est))
+    score_type = "ranking", estimates = unname(est),
+    converged = fit$settled)
 }
 
 
-#' Train the gated model; return theta, z-hat and P(z > 0) as R vectors
+#' The number of last training steps the stopping check looks at
+#'
+#' A fifth of the steps, and at least 100.
+#' @noRd
+#' @keywords internal
+.fs_gates_window <- function(epochs) {
+  max(100L, as.integer(ceiling(epochs / 5)))
+}
+
+
+#' Whether the gates had stopped moving when training ended
+#'
+#' `trace` holds the score of every gate at each step of the last window, one
+#' row per step. Training runs for a fixed number of steps and the gradient
+#' is noisy, so the check compares each gate's mean score over the first and
+#' the second half of the window: training has settled when no mean moved by
+#' more than `tol`. A run shorter than two windows has not.
+#' @noRd
+#' @keywords internal
+.fs_gates_settled <- function(trace, epochs, tol = 0.05) {
+  window <- .fs_gates_window(epochs)
+  if (epochs < 2L * window || anyNA(trace)) {
+    return(FALSE)
+  }
+  early <- seq_len(window %/% 2L)
+  moved <- colMeans(trace[-early, , drop = FALSE]) -
+    colMeans(trace[early, , drop = FALSE])
+  all(abs(moved) <= tol)
+}
+
+
+#' Train the gated model; return theta, z-hat and P(z > 0) as R vectors, and
+#' whether the gates had settled
 #' @noRd
 #' @keywords internal
 .fs_gates_fit <- function(x, y, family, gate, lambda, epochs, lr) {
@@ -207,6 +242,8 @@
 
   # Full-batch Adam steps, one draw of the gates each --------------------------
   opt <- torch::optim_adam(list(b, theta, par), lr = lr)
+  watched <- epochs - .fs_gates_window(epochs)
+  trace <- list()
   for (step in seq_len(epochs)) {
     opt$zero_grad()
     noise <- .fs_gates_noise(p, gate)
@@ -214,6 +251,10 @@
       lambda)
     loss$backward()
     opt$step()
+    if (step > watched) {
+      trace[[length(trace) + 1L]] <- as.numeric(
+        .fs_gates_open_prob(par$detach(), gate))
+    }
   }
 
   # The gates with the noise removed -------------------------------------------
@@ -222,7 +263,8 @@
     open <- .fs_gates_open_prob(par, gate)
   })
   list(theta = as.numeric(theta$detach()), z_hat = as.numeric(z_hat),
-    open_prob = as.numeric(open))
+    open_prob = as.numeric(open),
+    settled = .fs_gates_settled(do.call(rbind, trace), epochs))
 }
 
 

@@ -1,11 +1,5 @@
 # Selection covariance --- the whitening substrate for fb_select()
 #
-# Contract: SPEC_penalised_selection_v3_2026-09-11.md sections 4.3 and 5.1.
-# Everything downstream of selection is computed on data whitened by the
-# operator built here, so this file carries oracles 1 and 2 of the
-# correctness ledger and nothing may be trusted before those are red on
-# their own defect first.
-#
 # Two builders, chosen by structure and never by argument (D3):
 #
 #   block_cholesky          every random term nests within one observed

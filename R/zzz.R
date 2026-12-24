@@ -15,9 +15,22 @@
 }
 
 .onAttach <- function(libname, pkgname) {
-  packageStartupMessage(
-    pkgname, " ", utils::packageVersion(pkgname), "\n",
-    "  Development release: all exports are experimental, and it is not on CRAN. ",
+  note <- .fs_attach_note(utils::packageVersion(pkgname))
+  if (!is.null(note)) {
+    packageStartupMessage(note)
+  }
+}
+
+# .fs_attach_note(): the message shown when a development version is
+# attached, or NULL for a release. A development version has a fourth
+# component, as in 0.4.1.9000.
+.fs_attach_note <- function(version) {
+  if (length(unlist(version)) < 4L) {
+    return(NULL)
+  }
+  paste0(
+    "flexySelect ", version, "\n",
+    "  Development version: all exports are experimental. ",
     "See system.file(\"KNOWN_ISSUES.md\", package = \"flexySelect\")."
   )
 }

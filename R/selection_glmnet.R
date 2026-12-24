@@ -1,10 +1,5 @@
 # The penalised-optimiser provider: `glmnet` on the whitened substrate.
 #
-# Contract: SPEC_bayesian_selection_v5_2026-09-12.md sections 2, 8.3 and 9,
-# implementing the provider contract of
-# SPEC_penalised_selection_v3_2026-09-11.md section 8 with the path and
-# support semantics of its section 7.
-#
 # This is `workflow = "penalized_optimizer"`. It is never a Bayesian answer
 # and never carries a Bayesian label: `fully_bayesian` is FALSE on every
 # object this file returns, and the equivalence level of the comparison is
@@ -132,17 +127,16 @@
     stop(.fb_refusal_condition(
       reason_code = "selection_penalty_family_withdrawn",
       message = paste0(
-        "fb_select(): the penalty family `",
+        "fb_select(): the penalised optimiser does not support the penalty ",
+        "family `",
         family,
-        "` has no provider in this release. The optimiser workflow serves ",
+        "`. It fits ",
         paste(supported, collapse = ", "),
-        " only. The four grouped families left this list at 0.13.0, when ",
-        "their proximal provider and its gates shipped. Two kinds of family ",
-        "still have no optimiser provider: `adaptive()`, which needs a ",
-        "first-stage estimate and a rule for turning that estimate into ",
-        "weights, and the class-wide global-local families, which brms ",
-        "fits and this workflow does not. Each refuses by name until its ",
-        "own provider and its own gates ship."
+        ", and leaves a term written `~ none()` unpenalised. ",
+        "`regularized_horseshoe()` and `r2d2()` are priors without a ",
+        "penalised objective: ask for them with workflow = \"bayes\". ",
+        "`adaptive()` needs a first-stage estimate and a rule for turning ",
+        "it into weights, and is not supported."
       ),
       penalty_family = family,
       supported = supported
@@ -428,7 +422,7 @@
       lambda_exclusive = penalty$lambda_exclusive * lambda_canonical,
       family = penalty$family
     )
-    # Option `flexyBayes.selection_grouped_solver = "prox"` sends a group
+    # Option `flexySelect.grouped_solver = "prox"` sends a group
     # lasso or group elastic net point to the proximal-gradient solver.
     use_bcd <- scaled$lambda_l1 == 0 &&
       scaled$lambda_exclusive == 0 &&
@@ -669,6 +663,10 @@
 # declined to hold would read a rank deficiency as a selection. `in_support`
 # is whether the fold's solution at that point gave it a non-zero coefficient.
 #
+# The support at a point is read from the list column `support`, one character
+# vector of design columns per row. The `terms` string beside it is for
+# display: a column name can hold any separator, as `poly(x, 2)1` does.
+#
 # Entry and exit are read in the path's own order, from the null anchor
 # (`s = 1`) downwards: `first_entry_s` is the first point at which the column
 # is held, `last_exit_s` the last point at which it is out again having been
@@ -714,10 +712,7 @@
     if (n_points == 0L) {
       next
     }
-    held <- lapply(
-      strsplit(rows$terms, ", ", fixed = TRUE),
-      function(support) support[nzchar(support)]
-    )
+    held <- rows$support
     kept <- penalised_by_fold[[label]]
     for (column in declared_penalised) {
       in_support <- vapply(held, function(v) column %in% v, logical(1L))
@@ -1444,6 +1439,25 @@
           )
           protected_estimate[names(solution$beta_protected)] <-
             solution$beta_protected
+          # An unpenalised candidate was standardised with the others.
+          protected_estimate[parts$free_names] <-
+            protected_estimate[parts$free_names] / scale[parts$free_names]
+          # The candidates were centred for the fit and their slopes are per
+          # unit of the columns as given, so the constant moves by the slopes
+          # times the centres. It is written in the protected columns that
+          # span it: the intercept, or the level columns of `0 + f`.
+          centre <- s$learned$preprocessing_centre
+          slopes <- c(estimates, protected_estimate[parts$free_names])
+          shift <- sum(slopes * centre[names(slopes)])
+          if (length(slopes) > 0L && shift != 0) {
+            constant <- qr.coef(
+              qr(s$x_protected[s$train_rows, , drop = FALSE]),
+              rep(1, length(s$train_rows))
+            )
+            constant[is.na(constant)] <- 0
+            at <- colnames(s$x_protected)
+            protected_estimate[at] <- protected_estimate[at] - shift * constant
+          }
           coefficients[[length(coefficients) + 1L]] <-
             data.table::data.table(
               arm = arm,
@@ -1521,9 +1535,9 @@
             )
           # The support, read from the vector the support rule returned
           # (`.fb_sel_path_support()`).
-          nonzero <- names(
+          nonzero <- as.character(names(
             solution$beta_penalised
-          )[abs(solution$beta_penalised) > 0]
+          )[abs(solution$beta_penalised) > 0])
           support_row <- data.table::data.table(
             arm = arm,
             lambda_index = index,
@@ -1536,7 +1550,8 @@
               lambda_canonical,
               penalty$alpha_composite
             ),
-            terms = paste(nonzero, collapse = ", ")
+            terms = paste(nonzero, collapse = ", "),
+            support = list(nonzero)
           )
           supports[[length(supports) + 1L]] <- support_row
           supports_by_model[[model]] <- c(
@@ -1625,7 +1640,7 @@
           return(NA_integer_)
         }
         sum(vapply(
-          strsplit(chosen_supports$terms, ", ", fixed = TRUE),
+          chosen_supports$support,
           function(support) column %in% support,
           logical(1L)
         ))
@@ -1705,7 +1720,8 @@
       kkt_by_lambda = computed$kkt,
       path_coordinates = computed$coordinates,
       provider_version = if (grouped) {
-        as.character(utils::packageVersion("flexyBayes"))
+        # The solver of the grouped families is this package's own.
+        as.character(utils::packageVersion("flexySelect"))
       } else {
         as.character(utils::packageVersion("glmnet"))
       },
@@ -1721,7 +1737,7 @@
       prediction = substrates[[1L]]$prediction,
       folds = labels,
       seed = seed,
-      contract = "SPEC_bayesian_selection_v5_2026-09-12"
+      contract = .FB_SEL_CONTRACT
     ),
     class = "fb_sel_canonical_path"
   )
@@ -1800,12 +1816,13 @@
     tolerance = decision$tolerance
   )
   chosen_index <- scores$lambda_index[[chosen$index]]
+  # The union over the folds: every column at least one fold's solution holds
+  # at the chosen point. `candidate_availability` counts the folds of each.
   selected_terms <- if (isTRUE(semantics$selects)) {
-    terms <- computed$supports_by_model[[
+    held <- computed$supports_by_model[[
       paste0("benchmark_", chosen_index)
-    ]]$terms
-    parts <- unlist(strsplit(terms, ", ", fixed = TRUE))
-    sort(unique(parts[nzchar(parts)]))
+    ]]$support
+    sort(unique(as.character(unlist(held))))
   } else {
     character(0)
   }

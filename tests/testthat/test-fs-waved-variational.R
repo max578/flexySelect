@@ -1,19 +1,39 @@
-# varbvs and sparsevb, checked against direct calls to the backends.
+# varbvs and sparsevb, checked against direct calls to the backends on
+# standardised data, the estimates mapped back.
 
-direct_varbvs <- function(problem) {
-  fit <- varbvs::varbvs(problem$x, NULL, problem$y, family = problem$family,
+# Columns centred and scaled to unit variance (divisor n); a Gaussian
+# response centred and scaled to unit standard deviation. `back` maps a
+# coefficient to the original scale.
+std_data <- function(problem) {
+  xc <- sweep(problem$x, 2L, colMeans(problem$x))
+  sc <- sqrt(colMeans(xc^2))
+  y <- problem$y
+  sy <- 1
+  if (problem$family == "gaussian") {
+    sy <- sd(y)
+    y <- (y - mean(y)) / sy
+  }
+  list(x = sweep(xc, 2L, sc, "/"), y = y, back = unname(sy / sc), sy = sy)
+}
+
+direct_varbvs <- function(problem, seed = 7L) {
+  s <- std_data(problem)
+  set.seed(seed)
+  fit <- varbvs::varbvs(s$x, NULL, s$y, family = problem$family,
     verbose = FALSE)
-  list(pip = pmin(pmax(unname(fit$pip), 0), 1), beta = unname(fit$beta))
+  list(pip = pmin(pmax(unname(fit$pip), 0), 1),
+    beta = unname(fit$beta) * s$back)
 }
 
 direct_sparsevb <- function(problem, seed = 7L, slab = "laplace",
                             prior_scale = 1) {
+  s <- std_data(problem)
   set.seed(seed)
   fam <- if (problem$family == "binomial") "logistic" else "linear"
-  fit <- sparsevb::svb.fit(problem$x, problem$y, family = fam, slab = slab,
+  fit <- sparsevb::svb.fit(s$x, s$y, family = fam, slab = slab,
     prior_scale = prior_scale, intercept = TRUE, max_iter = 1000L,
     tol = 1e-05)
-  list(pip = fit$gamma, beta = fit$mu * fit$gamma)
+  list(pip = fit$gamma, beta = fit$mu * fit$gamma * s$back)
 }
 
 strong <- function(family = "gaussian", seed = 3L) {
@@ -60,7 +80,7 @@ test_that("each accepted rule returns the set .fs_posterior_set() gives", {
       lab <- paste(id, rule)
       res <- fs_select(prob, methods[[id]], rule = rule, q = 0.2, seed = 7L)
       want <- .fs_posterior_set(rule, pip = ref$pip, beta = ref$beta,
-        x = prob$x, q = 0.2)
+        x = prob$x, q = 0.2, y_scale = sd(prob$y))
       expect_identical(res$selected, want, label = lab)
     }
   }

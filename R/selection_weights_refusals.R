@@ -1,7 +1,5 @@
 # Selection weights refusals --- registry population for section 5.5
 #
-# Contract: SPEC_penalised_selection_v3_2026-09-11.md sections 5.5 and 10.2.
-#
 # Section 10.2 lists the selection module's refusal vocabulary. The codes
 # below are the ones the weight, offset and missing-response absorption
 # layer can throw. They are absent from that table because it was written
@@ -29,9 +27,8 @@
       "fb_select(): observation weight(s) at %s are not finite and ",
       "positive."
     ),
-    registered_in_adr = "SPEC v3 section 5.5",
     plan_field = "selection_plan",
-    since_version = "0.10.0.9000"
+    since_version = "0.2.0"
   )
 
   .register_selection_refusal(
@@ -45,9 +42,8 @@
       "fb_select(): observation weights are absorbed %s, not exactly ",
       "once."
     ),
-    registered_in_adr = "SPEC v3 section 5.5",
     plan_field = "selection_plan",
-    since_version = "0.10.0.9000"
+    since_version = "0.2.0"
   )
 
   .register_selection_refusal(
@@ -62,9 +58,8 @@
       "fb_select(): the provider-loss weight route needs a ",
       "residual-only V; %s."
     ),
-    registered_in_adr = "SPEC v3 section 5.5",
     plan_field = "selection_plan",
-    since_version = "0.10.0.9000"
+    since_version = "0.2.0"
   )
 
   .register_selection_refusal(
@@ -79,9 +74,8 @@
       "fb_select(): the base carries observation weights, and %s does not ",
       "carry them."
     ),
-    registered_in_adr = "PLAN 0.14.2 unit W0",
     plan_field = "selection_plan",
-    since_version = "0.14.2"
+    since_version = "0.2.0"
   )
 
   .register_selection_refusal(
@@ -94,9 +88,8 @@
     message_template = paste0(
       "fb_select(): `weights_by` needs a base fitted with `weights`."
     ),
-    registered_in_adr = "PLAN 0.14.2 unit W3",
     plan_field = "selection_plan",
-    since_version = "0.14.2"
+    since_version = "0.2.0"
   )
 
   .register_selection_refusal(
@@ -107,9 +100,8 @@
       "predictions, and the object does not show that."
     ),
     message_template = "fb_select(): the offset does not round-trip; %s.",
-    registered_in_adr = "SPEC v3 section 5.5",
     plan_field = "selection_plan",
-    since_version = "0.10.0.9000"
+    since_version = "0.2.0"
   )
 
   .register_selection_refusal(
@@ -123,9 +115,8 @@
       "fb_select(): `%s` is not a named missing-response estimand; the ",
       "named ones are %s."
     ),
-    registered_in_adr = "SPEC v3 section 5.5",
     plan_field = "selection_plan",
-    since_version = "0.10.0.9000"
+    since_version = "0.2.0"
   )
 
   .register_selection_refusal(
@@ -139,9 +130,8 @@
       "fb_select(): %d row(s) with no observed response reached the ",
       "objective."
     ),
-    registered_in_adr = "SPEC v3 section 5.5",
     plan_field = "selection_plan",
-    since_version = "0.10.0.9000"
+    since_version = "0.2.0"
   )
 
   .register_selection_refusal(
@@ -155,9 +145,8 @@
       "fb_select(): recorded preprocessing does not reproduce from its ",
       "own rows: %s."
     ),
-    registered_in_adr = "SPEC v3 sections 4.1 and 5.5",
     plan_field = "selection_plan",
-    since_version = "0.10.0.9000"
+    since_version = "0.2.0"
   )
 
   invisible(NULL)
