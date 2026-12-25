@@ -61,7 +61,10 @@ test_that("every candidate column is penalised, whatever the protected terms", {
   skip_if_not_installed("glmnet")
   fsfc_quiet()
   d <- fsfc_data()
+  d$h <- factor(rep(c("u", "v", "w"), length.out = nrow(d)))
   cases <- list(
+    # R puts x1 before g:h, whatever the order they are written in.
+    list(y ~ g * h, ~ x1 + x2), list(y ~ g * h, ~ f + f:g + x1),
     list(y ~ g, ~ f + f:g), list(y ~ 0 + g, ~ f + f:g),
     list(y ~ g, ~ f + f:g + f:x1), list(y ~ x1, ~ x1:f)
   )
@@ -82,6 +85,22 @@ test_that("every candidate column is penalised, whatever the protected terms", {
     # At the first point of a path every penalised coefficient is zero.
     expect_true(all(first$estimate == 0))
   }
+})
+
+test_that("a strong candidate is chosen beside a base with an interaction", {
+  skip_if_not_installed("glmnet")
+  fsfc_quiet()
+  d <- fsfc_data()
+  d$h <- factor(rep(c("u", "v", "w"), length.out = nrow(d)))
+  d$y <- d$y + 2 * d$x1
+  base <- fsfc_base(d, y ~ g * h)
+  sel <- fsfc_path(base, ~ x1 + x2, decision = fsfc_decision())
+  expect_true("x1" %in% unlist(sel$selection$chosen_terms))
+  gls <- fb_select(base, ~ x1 + x2, workflow = "unpenalized_benchmark",
+                   resamples = fb_resamples(unit = ~site, v = 3L), seed = 1L)
+  expect_identical(gls$scores$complexity[gls$scores$model == "full"], 2L)
+  expect_lt(gls$scores$score[gls$scores$model == "full"],
+            gls$scores$score[gls$scores$model == "protected_only"])
 })
 
 test_that("a planted interaction beside its main effect is chosen and reported", {

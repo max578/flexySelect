@@ -534,13 +534,16 @@
   env <- environment(formula)
   protected <- stats::as.formula(paste("~", beside), env = env)
   labels <- attr(stats::terms(formula, data = data), "term.labels")
-  joint <- fb_fixed_design(
-    stats::as.formula(paste("~", paste(c(beside, labels), collapse = " + ")),
-                      env = env),
-    data, train_rows = train_rows
+  both <- stats::as.formula(
+    paste("~", paste(c(beside, labels), collapse = " + ")), env = env
   )
-  n_protected <- length(attr(stats::terms(protected), "term.labels"))
-  at <- which(joint$assign > n_protected)
+  joint <- fb_fixed_design(both, data, train_rows = train_rows)
+  # By name, not by position: terms() puts every main effect before the
+  # interactions, so a numeric candidate comes before the base's `a:b`.
+  term_key <- function(f) {
+    .fb_sel_label_key(attr(stats::terms(f, data = data), "term.labels"))
+  }
+  at <- which(joint$assign %in% which(!term_key(both) %in% term_key(protected)))
   contrasts <- attr(joint$X, "contrasts")
   joint$X <- joint$X[, at, drop = FALSE]
   joint$assign <- joint$assign[at]

@@ -300,7 +300,7 @@ test_that("the protected block is forced into every submodel", {
 })
 
 
-test_that("the elpd table carries both rulers and the unit-level one is wider", {
+test_that("the elpd table carries the unit-level and the row-level standard errors", {
   bits <- fb_sel_proj_bits()
   projection <- fb_sel_proj_run(bits)
   tab <- projection$elpd_by_size
@@ -311,11 +311,13 @@ test_that("the elpd table carries both rulers and the unit-level one is wider", 
   ))
   expect_identical(tab$size, seq_len(nrow(tab)) - 1L)
   expect_true(all(is.finite(tab$elpd)))
-  # The point of aggregating at the cluster: treating six correlated rows
-  # as six independent replicates understates the spread. The chosen row
-  # is the one a decision is actually read off.
+  # Which of the two is larger depends on the data: over 12 sites the
+  # unit-level one is itself uncertain by about a fifth. The aggregation is
+  # held to exact values above, on made-up summaries.
   row_at_choice <- tab[tab$size == projection$chosen_size, ]
-  expect_gt(row_at_choice$se, row_at_choice$se_row_level)
+  expect_gt(row_at_choice$se, 0)
+  expect_gt(row_at_choice$se_row_level, 0)
+  expect_false(isTRUE(all.equal(row_at_choice$se, row_at_choice$se_row_level)))
 })
 
 

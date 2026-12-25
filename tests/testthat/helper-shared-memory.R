@@ -3,10 +3,16 @@
 # failing, so the tests that fit glmmPen first check, once per session and in
 # a separate process with a time limit, that a shared matrix can be made and
 # attached.
+#
+# The fits also take hours: the recorded run of test-fs-wavec-glmmpen.R took
+# more than seven. They run only when FLEXYSELECT_RUN_GLMMPEN is "true".
 
 shared_memory_state <- new.env(parent = emptyenv())
 
 skip_if_no_shared_memory <- function() {
+  if (!identical(Sys.getenv("FLEXYSELECT_RUN_GLMMPEN"), "true")) {
+    skip("FLEXYSELECT_RUN_GLMMPEN != \"true\"; fits of glmmPen take hours")
+  }
   if (is.null(shared_memory_state$ok)) {
     shared_memory_state$ok <- requireNamespace("callr", quietly = TRUE) &&
       requireNamespace("bigmemory", quietly = TRUE) &&

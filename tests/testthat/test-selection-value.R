@@ -7,8 +7,7 @@
 # package code.
 #
 #   The closed-form predictive. With both variance components pinned at one
-#   by lognormal(0, 0.001) priors, which have no hard
-#   edge for INLA's optimiser to meet, and the engine's near-flat default
+#   by uniform(0.9999, 1.0001) priors, and the engine's near-flat default
 #   prior on the fixed effects, the posterior predictive of an
 #   assessment row is Gaussian and has a closed form: the mixed-model
 #   equations over the fold's training rows give the joint posterior of the
@@ -105,8 +104,7 @@ fbv_cached <- function(key, expr) {
   get(key, envir = fbv_cache, inherits = FALSE)
 }
 
-# Both standard deviations pinned at one: lognormal(0, 0.001) on each, which
-# puts 99.7% of the prior within 0.3% of one.
+# Both standard deviations pinned at one, within 0.01%.
 fbv_pinned_base <- function() {
   fbv_cached("pinned_base", flexybayes(
     y ~ x,
@@ -116,8 +114,8 @@ fbv_pinned_base <- function() {
     # Not `prior_vc_sd = 0.001`: fb_refit() of flexyBayes 0.21.2 refuses a
     # base that was given it (KNOWN_ISSUES.md).
     prior = fb_prior(
-      sigma ~ lognormal(0, 0.001),
-      sd(group = "site") ~ lognormal(0, 0.001)
+      sigma ~ uniform(0.9999, 1.0001),
+      sd(group = "site") ~ uniform(0.9999, 1.0001)
     ),
     verbose = FALSE
   ))

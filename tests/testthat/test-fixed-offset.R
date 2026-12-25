@@ -39,6 +39,15 @@
   )
 }
 
+.off_expect_refusal <- function(expr, code, pattern = NULL) {
+  err <- tryCatch(expr, error = function(e) e)
+  expect_s3_class(err, paste0("flexybayes_refusal_", code))
+  if (!is.null(pattern)) {
+    expect_match(conditionMessage(err), pattern, fixed = TRUE)
+  }
+  invisible(err)
+}
+
 test_that("fb_select()'s benchmark and optimiser read the base's offset", {
   # Offset base against subtracted base (2026-09-13): the GLS scores and
   # their standard errors, and every glmnet ridge coefficient (660 rows) and

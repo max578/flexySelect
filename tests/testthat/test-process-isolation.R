@@ -31,12 +31,12 @@
 #      serial runs of the same call (probe 05).
 #
 # How a process is killed here. A watcher process started by this file looks
-# only at the children of this R session, skips itself, and sends SIGKILL to
-# one PID: the first child that is itself running a program (the engine), so
-# the signal lands inside the fit, or, where no engine runs, the first child.
-# It never selects a process by name. The fold-loop blocks use a fold function
-# that sends the signal to its own PID, and only when it is not running in
-# this session.
+# only at the children of this R session, skips itself and the helper process
+# that supervises it, and sends SIGKILL to one PID: the first other child that
+# is itself running a program (the engine), so the signal lands inside the
+# fit, or, where no engine runs, the first other child. It never selects a
+# process to kill by name. The fold-loop blocks use a fold function that sends
+# the signal to its own PID, and only when it is not running in this session.
 # =============================================================================
 
 # --- fixtures ------------------------------------------------------------- #
@@ -103,7 +103,10 @@ fbiso_watcher <- function(busy = TRUE, timeout = 120) {
           }
           fresh <- tryCatch(
             ps::ps_create_time(k) >= since &&
-              !identical(ps::ps_status(k), "zombie"),
+              !identical(ps::ps_status(k), "zombie") &&
+              # The helper process that `supervise = TRUE` starts for this
+              # watcher is a child of the session too, and no fold runs in it.
+              !identical(basename(ps::ps_exe(k)), "supervisor"),
             error = function(e) FALSE
           )
           if (!fresh) {

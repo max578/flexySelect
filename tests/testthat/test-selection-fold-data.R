@@ -4,7 +4,9 @@
 # The base is the parsed model with its data and no engine fit behind it: the
 # folds of these workflows read nothing else. The expected values are written
 # out from the training covariance V = residual * I + site * Z Z', inverted
-# with solve(), and the path from a coordinate descent written here.
+# with solve(), and the path from a coordinate descent written here. The refit
+# estimates V with its own columns as fixed effects, so its variances are
+# checked against lme4's restricted maximum likelihood.
 
 fold_data_run <- function(workflow = "unpenalized_benchmark", ...) {
   withr::local_options(
@@ -99,6 +101,7 @@ test_that("the whitened and reduced fold data give the least squares of V", {
 })
 
 test_that("the refit is generalised least squares scored on the held-out sites", {
+  skip_if_not_installed("lme4")
   run <- fold_data_run()
   folds <- fb_select_fold_data(run$sel)
   fit <- fb_select_refit(run$sel, c("x1", "x3"))
@@ -110,12 +113,20 @@ test_that("the refit is generalised least squares scored on the held-out sites",
                center = fold$centre[c("x1", "x3")],
                scale = fold$scale[c("x1", "x3")])
     x <- cbind(1, x)
+    reml <- lme4::lmer(
+      y ~ x1 + x3 + (1 | site), data = run$data[train, ],
+      control = lme4::lmerControl(optCtrl = list(ftol_abs = 1e-12, xtol_abs = 1e-12))
+    )
+    fold$components <- list(
+      residual = stats::sigma(reml)^2,
+      terms = c(site = lme4::VarCorr(reml)$site[[1L]])
+    )
     vi <- solve(site_covariance(fold, run$data, train))
     beta <- solve(t(x[train, ]) %*% vi %*% x[train, ],
                   t(x[train, ]) %*% vi %*% run$data$y[train])
     got <- fit$coefficients[fit$coefficients$fold == label, ]
     expect_identical(got$term, c("(Intercept)", "x1", "x3"))
-    expect_equal(got$estimate, drop(beta), ignore_attr = TRUE)
+    expect_equal(got$estimate, drop(beta), tolerance = 1e-5, ignore_attr = TRUE)
     for (site in unique(as.character(run$data$site[fold$assess_rows]))) {
       rows <- which(run$data$site == site)
       e <- run$data$y[rows] - drop(x[rows, ] %*% beta)
@@ -123,8 +134,8 @@ test_that("the refit is generalised least squares scored on the held-out sites",
       nlpd <- (length(rows) * log(2 * pi) + log(det(v)) +
                  sum(e * solve(v, e))) / 2
       row <- fit$scores[fit$scores$cluster == site, ]
-      expect_equal(row$mse, mean(e^2))
-      expect_equal(row$nlpd, nlpd / length(rows))
+      expect_equal(row$mse, mean(e^2), tolerance = 1e-5)
+      expect_equal(row$nlpd, nlpd / length(rows), tolerance = 1e-5)
     }
   }
 })

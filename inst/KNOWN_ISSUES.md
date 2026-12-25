@@ -135,5 +135,7 @@ This file ships with the package (`system.file("KNOWN_ISSUES.md", package =
     an fb_prior() object or NULL", so the Bayesian workflow without a penalty
     and `covariance = "base_model"` stop with it. *Workaround*: state the
     prior with `fb_prior()`, for example
-    `prior = fb_prior(sigma ~ lognormal(0, 1), sd(group = "site") ~ lognormal(0, 1))`
-    for `prior_vc_sd = 1`.
+    `prior = fb_prior(sigma ~ half_normal(5), sd(group = "site") ~ half_normal(5))`,
+    with scales in the units of the response. On INLA it accepts
+    `half_normal()`, `exponential()`, `pc()` and `uniform()`, so the lognormal
+    prior of `prior_vc_sd` has no exact equivalent.
