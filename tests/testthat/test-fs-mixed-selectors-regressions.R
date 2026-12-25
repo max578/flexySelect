@@ -123,17 +123,36 @@ test_that("every failure glmmPen records counts as non-convergence", {
 
 test_that("a lifted method reports a null fit that did not converge", {
   skip_if_not_installed("glmmTMB")
-  # Counts less spread than Poisson: the negative-binomial size has no finite
-  # maximum-likelihood value
+  # Whether glmmTMB converges on hard counts differs between platforms, so
+  # each of its two reports is set here on a fit that went well.
+  fit_null <- glmmTMB::glmmTMB
+  code <- 0L
+  definite <- TRUE
+  testthat::local_mocked_bindings(
+    glmmTMB = function(...) {
+      fit <- fit_null(...)
+      fit$fit$convergence <- code
+      fit$sdr$pdHess <- definite
+      fit
+    },
+    .package = "glmmTMB"
+  )
   set.seed(6L)
   n <- 150L
   x <- matrix(stats::rnorm(n * 4L), n, 4L)
-  y <- stats::rbinom(n, 6L, 0.5)
-  direct <- suppressWarnings(glmmTMB::glmmTMB(y ~ 1,
-    family = glmmTMB::nbinom2()))
-  expect_false(direct$fit$convergence == 0L && isTRUE(direct$sdr$pdHess))
-  res <- suppressWarnings(fs_select(fs_problem(y, x, family = "negbin"),
-    fs_lift("marginal_bh")))
-  expect_identical(res$status, "selected")
-  expect_false(res$converged)
+  y <- stats::rnbinom(n, size = 2, mu = 3)
+  lifted <- function() {
+    fs_select(fs_problem(y, x, family = "negbin"), fs_lift("marginal_bh"))
+  }
+  # marginal_bh reports no convergence of its own
+  well <- lifted()
+  expect_identical(well$status, "selected")
+  expect_identical(well$converged, NA)
+  code <- 1L
+  stopped <- lifted()
+  expect_identical(stopped$status, "selected")
+  expect_identical(stopped$converged, FALSE)
+  code <- 0L
+  definite <- FALSE
+  expect_identical(lifted()$converged, FALSE)
 })

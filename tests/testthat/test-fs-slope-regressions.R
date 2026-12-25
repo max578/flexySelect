@@ -78,31 +78,39 @@ test_that("slope returns the penalised coefficients under both rules", {
 
 test_that("a Poisson slope fit is bounded, and one stopped at the bound is flagged", {
   skip_if_not_installed("SLOPE")
-  # On these counts the solver stalls on the path and would run a million
-  # passes per step. The calls are recorded, and any looser bound is cut.
+  # Whether the solver stalls on given counts differs between platforms, so
+  # the stall is set here: the fit named in `stall` reports every pass used.
   passes <- numeric(0L)
-  bounded <- function(fun) {
-    force(fun)
-    function(...) {
-      args <- list(...)
-      asked <- if (is.null(args$max_passes)) 1e6 else args$max_passes
-      passes <<- c(passes, asked)
-      args$max_passes <- min(asked, 1000)
-      do.call(fun, args)
-    }
+  stall <- "none"
+  asked <- function(args) {
+    if (is.null(args$max_passes)) 1e6 else args$max_passes
   }
+  cv_slope <- SLOPE::cvSLOPE
+  slope <- SLOPE::SLOPE
   testthat::local_mocked_bindings(
-    cvSLOPE = bounded(SLOPE::cvSLOPE),
-    SLOPE = bounded(SLOPE::SLOPE),
+    cvSLOPE = function(...) {
+      passes <<- c(passes, asked(list(...)))
+      cv_slope(...)
+    },
+    SLOPE = function(...) {
+      args <- list(...)
+      passes <<- c(passes, asked(args))
+      fit <- slope(...)
+      if (identical(stall, if (is.null(args$alpha)) "path" else "final")) {
+        fit$passes[length(fit$passes)] <- asked(args)
+      }
+      fit
+    },
     .package = "SLOPE"
   )
-  set.seed(122L)
-  x <- matrix(stats::rnorm(200L * 20L), 200L, 20L)
-  y <- stats::rpois(200L, exp(drop(x[, 1:4] %*% (0.8 * c(1, -1, 1, -1)))))
-  res <- suppressWarnings(fs_select(fs_problem(y, x, family = "poisson"),
-    "slope", seed = 1L))
+  pr <- slope_problem("poisson", 1L, 0.3)
+  expect_identical(fs_select(pr, "slope", seed = 1L)$converged, TRUE)
+  # cross-validation, the final fit and the path
+  expect_length(passes, 3L)
   expect_lte(max(passes), 1e4)
-  expect_false(res$converged)
-  quiet <- fs_select(slope_problem("poisson", 1L, 0.3), "slope", seed = 1L)
-  expect_true(quiet$converged)
+  for (stall in c("path", "final")) {
+    res <- fs_select(pr, "slope", seed = 1L)
+    expect_identical(res$status, "selected", label = stall)
+    expect_identical(res$converged, FALSE, label = stall)
+  }
 })

@@ -206,9 +206,10 @@ test_that("dropping a planted signal block raises the held-out loss beyond two s
         expect_equal(record$loss_ablated, sqrt(mean(clusters$mse)),
                      tolerance = 1e-12)
       } else {
+        # Both are round-off when the two paths fit alike.
         expect_lte(
           noise$ablation_loss_difference,
-          noise$ablation_loss_se,
+          noise$ablation_loss_se + 1e-12,
           label = paste0(label, ": the noise block's loss difference")
         )
       }
