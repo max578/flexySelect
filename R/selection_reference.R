@@ -112,13 +112,10 @@
 .fb_sel_code_candidates <- function(candidates, protected_labels, data) {
   labels <- attr(stats::terms(candidates, data = data), "term.labels")
   beside <- .fb_sel_fixed_rhs(protected_labels)
-  # A candidate absent from the data, or named among the protected terms,
-  # refuses by name later on.
-  if (length(labels) == 0L ||
-        !all(all.vars(candidates) %in% names(data)) ||
-        any(.fb_sel_label_key(labels) %in% .fb_sel_label_key(protected_labels))) {
+  if (length(labels) == 0L) {
     return(candidates)
   }
+  .fb_sel_refuse_repeated(labels, protected_labels)
   alone <- sum(colnames(.fb_sel_design(candidates, data)$X) != "(Intercept)")
   marked <- candidates
   attr(marked, "beside") <- beside
@@ -126,6 +123,28 @@
     return(candidates)
   }
   marked
+}
+
+# A term cannot be both kept by the base and offered for selection. Coding
+# such a formula on its own left new columns counted as protected.
+.fb_sel_refuse_repeated <- function(labels, protected_labels) {
+  repeated <- .fb_sel_label_key(labels) %in% .fb_sel_label_key(protected_labels)
+  if (!any(repeated)) {
+    return(invisible(NULL))
+  }
+  left <- labels[!repeated]
+  fb_refuse(
+    "selection_candidate_in_base",
+    paste0(
+      "fb_select(): `candidates` includes terms already in the base model: ",
+      paste(labels[repeated], collapse = ", "), ". ",
+      if (length(left) > 0L) {
+        paste0("Use `candidates = ~ ", paste(left, collapse = " + "), "`.")
+      } else {
+        "There is no other candidate to select from."
+      }
+    )
+  )
 }
 
 # A term's label with the variables of an interaction in one order.

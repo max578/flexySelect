@@ -139,3 +139,11 @@ This file ships with the package (`system.file("KNOWN_ISSUES.md", package =
     with scales in the units of the response. On INLA it accepts
     `half_normal()`, `exponential()`, `pc()` and `uniform()`, so the lognormal
     prior of `prior_vc_sd` has no exact equivalent.
+14. **Closed in 0.5.1: two kinds of candidate formula gave wrong results in
+    `fb_select()` 0.5.0.** They are formulas with a term already in the base,
+    as `~ f * g` has when `g` is in the base, and formulas that use a
+    variable that is not in the data. `NEWS.md` describes both. Rerun
+    analyses that used either.
+15. **The projection ranks the candidates on all rows.** Cross-validation
+    chooses how many terms to keep, and the ranking fitted to all rows says
+    which. The held-out sites therefore influence which terms are reported.

@@ -28,8 +28,9 @@ after an interruption. `fs_grid()` crosses settings such as effect size.
 
 For a mixed model fitted with 'flexyBayes', `fb_select()` chooses which
 candidate fixed effects to add. Fixed effects already in the model are
-always kept, and the selection is cross-validated with whole sites held
-out.
+always kept. The number of candidates added is chosen by cross-validation
+that holds out whole sites. With projection, their order comes from all the
+data.
 
 ## Installation
 

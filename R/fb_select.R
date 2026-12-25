@@ -423,7 +423,8 @@
   # first factor keeps every level, so the map is built without one too.
   no_intercept <- bayes && isFALSE(base_ir$intercept)
   map_formula <- stats::as.formula(
-    paste("~", .fb_sel_fixed_rhs(protected_labels, candidate_labels))
+    paste("~", .fb_sel_fixed_rhs(protected_labels, candidate_labels)),
+    env = environment(candidates)
   )
   map <- .fb_sel_term_map(map_formula, data)
   part <- .fb_sel_partition_design(map, protected = protected_labels)
@@ -3053,6 +3054,9 @@
 #'   scored the residual must be one variance common to every row, and a base
 #'   with a sectioned residual refuses.
 #' @param candidates A one-sided formula over columns of the base fit's data.
+#'   A term already in the base gives an error
+#'   (`selection_candidate_in_base`). With `g` in the base, write `~ f + f:g`
+#'   and not `~ f * g`.
 #'   A transform whose value on a row depends on other rows, in the
 #'   candidates or in the base's fixed part, is learned inside each fold or
 #'   refused: the benchmark workflows learn `scale()`, `poly()`,

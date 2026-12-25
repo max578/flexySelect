@@ -1,3 +1,26 @@
+# flexySelect 0.5.1
+
+Two kinds of candidate formula gave wrong results in `fb_select()` 0.5.0.
+Rerun analyses that used either.
+
+## Fixed
+
+* `fb_select()` stops when `candidates` includes a term already in the base,
+  and gives the formula to use instead. With `g` in the base and candidates
+  `~ f * g`, 0.5.0 could force a column of `f:g` into every model,
+  unpenalised, without reporting it.
+* The penalty applies to the right columns of `f:g` when `g` is in the base
+  and `candidates` uses a variable that is not in the data, such as `cut` in
+  `~ I(x - cut) + f + f:g`. If that variable was local to a function, 0.5.0
+  stopped with "object not found". It is now found.
+
+## Documentation
+
+* The README and the package description say that cross-validation chooses
+  only the number of candidates. Projection ranks them on all rows.
+* `marginal_bh` tests the correlation of each column with the response by a
+  t-test, for every family. The 0.5.0 news called this a score test.
+
 # flexySelect 0.5.0
 
 Several results were wrong and are corrected. Results from the functions
@@ -131,8 +154,8 @@ Wrappers and studies:
   Names of columns made from a data frame have no backticks.
 * `mirror_mds` no longer declares false discovery rate control. See
   `KNOWN_ISSUES.md` for the measured rates.
-* `marginal_bh` uses the score test for binomial and Poisson responses. Its
-  scores change, and Gaussian results do not.
+* `marginal_bh` uses the t-test of the correlation for binomial and Poisson
+  responses too. Their scores change, and Gaussian results do not.
 * `lassonet` returns no `estimates`, `glmm_lasso` needs 'lme4', and the
   methods that now standardise give slightly different numbers.
   `glinternet` reports each slope at the mean of the other columns.

@@ -1,6 +1,6 @@
 Package: flexySelect
 Title: Select Predictors and Test Selectors Against a Planted Truth
-Version: 0.5.0
+Version: 0.5.1
 Authors@R: c(
     person("Max", "Moldovan", email = "max.moldovan@adelaide.edu.au",
            role = c("aut", "cre"),
@@ -27,8 +27,8 @@ Description: Selects predictors from a candidate set with any of 45
     Within a mixed model fitted with 'flexyBayes', it selects candidate fixed
     effects with a penalised path or a Bayesian reference model fitted with
     'brms' and projected with 'projpred' (Piironen, Paasiniemi and Vehtari,
-    2020, <doi:10.1214/20-EJS1711>), cross-validated on whole sites, with a
-    record of what was scored.
+    2020, <doi:10.1214/20-EJS1711>). Cross-validation on whole sites decides
+    how many effects are selected.
 License: MIT + file LICENSE
 URL: https://github.com/max578/flexySelect
 BugReports: https://github.com/max578/flexySelect/issues

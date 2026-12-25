@@ -14,6 +14,22 @@
 # caller got wrong rather than for the function that noticed.
 
 .populate_refusal_registry_selection_resamples <- function() {
+  # Thrown by R/selection_reference.R, triggered in
+  # tests/testthat/test-fb-select-repeated-terms.R.
+  .register_selection_refusal(
+    reason_code = "selection_candidate_in_base",
+    description = paste0(
+      "fb_select(): `candidates` repeats a fixed term of the base. The ",
+      "base's terms are always kept, so a repeated term cannot be selected. ",
+      "The refusal names the repeated terms and gives the formula without ",
+      "them."
+    ),
+    message_template =
+      "fb_select(): `candidates` includes terms already in the base model: %s.",
+    plan_field = "selection_plan",
+    since_version = "0.5.1"
+  )
+
   .register_selection_refusal(
     reason_code = "selection_seed_required",
     description = paste0(

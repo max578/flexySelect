@@ -3,6 +3,7 @@
 test_that("the selection vocabulary is registered under flexySelect", {
   tab <- fb_refusals()
   sel <- tab$reason_code[tab$package == "flexySelect"]
+  expect_true("selection_candidate_in_base" %in% sel)
   expect_true("selection_fold_data_not_kept" %in% sel)
   expect_true("selection_dense_covariance_too_large" %in% sel)
   expect_true("selection_refit_support_undefined" %in% sel)
@@ -82,5 +83,5 @@ test_that("the selection vocabulary is registered under flexySelect", {
   expect_true("causal_regime_infeasible" %in% sel)
   expect_true("causal_effect_not_identified" %in% sel)
   expect_true("causal_optimal_set_not_determined" %in% sel)
-  expect_equal(length(sel), 92L)
+  expect_equal(length(sel), 93L)
 })

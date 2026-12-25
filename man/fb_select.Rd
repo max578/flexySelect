@@ -42,6 +42,9 @@ scored the residual must be one variance common to every row, and a base
 with a sectioned residual refuses.}
 
 \item{candidates}{A one-sided formula over columns of the base fit's data.
+A term already in the base gives an error
+(\code{selection_candidate_in_base}). With \code{g} in the base, write \code{~ f + f:g}
+and not \code{~ f * g}.
 A transform whose value on a row depends on other rows, in the
 candidates or in the base's fixed part, is learned inside each fold or
 refused: the benchmark workflows learn \code{scale()}, \code{poly()},
