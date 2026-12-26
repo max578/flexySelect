@@ -46,12 +46,13 @@ test_that("fs_problem() refuses malformed protected columns", {
 
 # Methods and declines ---------------------------------------------------------
 
-test_that("the methods that protect are the ten with an unpenalised route", {
+test_that("the methods that protect keep an unpenalised route or read the treatment", {
   m <- fs_methods("all")
   expect_type(m$protects, "logical")
   expect_setequal(m$id[m$protects], c("lasso", "elastic_net", "group_lasso",
     "sparse_group_lasso", "adaptive_lasso", "relaxed_lasso", "mcp", "scad",
-    "group_mcp", "group_scad"))
+    "group_mcp", "group_scad", "post_double",
+    "outcome_adaptive_lasso"))
   expect_error(fs_method("m", "M", run = function(problem, tuning) NULL,
     protects = NA), "`protects` must be TRUE or FALSE")
 })

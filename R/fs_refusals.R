@@ -100,6 +100,51 @@
   )
 
   .register_selection_refusal(
+    reason_code = "selection_method_treatment_undefined",
+    description = paste0(
+      "fs_select(): the method selects covariates for the effect of one ",
+      "treatment, which it reads from the problem's protected column, and ",
+      "the problem has none or several. The method is not run."
+    ),
+    message_template = paste0(
+      "fs_select(): method `%s` reads the treatment from the one protected ",
+      "column of the fs_problem, and this problem has %s. Give the treatment ",
+      "as `protect` in fs_problem()."
+    ),
+    plan_field = "fs_method",
+    since_version = "0.6.0"
+  )
+
+  .register_selection_refusal(
+    reason_code = "selection_method_treatment_not_two_valued",
+    description = paste0(
+      "fs_select(): the method models the probability of treatment, and the ",
+      "problem's treatment takes more than two values. The method is not run."
+    ),
+    message_template = paste0(
+      "fs_select(): method `%s` models a treatment with two values, and ",
+      "this one has %s."
+    ),
+    plan_field = "fs_method",
+    since_version = "0.6.0"
+  )
+
+  .register_selection_refusal(
+    reason_code = "selection_method_rows_too_few",
+    description = paste0(
+      "fs_select(): the method fits every candidate column unpenalised in a ",
+      "first model, and the problem has too few rows for it. The method is ",
+      "not run."
+    ),
+    message_template = paste0(
+      "fs_select(): method `%s` fits the response on all %s candidates ",
+      "unpenalised, which needs at least %s rows, and the problem has %s."
+    ),
+    plan_field = "fs_method",
+    since_version = "0.6.0"
+  )
+
+  .register_selection_refusal(
     reason_code = "selection_method_grouping_absent",
     description = paste0(
       "fs_select(): a grouped penalty was asked of a problem whose column ",

@@ -127,7 +127,9 @@ adjusted for by \code{\link[=fs_effect]{fs_effect()}}.
 regime draw carries the treatment as a protected column (see
 \code{\link[=fs_problem]{fs_problem()}}). A penalised selector then keeps the treatment in every
 fit. A pure instrument is independent of the outcome given the
-treatment, so such a selector tends to drop it. Methods that cannot
+treatment, so such a selector tends to drop it. The selectors
+\code{post_double} and \code{outcome_adaptive_lasso} read the treatment from the
+protected column and model it (see \code{\link[=fs_methods]{fs_methods()}}). Methods that cannot
 keep a protected column decline. With \code{protect = FALSE} the treatment is
 left out, and the methods that do not need it choose controls that
 predict the outcome over the treatment, instruments included.

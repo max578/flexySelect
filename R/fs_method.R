@@ -219,6 +219,40 @@ fs_method <- function(
 #' rate stayed under its target only with `plus1 = TRUE`. With fewer than
 #' `1 / fdr` true predictors that option usually selects nothing.
 #'
+#' **Selecting covariates for a treatment effect.** Two methods choose the
+#' covariates to adjust for. Both read the treatment from the one protected
+#' column of the problem (`protect` in [fs_problem()]), and both take a
+#' Gaussian response without random effects.
+#'
+#'   * `post_double` (Belloni, Chernozhukov and Hansen 2014) keeps every
+#'     candidate chosen by a lasso of the treatment or by a lasso of the
+#'     response. It keeps strong instruments, which cost precision. The
+#'     paper's jackknife standard errors allow unequal variances, and the
+#'     standard errors of [fs_effect()] do not.
+#'   * `outcome_adaptive_lasso` (Shortreed and Ertefaie 2017) models a
+#'     two-valued treatment, and penalises each candidate by its weakness in
+#'     the response model. It needs at least three more rows than
+#'     candidates. The paper then estimates the effect by inverse-probability
+#'     weighting. [fs_effect()] adjusts by regression, so its estimate can
+#'     differ from the paper's. The authors' code never sets a coefficient
+#'     to exactly zero and counts any above 1e-8 as selected, so it selects
+#'     more. In the paper's first scenario with 200 rows and 20 candidates it
+#'     selects 11% of the candidates that matter to neither model and 16% of
+#'     those that matter to the treatment alone, against 7% and 10% here.
+#'     The weighted effect estimates were equally accurate.
+#'
+#' Neither method can tell a confounder from a mediator or a collider. Offer
+#' them only candidates fixed before the treatment.
+#'
+#' @references
+#' Belloni, A., Chernozhukov, V., & Hansen, C. (2014). Inference on
+#' treatment effects after selection among high-dimensional controls. *The
+#' Review of Economic Studies*, 81(2), 608--650. \doi{10.1093/restud/rdt044}
+#'
+#' Shortreed, S. M., & Ertefaie, A. (2017). Outcome-adaptive lasso: Variable
+#' selection for causal inference. *Biometrics*, 73(4), 1111--1122.
+#' \doi{10.1111/biom.12679}
+#'
 #' @param maturity `"established"` (the default) lists the methods with a
 #'   published or long-used rule; `"all"` adds the experimental ones, which
 #'   run only when asked for by name.
@@ -325,7 +359,9 @@ fs_methods <- function(maturity = c("established", "all")) {
     .fs_method_stg(),
     .fs_method_l0_hard_concrete(),
     .fs_method_lassonet(),
-    .fs_method_vgate()
+    .fs_method_vgate(),
+    .fs_method_post_double(),
+    .fs_method_outcome_adaptive_lasso()
   )
   names(methods) <- vapply(methods, `[[`, character(1L), "id")
   methods

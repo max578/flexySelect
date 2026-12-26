@@ -1,7 +1,20 @@
 # flexySelect 0.6.0
 
+Two selectors choose the covariates to adjust for when the aim is a treatment
+effect.
+
 ## New features
 
+* `post_double` keeps every candidate chosen by a lasso of the treatment or by
+  a lasso of the response, with the plug-in penalty of Belloni, Chernozhukov
+  and Hansen (2014).
+* `outcome_adaptive_lasso` models a two-valued treatment and penalises each
+  candidate by its weakness in the response model (Shortreed and Ertefaie,
+  2017). It selects fewer unneeded candidates than the authors' code, which
+  counts very small coefficients as selected.
+* Both read the treatment from the protected column of `fs_problem()`, and
+  decline problems outside their setting by name. `?fs_methods` states their
+  limits.
 * `mirror_mds` has two options, off by default. `plus1 = TRUE` uses the more
   cautious cutoff of the knockoff+ filter, and `ties = "keep"` stops splits
   that all agree from giving an empty selection. In eight simulated settings

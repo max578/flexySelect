@@ -39,12 +39,47 @@ and \code{ties = "keep"}, which drops columns of equal inclusion rate together
 or not at all. Use both or neither: in simulations the false discovery
 rate stayed under its target only with \code{plus1 = TRUE}. With fewer than
 \code{1 / fdr} true predictors that option usually selects nothing.
+
+\strong{Selecting covariates for a treatment effect.} Two methods choose the
+covariates to adjust for. Both read the treatment from the one protected
+column of the problem (\code{protect} in \code{\link[=fs_problem]{fs_problem()}}), and both take a
+Gaussian response without random effects.
+\itemize{
+\item \code{post_double} (Belloni, Chernozhukov and Hansen 2014) keeps every
+candidate chosen by a lasso of the treatment or by a lasso of the
+response. It keeps strong instruments, which cost precision. The
+paper's jackknife standard errors allow unequal variances, and the
+standard errors of \code{\link[=fs_effect]{fs_effect()}} do not.
+\item \code{outcome_adaptive_lasso} (Shortreed and Ertefaie 2017) models a
+two-valued treatment, and penalises each candidate by its weakness in
+the response model. It needs at least three more rows than
+candidates. The paper then estimates the effect by inverse-probability
+weighting. \code{\link[=fs_effect]{fs_effect()}} adjusts by regression, so its estimate can
+differ from the paper's. The authors' code never sets a coefficient
+to exactly zero and counts any above 1e-8 as selected, so it selects
+more. In the paper's first scenario with 200 rows and 20 candidates it
+selects 11\% of the candidates that matter to neither model and 16\% of
+those that matter to the treatment alone, against 7\% and 10\% here.
+The weighted effect estimates were equally accurate.
+}
+
+Neither method can tell a confounder from a mediator or a collider. Offer
+them only candidates fixed before the treatment.
 }
 \examples{
 \donttest{
 fs_methods()
 }
 
+}
+\references{
+Belloni, A., Chernozhukov, V., & Hansen, C. (2014). Inference on
+treatment effects after selection among high-dimensional controls. \emph{The
+Review of Economic Studies}, 81(2), 608--650. \doi{10.1093/restud/rdt044}
+
+Shortreed, S. M., & Ertefaie, A. (2017). Outcome-adaptive lasso: Variable
+selection for causal inference. \emph{Biometrics}, 73(4), 1111--1122.
+\doi{10.1111/biom.12679}
 }
 \seealso{
 \code{\link[=fs_method]{fs_method()}} to define a method of your own.
