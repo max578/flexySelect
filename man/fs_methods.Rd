@@ -33,6 +33,12 @@ method claims to control, at the target its tuning states: \code{"FDR"} is the
 false-discovery rate and \code{"PFER"} the expected number of false
 selections. The claim is that of the method's source under its own
 assumptions.
+
+\code{mirror_mds} takes \code{plus1 = TRUE}, a more cautious cutoff in each split,
+and \code{ties = "keep"}, which drops columns of equal inclusion rate together
+or not at all. Use both or neither: in simulations the false discovery
+rate stayed under its target only with \code{plus1 = TRUE}. With fewer than
+\code{1 / fdr} true predictors that option usually selects nothing.
 }
 \examples{
 \donttest{

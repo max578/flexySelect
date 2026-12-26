@@ -213,6 +213,12 @@ fs_method <- function(
 #' selections. The claim is that of the method's source under its own
 #' assumptions.
 #'
+#' `mirror_mds` takes `plus1 = TRUE`, a more cautious cutoff in each split,
+#' and `ties = "keep"`, which drops columns of equal inclusion rate together
+#' or not at all. Use both or neither: in simulations the false discovery
+#' rate stayed under its target only with `plus1 = TRUE`. With fewer than
+#' `1 / fdr` true predictors that option usually selects nothing.
+#'
 #' @param maturity `"established"` (the default) lists the methods with a
 #'   published or long-used rule; `"all"` adds the experimental ones, which
 #'   run only when asked for by name.

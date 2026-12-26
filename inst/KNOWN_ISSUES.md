@@ -97,7 +97,14 @@ This file ships with the package (`system.file("KNOWN_ISSUES.md", package =
    target in small samples or with few true predictors.** The published
    control is asymptotic. With 200 rows, 40 independent columns, slopes of
    0.5 and a target of 0.1, the rate measured for `mirror_mds` was 0.67 with
-   no true predictor, 0.17 with 5 and 0.08 with 12.
+   no true predictor, 0.17 with 5 and 0.08 with 12. The published rule for
+   combining the splits of `mirror_mds` can also return nothing when every
+   split selects the same columns. *Workaround*: give `mirror_mds` both
+   `plus1 = TRUE` and `ties = "keep"`. In eight simulated settings with a
+   target of 0.1 the measured rate was then at most 0.03, and power was at
+   least 0.99 with 12 or 20 true predictors. With 5 it was under 0.1, because
+   a split must select at least `1 / fdr` columns or none. `ties = "keep"`
+   without `plus1 = TRUE` leaves the rate as high as under the published rule.
 7. **`slope` can stop before it converges on Poisson counts with strong
    effects.** The solver of the 'SLOPE' package can stall on such data. The
    fit is stopped at 1000 passes and `converged` is `FALSE`. Treat such a

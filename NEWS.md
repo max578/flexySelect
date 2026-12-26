@@ -1,3 +1,14 @@
+# flexySelect 0.6.0
+
+## New features
+
+* `mirror_mds` has two options, off by default. `plus1 = TRUE` uses the more
+  cautious cutoff of the knockoff+ filter, and `ties = "keep"` stops splits
+  that all agree from giving an empty selection. In eight simulated settings
+  the two together held the false discovery rate under its target, and with
+  few true predictors they usually selected nothing. See `KNOWN_ISSUES.md`,
+  item 6.
+
 # flexySelect 0.5.1
 
 Two kinds of candidate formula gave wrong results in `fb_select()` 0.5.0.

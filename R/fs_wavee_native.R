@@ -32,6 +32,14 @@
 #     replications, the largest l with I_(1) + ... + I_(l) <= q, and the
 #     selection {j : I_j > I_(l)}. The paper suggests m = 50 (Section 2.2).
 #
+# Two options of the MDS method depart from the paper; both are off by default:
+#   * `plus1 = TRUE` adds one to the numerator of the estimate in Algorithm 1,
+#     the offset of the knockoff+ filter: Barber, R.F. and Candes, E.J.
+#     (2015), Controlling the false discovery rate via knockoffs, The Annals
+#     of Statistics 43(5), 2055-2085, doi:10.1214/15-AOS1337.
+#   * `ties = "keep"` changes Algorithm 2 to drop columns of equal inclusion
+#     rate together or not at all.
+#
 # Families. The paper establishes Lasso+OLS for the linear model only
 # (Section 3.1); for generalised linear models it points to a debiased-lasso
 # construction in a separate paper, which is not written here. Both methods
@@ -93,6 +101,13 @@
 #' 0.67 with no true column (61 data sets, standard error 0.06), 0.17 with 5
 #' (59, 0.02) and 0.08 with 12 (50, 0.01). With few true columns the rate is
 #' well above `fdr`.
+#'
+#' `plus1 = TRUE` uses the offset cutoff in each split. A split then selects
+#' at least `1 / fdr` columns or none, so with fewer true columns than that
+#' the method tends to select nothing. `ties = "keep"` drops columns of equal
+#' inclusion rate together or not at all. Under the published rule,
+#' `"paper"`, splits that all select the same columns can give an empty
+#' selection.
 #' @noRd
 #' @keywords internal
 .fs_method_mirror_mds <- function() {
@@ -105,7 +120,8 @@
     output = "ranking",
     backend = "glmnet",
     # splits = 50 is the number of replications the paper uses (Section 4.1)
-    tuning = list(fdr = 0.1, mirror = "sum", nfolds = 10L, splits = 50L),
+    tuning = list(fdr = 0.1, mirror = "sum", nfolds = 10L, splits = 50L,
+      plus1 = FALSE, ties = "paper"),
     # No claim: the measured rates are in the block above
     controls = NA_character_
   )
@@ -163,14 +179,18 @@
 #' with FDP(t) <= q is found among 0 (standing for that first interval) and
 #' the non-zero |M_j| in increasing order. At t = max |M_j| nothing exceeds
 #' t and the estimate is 0, so a cutoff always exists; it may select nothing.
+#'
+#' `offset` is added to the numerator. With `offset = 1` the estimate can stay
+#' above q at every t; the cutoff is then `Inf` and nothing is selected.
 #' @noRd
 #' @keywords internal
-.fs_mirror_cutoff <- function(M, q) {
+.fs_mirror_cutoff <- function(M, q, offset = 0) {
   ts <- sort(unique(c(0, abs(M[M != 0]))))
   fdp <- vapply(ts, function(t) {
-    sum(M < -t) / max(sum(M > t), 1)
+    (offset + sum(M < -t)) / max(sum(M > t), 1)
   }, numeric(1L))
-  tau <- ts[which(fdp <= q)[1L]]
+  ok <- which(fdp <= q)
+  tau <- if (length(ok)) ts[[ok[[1L]]]] else Inf
   list(tau = tau, selected = which(M > tau))
 }
 
@@ -182,17 +202,24 @@
 #' When even I_(1) exceeds q no such l exists; l = 0 is then taken, with
 #' the empty sum and a cutoff of 0, so every column with a positive rate is
 #' selected (the paper does not state this case).
+#'
+#' With `ties = "keep"`, l is restricted to the last place of a group of equal
+#' rates, so a group is dropped whole or kept whole. Rates are sums of
+#' reciprocals added in split order, so equality is judged within 1e-12.
 #' @noRd
 #' @keywords internal
-.fs_mds_aggregate <- function(sets, p, q) {
+.fs_mds_aggregate <- function(sets, p, q, ties = "paper") {
   rates <- numeric(p)
   for (s in sets) {
     rates[s] <- rates[s] + 1 / max(length(s), 1L)
   }
   rates <- rates / length(sets)
   sorted <- sort(rates)
-  ok <- which(cumsum(sorted) <= q)
-  cutoff <- if (length(ok)) sorted[[max(ok)]] else 0
+  ok <- cumsum(sorted) <= q
+  if (ties == "keep") {
+    ok <- ok & c(diff(sorted) > 1e-12, TRUE)
+  }
+  cutoff <- if (any(ok)) sorted[[max(which(ok))]] else 0
   list(rates = rates, cutoff = cutoff, selected = which(rates > cutoff))
 }
 
@@ -275,6 +302,28 @@
 }
 
 
+#' Check the tuning that only the multiple-split method has
+#' @noRd
+#' @keywords internal
+.fs_mds_check <- function(tuning) {
+  splits <- tuning$splits
+  if (!is.numeric(splits) || length(splits) != 1L || is.na(splits) ||
+      splits != round(splits) || splits < 1) {
+    stop(call. = FALSE, "`splits` must be a single whole number of at least 1.")
+  }
+  plus1 <- tuning$plus1
+  if (!is.logical(plus1) || length(plus1) != 1L || is.na(plus1)) {
+    stop(call. = FALSE, "`plus1` must be `TRUE` or `FALSE`.")
+  }
+  ties <- tuning$ties
+  if (!is.character(ties) || length(ties) != 1L ||
+      !ties %in% c("paper", "keep")) {
+    stop(call. = FALSE, "`ties` must be one of \"paper\", \"keep\".")
+  }
+  invisible(NULL)
+}
+
+
 #' Run MDS: `splits` DS replications, Algorithm 2
 #' @noRd
 #' @keywords internal
@@ -282,16 +331,13 @@
   y <- problem$y
   .fs_need_columns(ncol(problem$x), "mirror_mds")
   .fs_mirror_check(tuning, length(y))
-  splits <- tuning$splits
-  if (!is.numeric(splits) || length(splits) != 1L || is.na(splits) ||
-      splits != round(splits) || splits < 1) {
-    stop(call. = FALSE, "`splits` must be a single whole number of at least 1.")
-  }
+  .fs_mds_check(tuning)
   sc <- .fs_mirror_scale(problem$x)
-  sets <- lapply(seq_len(splits), function(k) {
+  sets <- lapply(seq_len(tuning$splits), function(k) {
     split <- .fs_mirror_split(sc$x, y, tuning$mirror, tuning$nfolds)
-    .fs_mirror_cutoff(split$M, tuning$fdr)$selected
+    .fs_mirror_cutoff(split$M, tuning$fdr,
+      offset = as.integer(tuning$plus1))$selected
   })
-  agg <- .fs_mds_aggregate(sets, ncol(problem$x), tuning$fdr)
+  agg <- .fs_mds_aggregate(sets, ncol(problem$x), tuning$fdr, tuning$ties)
   list(selected = agg$selected, scores = agg$rates, score_type = "ranking")
 }
