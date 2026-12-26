@@ -62,13 +62,15 @@
 #'
 #' **The treatment in the selection problem.** By default the problem of a
 #' regime draw carries the treatment as a protected column (see
-#' [fs_problem()]), so a selector chooses controls with the treatment in
-#' every fit, as post-double-selection, the outcome-adaptive lasso and the
-#' other causal selectors do. A pure instrument is then independent of the
-#' outcome given the treatment and is dropped. Methods that cannot keep a
-#' protected column decline. With `protect = FALSE` the treatment is left
-#' out and every method runs, choosing controls that predict the outcome
-#' over the treatment, instruments included.
+#' [fs_problem()]). A penalised selector then keeps the treatment in every
+#' fit. A pure instrument is independent of the outcome given the
+#' treatment, so such a selector tends to drop it. Methods that cannot
+#' keep a protected column decline. With `protect = FALSE` the treatment is
+#' left out, and the methods that do not need it choose controls that
+#' predict the outcome over the treatment, instruments included.
+#'
+#' A two-valued treatment planted on predictors of your own is protected
+#' with `protect = TRUE`.
 #'
 #' @param x A numeric matrix or data frame of predictors (a data frame is
 #'   expanded as in [fs_implant()]), or an `fs_clone_data` from
@@ -99,8 +101,11 @@
 #'   to draw every node of. The other arguments except `n` and `seed` are
 #'   then left at their defaults.
 #' @param n Number of rows to draw from `regime`.
-#' @param protect With `regime`, whether the selection problem carries the
-#'   treatment as a protected column.
+#' @param protect Whether the selection problem carries the treatment as a
+#'   protected column. The default is `TRUE` with `regime` and `FALSE`
+#'   otherwise. A treatment given in `treatment` must then take two values,
+#'   and its column, `treatment`, is 1 at the higher level and 0 at the
+#'   lower.
 #'
 #' @returns An object of class `fs_sim` whose problem holds the first
 #'   outcome, and whose truth carries `causal` as described in Details.
@@ -134,6 +139,9 @@ fs_plant <- function(
       is.na(seed)) {
     stop(call. = FALSE, "fs_plant(): `seed` must be one whole number.")
   }
+  if (!is.logical(protect) || length(protect) != 1L || is.na(protect)) {
+    stop(call. = FALSE, "fs_plant(): `protect` must be TRUE or FALSE.")
+  }
   if (!is.null(regime)) {
     if (!is.null(x) || !is.null(treatment) || !is.null(groups) ||
         !missing(effect) || !missing(shape) || !missing(r2_group) ||
@@ -152,18 +160,13 @@ fs_plant <- function(
       stop(call. = FALSE, "fs_plant(): `n` must be a whole number of at ",
         "least 2.")
     }
-    if (!is.logical(protect) || length(protect) != 1L || is.na(protect)) {
-      stop(call. = FALSE, "fs_plant(): `protect` must be TRUE or FALSE.")
-    }
     return(.fs_plant_regime(regime, as.integer(n), seed, protect))
   }
   if (!is.null(n)) {
     stop(call. = FALSE, "fs_plant(): `n` belongs to a generated regime.")
   }
-  if (!missing(protect)) {
-    stop(call. = FALSE, "fs_plant(): `protect` belongs to a generated ",
-      "regime.")
-  }
+  # A treatment planted on given predictors is protected only when asked for
+  protect <- !missing(protect) && protect
   complete <- NULL
   if (inherits(x, "fs_clone_data")) {
     if (!is.null(treatment) || !is.null(groups)) {
@@ -196,6 +199,10 @@ fs_plant <- function(
   shape <- if (missing(shape)) "rise" else shape
   plan <- .fs_plant_plan(treatment, effect, shape, r2_group, rho,
     has_groups = !is.null(groups))
+  if (protect && plan$dose) {
+    stop(call. = FALSE, "fs_plant(): `protect = TRUE` keeps a two-valued ",
+      "treatment, and this one takes ", length(plan$levels), " values.")
+  }
   if (is.null(colnames(x))) {
     colnames(x) <- paste0("x", seq_len(ncol(x)))
   }
@@ -256,7 +263,7 @@ fs_plant <- function(
     truth$sources <- tab$sources
   }
   problem <- fs_problem(y = y[, 1L], x = x, groups = groups,
-    block = tab$block)
+    block = tab$block, protect = if (protect) cbind(treatment = plan$u))
   .new_fs_sim(problem, truth)
 }
 

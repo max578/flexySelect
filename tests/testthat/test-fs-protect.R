@@ -156,9 +156,27 @@ test_that("fs_plant() protects the treatment of a regime by default", {
   expect_identical(open$problem$x, sim$problem$x)
   expect_error(fs_plant(regime = "cinelli_1", n = 50L, seed = 6L,
     protect = NA), "`protect` must be TRUE or FALSE")
-  x <- matrix(stats::rnorm(40L), ncol = 2L)
-  expect_error(fs_plant(x, rep(0:1, 10L), effect = 0.2, seed = 1L,
-    protect = TRUE), "`protect` belongs to a generated regime")
+})
+
+
+test_that("fs_plant() protects a two-valued treatment when asked", {
+  set.seed(4L)
+  x <- matrix(stats::rnorm(400L), ncol = 4L)
+  trt <- rep(c("b", "a"), 50L)
+  sim <- fs_plant(x, trt, effect = 0.5, seed = 1L, protect = TRUE)
+  expect_identical(sim$problem$protect,
+    cbind(treatment = as.numeric(trt == "b")))
+  # the default is as before, and only the protected column differs
+  plain <- fs_plant(x, trt, effect = 0.5, seed = 1L)
+  expect_null(plain$problem$protect)
+  expect_identical(fs_plant(x, trt, effect = 0.5, seed = 1L,
+    protect = FALSE), plain)
+  expect_identical(sim$problem$y, plain$problem$y)
+  expect_identical(sim$truth, plain$truth)
+  expect_error(fs_plant(x, rep(1:4, 25L), effect = 0.5, seed = 1L,
+    protect = TRUE), "this one takes 4 values")
+  expect_error(fs_plant(x, trt, seed = 1L, protect = NA),
+    "`protect` must be TRUE or FALSE")
 })
 
 

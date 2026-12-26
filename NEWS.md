@@ -8,6 +8,8 @@
   the two together held the false discovery rate under its target, and with
   few true predictors they usually selected nothing. See `KNOWN_ISSUES.md`,
   item 6.
+* `fs_plant()` accepts `protect = TRUE` for a two-valued treatment planted on
+  your own predictors. The default is unchanged.
 
 # flexySelect 0.5.1
 
