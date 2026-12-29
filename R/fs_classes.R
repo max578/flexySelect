@@ -698,6 +698,7 @@ print.summary.fs_sim <- function(x, ...) {
 #'   each outcome.
 #'
 #' @examples
+#' set.seed(100L)
 #' d <- data.frame(dose = rep(c("low", "high"), 20L),
 #'   site = factor(rep(c("A", "B"), each = 20L)), age = stats::rnorm(40L))
 #' sim <- fs_plant(d, "dose", effect = c(yield = 1), seed = 1L)

@@ -50,8 +50,10 @@ test_that("a numeric data frame gives the draw of its matrix", {
     fs_implant(m, n_true = 2L, seed = 3L))
   x <- as.matrix(d[c("a", "b")])
   dose <- table_frame()$dose
-  expect_identical(fs_plant(d[c("a", "b")], dose, effect = 0.5, seed = 3L),
-    fs_plant(x, dose, effect = 0.5, seed = 3L))
+  drawn <- c("problem", "truth")
+  expect_identical(
+    fs_plant(d[c("a", "b")], dose, effect = 0.5, seed = 3L)[drawn],
+    fs_plant(x, dose, effect = 0.5, seed = 3L)[drawn])
 })
 
 test_that("y, groups and treatment may name columns, which leave x", {
@@ -69,7 +71,9 @@ test_that("y, groups and treatment may name columns, which leave x", {
   by_value <- fs_plant(d[c("a", "topo")], treatment = d$dose,
     groups = d$rep, effect = 0.4, shape = "optimum", r2_group = 0.2,
     seed = 4L)
-  expect_identical(by_name, by_value)
+  drawn <- c("problem", "truth")
+  expect_identical(by_name[drawn], by_value[drawn])
+  expect_identical(unname(by_name$table$names), c("dose", "rep"))
   expect_identical(colnames(by_name$problem$x),
     c("a", "topoHT", "topoLO", "topoW"))
   expect_identical(by_name$problem$meta$block, c(1L, 2L, 2L, 2L))
