@@ -16,7 +16,8 @@ the mean and variance of your outcome \code{y}, the prevalence of a binary
 \code{y}, or about the mean of a count. Give \code{n_true} and \code{r2}, or
 name the coefficients in \code{beta}.
 \item \strong{Which controls to keep for a treatment effect.} \code{\link[=fs_plant]{fs_plant()}} plants
-a treatment effect in your data. With a causal graph from
+a treatment effect in your data, and with \code{\link[=fs_confounding]{fs_confounding()}} the
+confounding of a real table as well. With a causal graph from
 \code{\link[=fs_regime]{fs_regime()}}, it simulates every variable from the graph.
 \code{fs_score(by = "role")} then reports how often a selector keeps each
 role: confounder, instrument, mediator or collider.

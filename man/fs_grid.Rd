@@ -46,8 +46,8 @@ length above one is crossed element by element, so a factor whose levels
 are vectors is written \code{list(c(1, 2), c(3, 4))}. Data are always one
 value: a matrix, a data frame or another classed object, and the vectors
 given as \code{y}, \code{groups}, \code{block} or \code{treatment}, or as \code{maf}; a vector
-\code{beta} is also one value. To cross several data sets or several \code{beta},
-give them as a list.
+\code{beta} is also one value, and so is a \code{confounding} pattern. To cross
+several data sets, several \code{beta} or several patterns, give them as a list.
 
 The grid is a data frame with one row per mechanism. Its rows and the
 mechanisms \code{\link[=fs_study]{fs_study()}} reads are built together, so \code{\link[=fs_study]{fs_study()}}

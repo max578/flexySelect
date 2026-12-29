@@ -38,8 +38,8 @@
 #' are vectors is written `list(c(1, 2), c(3, 4))`. Data are always one
 #' value: a matrix, a data frame or another classed object, and the vectors
 #' given as `y`, `groups`, `block` or `treatment`, or as `maf`; a vector
-#' `beta` is also one value. To cross several data sets or several `beta`,
-#' give them as a list.
+#' `beta` is also one value, and so is a `confounding` pattern. To cross
+#' several data sets, several `beta` or several patterns, give them as a list.
 #'
 #' The grid is a data frame with one row per mechanism. Its rows and the
 #' mechanisms [fs_study()] reads are built together, so [fs_study()]
@@ -74,6 +74,9 @@ fs_grid <- function(source, ...) {
   crossed <- vapply(names(args), function(nm) {
     v <- args[[nm]]
     if (length(v) < 2L || inherits(v, "AsIs")) {
+      return(FALSE)
+    }
+    if (nm == "confounding" && !is.null(names(v))) {
       return(FALSE)
     }
     if (is.list(v)) {

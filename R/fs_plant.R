@@ -2,7 +2,7 @@
 # treatment on one outcome, or on two outcomes with correlated residuals,
 # over the predictors of a null clone or any numeric matrix. A numeric dose
 # with three or more levels takes a dose-response shape. The treatment is
-# never redrawn.
+# kept as given, unless a regime or a confounding pattern draws it.
 
 
 #' Plant a known treatment effect on kept predictors
@@ -72,7 +72,33 @@
 #' predict the outcome over the treatment, instruments included.
 #'
 #' A two-valued treatment planted on predictors of your own is protected
-#' with `protect = TRUE`.
+#' with `protect = TRUE`, and one drawn with `confounding` by default.
+#'
+#' **A confounded treatment.** On a null clone the treatment is unrelated to
+#' the covariates, so every adjustment looks right. With `confounding`, from
+#' [fs_confounding()] or a list, a two-valued treatment is drawn in place of
+#' the clone's. Its probability follows a logistic model in the columns of
+#' the pattern, solved so that the expected share treated and the expected
+#' difference between the arms in every column are those of the pattern. The
+#' outcome is
+#' \deqn{y_i = \alpha + \delta t_i + x_i^\top \beta + \sigma e_i,}
+#' with \eqn{\alpha}, \eqn{\beta} and \eqn{\sigma} from the pattern and
+#' \eqn{\delta} the `effect`, here in the units of the pattern's outcome. The
+#' truth's support is the columns with a coefficient. `truth$causal` adds the
+#' probabilities as `propensity`, and `crude_bias`, the bias expected without
+#' adjustment. This is a plasmode simulation (Franklin et al., 2014).
+#'
+#'   * Only the listed columns are matched, and by their means. Relations
+#'     between covariates are those of `x`, so in a clone, where they are
+#'     lost, adjusting is easier than in the real table. A method that fails
+#'     there is in doubt, and one that succeeds is not proven on the real
+#'     data.
+#'   * A null clone codes the levels of a factor. Its levels take the
+#'     pattern's numbers in order when both have the same number of levels.
+#'   * A pattern the rows cannot carry is declined, and so is a clone's
+#'     treatment with the role `design`, which was randomised.
+#'   * A factor level is common enough with a share `min_level` of the rows
+#'     and 3 expected rows in each arm. A warning names a rarer one.
 #'
 #' @param x A numeric matrix or data frame of predictors (a data frame is
 #'   expanded as in [fs_implant()]), or an `fs_clone_data` from
@@ -107,13 +133,28 @@
 #'   protected column. The default is `TRUE` with `regime` and `FALSE`
 #'   otherwise. A treatment given in `treatment` must then take two values,
 #'   and its column, `treatment`, is 1 at the higher level and 0 at the
-#'   lower.
+#'   lower. With `confounding` the default is `TRUE`.
+#' @param confounding An `fs_confounding` from [fs_confounding()], or a list
+#'   of its elements, to draw a confounded treatment. `treatment` is then
+#'   optional and gives only the two values and the name, `groups`, `shape`,
+#'   `r2_group` and `rho` are not used, and `effect` is one number.
+#' @param min_level With `confounding`, the smallest share of the rows a
+#'   factor level needs to pass without a warning.
 #'
 #' @returns An object of class `fs_sim` whose problem holds the first
 #'   outcome, and whose truth carries `causal` as described in Details.
+#'   `as.data.frame()` gives the rows as one table (see
+#'   [as.data.frame.fs_sim()]).
+#'
+#' @references
+#' Franklin, J. M., Schneeweiss, S., Polinski, J. M., & Rassen, J. A. (2014).
+#' Plasmode simulation for the evaluation of pharmacoepidemiologic methods in
+#' complex healthcare databases. *Computational Statistics & Data Analysis*,
+#' 72, 219--226. \doi{10.1016/j.csda.2013.10.018}
 #'
 #' @seealso [fs_effect()] estimates the planted effect, and
 #'   [fs_effect_ademp()] summarises the estimates over replicates.
+#'   [fs_confounding()] reads a confounding pattern from a table.
 #'
 #' @examples
 #' set.seed(100L)
@@ -135,7 +176,9 @@ fs_plant <- function(
   seed,
   regime = NULL,
   n = NULL,
-  protect = TRUE
+  protect = TRUE,
+  confounding = NULL,
+  min_level = 0.05
 ) {
   if (missing(seed) || !is.numeric(seed) || length(seed) != 1L ||
       is.na(seed)) {
@@ -143,6 +186,18 @@ fs_plant <- function(
   }
   if (!is.logical(protect) || length(protect) != 1L || is.na(protect)) {
     stop(call. = FALSE, "fs_plant(): `protect` must be TRUE or FALSE.")
+  }
+  if (!is.null(confounding)) {
+    if (!is.null(regime) || !is.null(n) || !missing(shape) ||
+        !missing(r2_group) || !missing(rho)) {
+      stop(call. = FALSE, "fs_plant(): `confounding` takes only `x`, ",
+        "`treatment`, `effect`, `min_level`, `protect` and `seed`.")
+    }
+    return(.fs_plant_confounded(x, treatment, effect, groups, seed,
+      confounding, min_level, protect))
+  }
+  if (!missing(min_level)) {
+    stop(call. = FALSE, "fs_plant(): `min_level` belongs to `confounding`.")
   }
   if (!is.null(regime)) {
     if (!is.null(x) || !is.null(treatment) || !is.null(groups) ||
@@ -169,33 +224,13 @@ fs_plant <- function(
   }
   # A treatment planted on given predictors is protected only when asked for
   protect <- !missing(protect) && protect
-  complete <- NULL
-  if (inherits(x, "fs_clone_data")) {
-    if (!is.null(treatment) || !is.null(groups)) {
-      stop(call. = FALSE, "fs_plant(): `treatment` and `groups` are taken ",
-        "from the fs_clone_data and must not be given.")
-    }
-    treatment <- x$treatment
-    groups <- x$groups
-    complete <- x$complete
-    x <- x$x
-  }
-  tab <- .fs_table_x(x, list(treatment = treatment, groups = groups), NULL,
-    "fs_plant()")
-  x <- tab$x
-  treatment <- tab$roles$treatment
-  groups <- tab$roles$groups
-  if (!is.matrix(x) || !is.numeric(x) || anyNA(x)) {
-    stop(call. = FALSE, "fs_plant(): `x` must be a numeric matrix or data ",
-      "frame without missing values, or an fs_clone_data.")
-  }
+  src <- .fs_plant_source(x, treatment, groups)
+  x <- src$x
+  treatment <- src$treatment
+  groups <- src$groups
   n <- nrow(x)
-  if (is.null(treatment) || length(treatment) != n || anyNA(treatment)) {
+  if (is.null(treatment)) {
     stop(call. = FALSE, "fs_plant(): `treatment` must have one non-missing ",
-      "value per row of `x`.")
-  }
-  if (!is.null(groups) && (length(groups) != n || anyNA(groups))) {
-    stop(call. = FALSE, "fs_plant(): `groups` must have one non-missing ",
       "value per row of `x`.")
   }
   shape <- if (missing(shape)) "rise" else shape
@@ -204,9 +239,6 @@ fs_plant <- function(
   if (protect && plan$dose) {
     stop(call. = FALSE, "fs_plant(): `protect = TRUE` keeps a two-valued ",
       "treatment, and this one takes ", length(plan$levels), " values.")
-  }
-  if (is.null(colnames(x))) {
-    colnames(x) <- paste0("x", seq_len(ncol(x)))
   }
   if (!is.null(groups)) {
     groups <- droplevels(as.factor(groups))
@@ -259,14 +291,77 @@ fs_plant <- function(
     shape = stats::setNames(plan$shape, plan$outcomes),
     rho = rho,
     y = y,
-    complete = complete
+    complete = src$complete
   )
-  if (!is.null(tab$sources)) {
-    truth$sources <- tab$sources
+  if (!is.null(src$sources)) {
+    truth$sources <- src$sources
   }
   problem <- fs_problem(y = y[, 1L], x = x, groups = groups,
-    block = tab$block, protect = if (protect) cbind(treatment = plan$u))
-  .new_fs_sim(problem, truth)
+    block = src$block, protect = if (protect) cbind(treatment = plan$u))
+  sim <- .new_fs_sim(problem, truth)
+  sim$table <- src[c("covariates", "names")]
+  sim
+}
+
+
+#' Read the predictors, treatment and groups that fs_plant() is given
+#'
+#' `covariates` keeps the predictors as columns of a table, factors whole,
+#' and is NULL for a matrix; `names` holds the treatment's and the groups'
+#' own names.
+#' @noRd
+#' @keywords internal
+.fs_plant_source <- function(x, treatment, groups) {
+  own <- c(treatment = "treatment", groups = "groups")
+  clone <- inherits(x, "fs_clone_data")
+  if (clone) {
+    if (!is.null(treatment) || !is.null(groups)) {
+      stop(call. = FALSE, "fs_plant(): `treatment` and `groups` are taken ",
+        "from the fs_clone_data and must not be given.")
+    }
+    cd <- x
+    x <- cd$x
+    tab <- list(roles = cd[c("treatment", "groups")], block = cd$block,
+      sources = cd$sources)
+    covariates <- cd$covariates
+    own[names(cd$names)] <- cd$names
+  } else {
+    cd <- NULL
+    tab <- .fs_table_x(x, list(treatment = treatment, groups = groups), NULL,
+      "fs_plant()")
+    covariates <- NULL
+    if (is.data.frame(x)) {
+      given <- list(treatment = treatment, groups = groups)
+      named <- vapply(given, function(v) is.character(v) && length(v) == 1L,
+        logical(1L))
+      own[named] <- unlist(given[named])
+      covariates <- .fs_as_factors(x[setdiff(names(x), own[named])])
+    }
+    x <- tab$x
+  }
+  treatment <- tab$roles$treatment
+  groups <- tab$roles$groups
+
+  # Checks ---------------------------------------------------------------------
+  if (!is.matrix(x) || !is.numeric(x) || anyNA(x)) {
+    stop(call. = FALSE, "fs_plant(): `x` must be a numeric matrix or data ",
+      "frame without missing values, or an fs_clone_data.")
+  }
+  n <- nrow(x)
+  if (!is.null(treatment) && (length(treatment) != n || anyNA(treatment))) {
+    stop(call. = FALSE, "fs_plant(): `treatment` must have one non-missing ",
+      "value per row of `x`.")
+  }
+  if (!is.null(groups) && (length(groups) != n || anyNA(groups))) {
+    stop(call. = FALSE, "fs_plant(): `groups` must have one non-missing ",
+      "value per row of `x`.")
+  }
+  if (is.null(colnames(x))) {
+    colnames(x) <- paste0("x", seq_len(ncol(x)))
+  }
+  list(x = x, treatment = treatment, groups = groups, block = tab$block,
+    sources = tab$sources, complete = cd$complete, covariates = covariates,
+    names = own, role = cd$role, clone = clone)
 }
 
 

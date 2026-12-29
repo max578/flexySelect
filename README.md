@@ -21,6 +21,7 @@ The simulated truth can include:
 | Confounders, instruments, mediators and colliders in a causal graph | `fs_regime()`, with published examples in `fs_regimes()` |
 | Random intercepts and slopes, kinship, marker counts | `fs_design(n_groups =, slope =, relmat =, markers =)` |
 | Effects planted into your own data | `fs_implant()`, `fs_plant()` |
+| The confounding of a real table, planted on a clone of it | `fs_confounding()`, `fs_from_clone()`, `fs_plant()` |
 
 `fs_study()` sets out a simulation study (mechanisms, methods, measures,
 replicates and seed) before it runs, and `fs_run()` runs it and can resume

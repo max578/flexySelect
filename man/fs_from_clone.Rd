@@ -15,9 +15,9 @@ fs_from_clone(clone, treatment, groups = NULL, covariates = NULL)
 \item{groups}{Name of the column whose levels are the groups, or \code{NULL}
 for a problem without groups.}
 
-\item{covariates}{Names of the numeric columns to keep as predictors.
-\code{NULL} keeps every numeric column whose role in the clone is
-\code{"covariate"}, other than \code{treatment} and \code{groups}.}
+\item{covariates}{Names of the columns to keep as predictors. \code{NULL}
+keeps every column whose role in the clone is \code{"covariate"}, other than
+\code{treatment} and \code{groups}.}
 }
 \value{
 A list of class \code{fs_clone_data}:
@@ -25,19 +25,25 @@ A list of class \code{fs_clone_data}:
 \item{x}{Numeric matrix of the predictors, missing values imputed.}
 \item{complete}{Logical, one per row of \code{x}: \code{TRUE} where no value
 was imputed.}
-\item{imputed}{Integer, named by column: the values imputed.}
+\item{imputed}{Integer, named by covariate: the values imputed.}
 \item{treatment}{The treatment column.}
 \item{groups}{Factor of the groups, or \code{NULL}.}
 \item{rows}{Integer: the rows of the clone kept.}
 \item{dropped}{Integer: the rows dropped for a missing treatment or
 group.}
+\item{covariates}{Data frame of the covariates before the expansion of
+factors, missing values imputed.}
+\item{names}{The names of the treatment and groups columns.}
+\item{role}{The role of the treatment column in the clone.}
+\item{block, sources}{With a factor among the covariates, the block and
+the covariate that each column of \code{x} belongs to.}
 }
 }
 \description{
 Turns a null clone made by \code{masque::mask()} into the parts a planted
 outcome needs: a numeric matrix of predictors, the treatment column and,
-optionally, the groups of a random intercept. The clone's columns are
-read as they are.
+optionally, the groups of a random intercept. Factors become indicator
+columns, and other columns are read as they are.
 }
 \details{
 Only a clone made in \code{"null"} mode is read: in that mode no value of the
@@ -46,7 +52,8 @@ truth.
 
 \strong{Missing values.} A null clone keeps the missing-value pattern of the
 real table. A missing predictor value is replaced by the median of its
-column, and \code{complete} marks the rows in which no value was replaced.
+column, or by the most frequent level of a factor (the first of them in a
+tie), and \code{complete} marks the rows in which no value was replaced.
 Fitting an effect on all rows and again on the \code{complete} rows gives the
 imputed and the complete-case estimates, and both are reported. A row
 with a missing treatment or group is dropped, since neither can be
@@ -58,10 +65,11 @@ permutation, so a numeric dose arrives as unordered codes unless it was
 given the role \code{design} with the action \code{keep} in masque, which null
 mode leaves as it is. The treatment is returned as the clone holds it.
 
-\strong{Factor covariates.} Only numeric columns become predictors. With
-\code{covariates = NULL}, a covariate column of another type is left out and a
-message names it. To plant on factors as well, give the clone's table as a
-data frame to \code{\link[=fs_plant]{fs_plant()}}, which expands them to indicator columns.
+\strong{Factor covariates.} A factor, character or logical column becomes one
+indicator for each level after the first, named by the column and the
+level, as in \code{\link[=fs_implant]{fs_implant()}}. A null clone replaces the level names by codes
+such as \code{sex_L001}. With \code{covariates = NULL}, a column of another type, or
+one of these with a single level, is left out and a message names it.
 }
 \examples{
 \dontshow{if (requireNamespace("masque", quietly = TRUE) && requireNamespace("agridat", quietly = TRUE)) withAutoprint(\{ # examplesIf}

@@ -86,5 +86,7 @@ test_that("the selection vocabulary is registered under flexySelect", {
   expect_true("causal_regime_infeasible" %in% sel)
   expect_true("causal_effect_not_identified" %in% sel)
   expect_true("causal_optimal_set_not_determined" %in% sel)
-  expect_equal(length(sel), 96L)
+  expect_true("causal_confounding_unreachable" %in% sel)
+  expect_true("causal_treatment_randomised" %in% sel)
+  expect_equal(length(sel), 98L)
 })

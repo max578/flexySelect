@@ -13,7 +13,8 @@
 #'   `y`, or about the mean of a count. Give `n_true` and `r2`, or
 #'   name the coefficients in `beta`.
 #' * **Which controls to keep for a treatment effect.** [fs_plant()] plants
-#'   a treatment effect in your data. With a causal graph from
+#'   a treatment effect in your data, and with [fs_confounding()] the
+#'   confounding of a real table as well. With a causal graph from
 #'   [fs_regime()], it simulates every variable from the graph.
 #'   `fs_score(by = "role")` then reports how often a selector keeps each
 #'   role: confounder, instrument, mediator or collider.

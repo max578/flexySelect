@@ -418,6 +418,10 @@ print.fs_truth <- function(x, ..., design = NULL) {
     ct <- x$causal$contrast
     cat("  planted treatment effect: ", paste0(ct$outcome, " at ", ct$level,
       " = ", format(ct$truth, digits = 3L), collapse = "; "), "\n", sep = "")
+    if (!is.null(x$causal$crude_bias)) {
+      cat("  expected bias without adjustment: ",
+        format(x$causal$crude_bias, digits = 3L), "\n", sep = "")
+    }
   }
   .fs_print_terms(x, design)
   invisible(x)
@@ -666,4 +670,65 @@ print.summary.fs_sim <- function(x, ...) {
 .fs_format_numbers <- function(v) {
   paste0(names(v), " ", format(v, digits = 3L, trim = TRUE),
     collapse = ", ")
+}
+
+
+#' The rows of a simulated dataset as one table
+#'
+#' @description
+#' Puts the predictors, the treatment, the groups and the simulated outcome
+#' side by side, for use outside the package.
+#'
+#' @details
+#' A draw of [fs_plant()] on a data frame or on an `fs_clone_data` gives back
+#' the covariates under their own names, with factors whole, and the
+#' treatment and groups under the names of their columns. The outcome has the
+#' name given in `effect`, else that of the confounding pattern, else `y`.
+#' The row names of a clone are its row numbers.
+#'
+#' In every other draw the predictors are the columns of `problem$x`, where a
+#' factor appears as its indicators.
+#'
+#' @param x An `fs_sim`.
+#' @param row.names,optional Not used.
+#' @param ... Not used.
+#'
+#' @returns A data frame with one row per row of the simulation: the
+#'   treatment and the groups, when there are any, then the predictors, then
+#'   each outcome.
+#'
+#' @examples
+#' d <- data.frame(dose = rep(c("low", "high"), 20L),
+#'   site = factor(rep(c("A", "B"), each = 20L)), age = stats::rnorm(40L))
+#' sim <- fs_plant(d, "dose", effect = c(yield = 1), seed = 1L)
+#' head(as.data.frame(sim))
+#' @export
+as.data.frame.fs_sim <- function(x, row.names = NULL, optional = FALSE, ...) {
+  problem <- x$problem
+  causal <- x$truth$causal
+  own <- x$table$names %||% c(
+    treatment = causal$regime$treatment %||% "treatment", groups = "groups")
+  covariates <- x$table$covariates %||%
+    as.data.frame(problem$x, optional = TRUE)
+  first <- list()
+  if (!is.null(causal)) {
+    first[[own[["treatment"]]]] <- causal$treatment
+  }
+  if (!is.null(problem$groups)) {
+    first[[own[["groups"]]]] <- problem$groups
+  }
+  outcomes <- if (is.null(causal)) {
+    list(y = problem$y)
+  } else {
+    as.list(as.data.frame(causal$y, optional = TRUE))
+  }
+  cols <- c(first, as.list(covariates), outcomes)
+  twice <- unique(names(cols)[duplicated(names(cols))])
+  if (length(twice)) {
+    stop(call. = FALSE, "as.data.frame(): two columns would be named ",
+      paste0("`", twice, "`", collapse = ", "), ". Name the outcome in ",
+      "`effect`, or rename the column of `x`.")
+  }
+  rows <- if (.row_names_info(covariates) > 0L) row.names(covariates)
+  data.frame(cols, check.names = FALSE, row.names = rows)
 }

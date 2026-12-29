@@ -24,6 +24,8 @@ reference:
   - fs_implant
   - fs_plant
   - fs_from_clone
+  - fs_confounding
+  - as.data.frame.fs_sim
   - summary.fs_sim
 - title: Score selections
   desc: Compare selections with the truth, and simulated data with real data.

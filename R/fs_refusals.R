@@ -342,4 +342,32 @@
     plan_field = "fs_run",
     since_version = "0.5.0"
   )
+
+  .register_selection_refusal(
+    reason_code = "causal_confounding_unreachable",
+    description = paste0(
+      "fs_plant(): the rows given cannot carry the confounding pattern: a ",
+      "column of the pattern is absent or takes one value, or no treatment ",
+      "probabilities strictly between 0 and 1 give the stated differences."
+    ),
+    message_template = paste0(
+      "fs_plant(): the rows of `x` cannot carry this pattern: %s"
+    ),
+    plan_field = "fs_plant",
+    since_version = "0.7.0"
+  )
+
+  .register_selection_refusal(
+    reason_code = "causal_treatment_randomised",
+    description = paste0(
+      "fs_plant(): a confounding pattern was asked for on a clone whose ",
+      "treatment has the role \"design\". It was randomised, so it is not ",
+      "confounded and is not redrawn."
+    ),
+    message_template = paste0(
+      "fs_plant(): the treatment `%s` is part of the design of the trial."
+    ),
+    plan_field = "fs_plant",
+    since_version = "0.7.0"
+  )
 }

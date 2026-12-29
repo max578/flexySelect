@@ -112,8 +112,13 @@ test_that("covariates named by the caller are checked", {
     "no column `nope`")
   expect_error(fs_from_clone(clone, "gen", covariates = c("row", "gen")),
     "both a covariate and the treatment")
-  expect_error(fs_from_clone(clone, "gen", covariates = "block"),
-    "must be numeric")
+  # A factor is read as indicators of its levels after the first.
+  cd <- suppressWarnings(fs_from_clone(clone, "gen", covariates = "block"))
+  syn <- as.data.frame(masque::synthetic(clone))
+  lev <- levels(droplevels(as.factor(syn$block)))
+  expect_identical(colnames(cd$x), paste0("block", lev[-1L]))
+  expect_identical(unname(cd$x[, 1L]),
+    as.numeric(syn$block[cd$rows] == lev[2L]))
   expect_error(fs_from_clone(clone, "gen", groups = "gen"),
     "must be different columns")
   expect_error(fs_from_clone(masque::synthetic(clone), "gen"),

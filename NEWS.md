@@ -1,3 +1,33 @@
+# flexySelect 0.7.0
+
+A clone of your table can now carry the confounding of the real one, with a
+treatment effect you choose, so methods of adjustment can be compared on it.
+
+## Changes in behaviour
+
+* `fs_from_clone()` reads factor, character and logical covariates, as
+  indicator columns. Earlier versions left them out with a message, so the
+  same call can now return more columns. Name the covariates in `covariates`
+  to keep the earlier set. A missing level is replaced by the most frequent
+  one.
+
+## New features
+
+* `fs_confounding()` reads from a table how the two arms of a treatment
+  differ in each covariate and how each covariate relates to the outcome.
+* `fs_plant(confounding = )` draws a treatment with those differences and an
+  outcome with those relations, and records the planted effect and the bias
+  expected without adjustment. The pattern can also be written by hand. A
+  pattern that the rows cannot carry is declined, and the message names the
+  column.
+* With `confounding`, `fs_plant()` warns about a factor level with under 5% of
+  the rows, or under 3 expected rows in an arm. `min_level` changes the share.
+* `as.data.frame()` gives the rows of a simulation as one table. After
+  `fs_plant()` on a clone or a data frame, the columns have their own names
+  and factors are whole.
+* The vignette "Choosing controls for a treatment effect" has a worked
+  example on birth weights.
+
 # flexySelect 0.6.0
 
 Two selectors choose the covariates to adjust for when the aim is a treatment

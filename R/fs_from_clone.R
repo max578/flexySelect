@@ -1,7 +1,8 @@
 # fs_from_clone.R -- the entry of the causal arm: a masque null clone read
 # into the predictors, treatment and groups that the truth engine plants
-# on. Missing predictor values are imputed by the column median, and the
-# rows with nothing imputed are marked as the complete-case set.
+# on. Missing predictor values are imputed by the column median or the most
+# frequent level, and the rows with nothing imputed are marked as the
+# complete-case set.
 
 
 #' Read a masque null clone for planting a causal truth
@@ -9,8 +10,8 @@
 #' @description
 #' Turns a null clone made by `masque::mask()` into the parts a planted
 #' outcome needs: a numeric matrix of predictors, the treatment column and,
-#' optionally, the groups of a random intercept. The clone's columns are
-#' read as they are.
+#' optionally, the groups of a random intercept. Factors become indicator
+#' columns, and other columns are read as they are.
 #'
 #' @details
 #' Only a clone made in `"null"` mode is read: in that mode no value of the
@@ -19,7 +20,8 @@
 #'
 #' **Missing values.** A null clone keeps the missing-value pattern of the
 #' real table. A missing predictor value is replaced by the median of its
-#' column, and `complete` marks the rows in which no value was replaced.
+#' column, or by the most frequent level of a factor (the first of them in a
+#' tie), and `complete` marks the rows in which no value was replaced.
 #' Fitting an effect on all rows and again on the `complete` rows gives the
 #' imputed and the complete-case estimates, and both are reported. A row
 #' with a missing treatment or group is dropped, since neither can be
@@ -31,31 +33,38 @@
 #' given the role `design` with the action `keep` in masque, which null
 #' mode leaves as it is. The treatment is returned as the clone holds it.
 #'
-#' **Factor covariates.** Only numeric columns become predictors. With
-#' `covariates = NULL`, a covariate column of another type is left out and a
-#' message names it. To plant on factors as well, give the clone's table as a
-#' data frame to [fs_plant()], which expands them to indicator columns.
+#' **Factor covariates.** A factor, character or logical column becomes one
+#' indicator for each level after the first, named by the column and the
+#' level, as in [fs_implant()]. A null clone replaces the level names by codes
+#' such as `sex_L001`. With `covariates = NULL`, a column of another type, or
+#' one of these with a single level, is left out and a message names it.
 #'
 #' @param clone A `masque` object made by `masque::mask()` with
 #'   `mode = "null"`.
 #' @param treatment Name of the treatment column, a single string.
 #' @param groups Name of the column whose levels are the groups, or `NULL`
 #'   for a problem without groups.
-#' @param covariates Names of the numeric columns to keep as predictors.
-#'   `NULL` keeps every numeric column whose role in the clone is
-#'   `"covariate"`, other than `treatment` and `groups`.
+#' @param covariates Names of the columns to keep as predictors. `NULL`
+#'   keeps every column whose role in the clone is `"covariate"`, other than
+#'   `treatment` and `groups`.
 #'
 #' @returns A list of class `fs_clone_data`:
 #'   \describe{
 #'     \item{x}{Numeric matrix of the predictors, missing values imputed.}
 #'     \item{complete}{Logical, one per row of `x`: `TRUE` where no value
 #'       was imputed.}
-#'     \item{imputed}{Integer, named by column: the values imputed.}
+#'     \item{imputed}{Integer, named by covariate: the values imputed.}
 #'     \item{treatment}{The treatment column.}
 #'     \item{groups}{Factor of the groups, or `NULL`.}
 #'     \item{rows}{Integer: the rows of the clone kept.}
 #'     \item{dropped}{Integer: the rows dropped for a missing treatment or
 #'       group.}
+#'     \item{covariates}{Data frame of the covariates before the expansion of
+#'       factors, missing values imputed.}
+#'     \item{names}{The names of the treatment and groups columns.}
+#'     \item{role}{The role of the treatment column in the clone.}
+#'     \item{block, sources}{With a factor among the covariates, the block and
+#'       the covariate that each column of `x` belongs to.}
 #'   }
 #'
 #' @references
@@ -82,8 +91,10 @@ fs_from_clone <- function(
   .check_fs_from_clone_names(treatment, groups, covariates)
   tab <- as.data.frame(masque::synthetic(clone))
   .check_fs_from_clone_columns(tab, treatment, groups)
-  covariates <- .fs_clone_covariates(tab, masque::roles(clone), treatment,
-    groups, covariates)
+  roles <- masque::roles(clone)
+  chosen <- is.null(covariates)
+  covariates <- .fs_clone_covariates(tab, roles, treatment, groups,
+    covariates)
 
   # Rows with a missing treatment or group -----------------------------------
   keep <- !is.na(tab[[treatment]])
@@ -105,38 +116,78 @@ fs_from_clone <- function(
     ))
   }
 
-  # Median imputation and the complete-case set ------------------------------
-  x <- as.matrix(tab[covariates])
-  storage.mode(x) <- "double"
-  miss <- is.na(x)
+  # Imputation and the complete-case set -------------------------------------
+  covs <- .fs_as_factors(tab[covariates])
+  if (chosen) {
+    covs <- .fs_drop_constant_factors(covs)
+  }
+  miss <- is.na(covs)
   imputed <- colSums(miss)
   storage.mode(imputed) <- "integer"
-  empty <- colnames(x)[imputed == nrow(x)]
+  empty <- names(covs)[imputed == nrow(covs)]
   if (length(empty)) {
     stop(call. = FALSE, "fs_from_clone(): covariate ",
       paste0("`", empty, "`", collapse = ", "),
       " has no observed value on the rows kept.")
   }
+  is_num <- vapply(covs, is.numeric, logical(1L))
   for (j in which(imputed > 0L)) {
-    x[miss[, j], j] <- stats::median(x[, j], na.rm = TRUE)
+    v <- covs[[j]]
+    covs[[j]][miss[, j]] <- if (is_num[[j]]) {
+      stats::median(v, na.rm = TRUE)
+    } else {
+      levels(v)[which.max(tabulate(v, nlevels(v)))]
+    }
   }
   complete <- rowSums(miss) == 0L
   if (any(imputed > 0L)) {
+    how <- unique(ifelse(is_num[imputed > 0L], "median", "most frequent level"))
     warning(call. = FALSE, "fs_from_clone(): ", sum(imputed),
       " missing value(s) in ", sum(imputed > 0L), " covariate(s) imputed ",
-      "by the column median. ", sum(complete), " of ", nrow(x),
-      " rows are complete cases. Report the effect on both.")
+      "by the column ", paste(how, collapse = " or "), ". ", sum(complete),
+      " of ", nrow(covs), " rows are complete cases. Report the effect on ",
+      "both.")
   }
 
-  structure(list(
+  # Factors as indicators ----------------------------------------------------
+  expanded <- .fs_table_x(covs, list(), NULL, "fs_from_clone()")
+  x <- expanded$x
+  storage.mode(x) <- "double"
+  out <- list(
     x = x,
     complete = complete,
     imputed = imputed,
     treatment = trt,
     groups = if (is.null(groups)) NULL else droplevels(as.factor(tab[[groups]])),
     rows = rows,
-    dropped = sum(!keep)
-  ), class = "fs_clone_data")
+    dropped = sum(!keep),
+    covariates = covs,
+    names = c(treatment = treatment, groups = groups),
+    role = as.character(roles$role[match(treatment, roles$col)])
+  )
+  if (!is.null(expanded$sources)) {
+    out$block <- expanded$block
+    out$sources <- expanded$sources
+  }
+  structure(out, class = "fs_clone_data")
+}
+
+
+#' Leave out factors with one level, and say which
+#' @noRd
+#' @keywords internal
+.fs_drop_constant_factors <- function(covs) {
+  constant <- vapply(covs, function(v) is.factor(v) && nlevels(v) == 1L,
+    logical(1L))
+  if (any(constant)) {
+    message("fs_from_clone(): left out of the predictors, one level only: ",
+      paste0("`", names(covs)[constant], "`", collapse = ", "), ".")
+  }
+  if (all(constant)) {
+    stop(call. = FALSE, "fs_from_clone(): no covariate of the clone takes ",
+      "more than one level.")
+  }
+  covs[!constant]
 }
 
 
@@ -211,18 +262,23 @@ fs_from_clone <- function(
 #' @noRd
 #' @keywords internal
 .fs_clone_covariates <- function(tab, roles, treatment, groups, covariates) {
-  numeric_col <- function(cols) vapply(tab[cols], is.numeric, logical(1L))
+  usable <- function(cols) {
+    vapply(tab[cols], function(v) {
+      is.numeric(v) || is.factor(v) || is.character(v) || is.logical(v)
+    }, logical(1L))
+  }
   if (is.null(covariates)) {
     covariates <- setdiff(roles$col[roles$role == "covariate"],
       c(treatment, groups))
-    is_num <- numeric_col(covariates)
-    if (any(!is_num)) {
-      message("fs_from_clone(): left out of the predictors, not numeric: ",
-        paste0("`", covariates[!is_num], "`", collapse = ", "), ".")
+    ok <- usable(covariates)
+    if (any(!ok)) {
+      message("fs_from_clone(): left out of the predictors, neither a number ",
+        "nor a factor: ", paste0("`", covariates[!ok], "`", collapse = ", "),
+        ".")
     }
-    covariates <- covariates[is_num]
+    covariates <- covariates[ok]
     if (!length(covariates)) {
-      stop(call. = FALSE, "fs_from_clone(): the clone has no numeric ",
+      stop(call. = FALSE, "fs_from_clone(): the clone has no usable ",
         "column with the role \"covariate\". Name the predictors in ",
         "`covariates`.")
     }
@@ -239,13 +295,11 @@ fs_from_clone <- function(
       paste0("`", clash, "`", collapse = ", "),
       " cannot be both a covariate and the treatment or groups.")
   }
-  not_num <- covariates[!numeric_col(covariates)]
-  if (length(not_num)) {
-    stop(call. = FALSE, "fs_from_clone(): covariates must be numeric, and ",
-      paste0("`", not_num, "`", collapse = ", "), " is not. Leave it out, ",
-      "or give the clone's table, as.data.frame(masque::synthetic(clone)), ",
-      "to fs_plant() as `x`: it expands a factor to indicator columns and ",
-      "needs rows without missing values.")
+  bad <- covariates[!usable(covariates)]
+  if (length(bad)) {
+    stop(call. = FALSE, "fs_from_clone(): covariates must be numbers or ",
+      "factors, and ", paste0("`", bad, "`", collapse = ", "), " is not. ",
+      "Leave it out.")
   }
   covariates
 }

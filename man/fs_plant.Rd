@@ -15,7 +15,9 @@ fs_plant(
   seed,
   regime = NULL,
   n = NULL,
-  protect = TRUE
+  protect = TRUE,
+  confounding = NULL,
+  min_level = 0.05
 )
 }
 \arguments{
@@ -62,11 +64,21 @@ then left at their defaults.}
 protected column. The default is \code{TRUE} with \code{regime} and \code{FALSE}
 otherwise. A treatment given in \code{treatment} must then take two values,
 and its column, \code{treatment}, is 1 at the higher level and 0 at the
-lower.}
+lower. With \code{confounding} the default is \code{TRUE}.}
+
+\item{confounding}{An \code{fs_confounding} from \code{\link[=fs_confounding]{fs_confounding()}}, or a list
+of its elements, to draw a confounded treatment. \code{treatment} is then
+optional and gives only the two values and the name, \code{groups}, \code{shape},
+\code{r2_group} and \code{rho} are not used, and \code{effect} is one number.}
+
+\item{min_level}{With \code{confounding}, the smallest share of the rows a
+factor level needs to pass without a warning.}
 }
 \value{
 An object of class \code{fs_sim} whose problem holds the first
 outcome, and whose truth carries \code{causal} as described in Details.
+\code{as.data.frame()} gives the rows as one table (see
+\code{\link[=as.data.frame.fs_sim]{as.data.frame.fs_sim()}}).
 }
 \description{
 Draws an outcome, or two jointly, whose dependence on a kept treatment is
@@ -135,7 +147,34 @@ left out, and the methods that do not need it choose controls that
 predict the outcome over the treatment, instruments included.
 
 A two-valued treatment planted on predictors of your own is protected
-with \code{protect = TRUE}.
+with \code{protect = TRUE}, and one drawn with \code{confounding} by default.
+
+\strong{A confounded treatment.} On a null clone the treatment is unrelated to
+the covariates, so every adjustment looks right. With \code{confounding}, from
+\code{\link[=fs_confounding]{fs_confounding()}} or a list, a two-valued treatment is drawn in place of
+the clone's. Its probability follows a logistic model in the columns of
+the pattern, solved so that the expected share treated and the expected
+difference between the arms in every column are those of the pattern. The
+outcome is
+\deqn{y_i = \alpha + \delta t_i + x_i^\top \beta + \sigma e_i,}
+with \eqn{\alpha}, \eqn{\beta} and \eqn{\sigma} from the pattern and
+\eqn{\delta} the \code{effect}, here in the units of the pattern's outcome. The
+truth's support is the columns with a coefficient. \code{truth$causal} adds the
+probabilities as \code{propensity}, and \code{crude_bias}, the bias expected without
+adjustment. This is a plasmode simulation (Franklin et al., 2014).
+\itemize{
+\item Only the listed columns are matched, and by their means. Relations
+between covariates are those of \code{x}, so in a clone, where they are
+lost, adjusting is easier than in the real table. A method that fails
+there is in doubt, and one that succeeds is not proven on the real
+data.
+\item A null clone codes the levels of a factor. Its levels take the
+pattern's numbers in order when both have the same number of levels.
+\item A pattern the rows cannot carry is declined, and so is a clone's
+treatment with the role \code{design}, which was randomised.
+\item A factor level is common enough with a share \code{min_level} of the rows
+and 3 expected rows in each arm. A warning names a rarer one.
+}
 }
 \examples{
 set.seed(100L)
@@ -146,7 +185,14 @@ sim <- fs_plant(x, dose, effect = c(yield = 0.5, protein = 0.3),
 sim$truth$causal$contrast
 
 }
+\references{
+Franklin, J. M., Schneeweiss, S., Polinski, J. M., & Rassen, J. A. (2014).
+Plasmode simulation for the evaluation of pharmacoepidemiologic methods in
+complex healthcare databases. \emph{Computational Statistics & Data Analysis},
+72, 219--226. \doi{10.1016/j.csda.2013.10.018}
+}
 \seealso{
 \code{\link[=fs_effect]{fs_effect()}} estimates the planted effect, and
 \code{\link[=fs_effect_ademp]{fs_effect_ademp()}} summarises the estimates over replicates.
+\code{\link[=fs_confounding]{fs_confounding()}} reads a confounding pattern from a table.
 }

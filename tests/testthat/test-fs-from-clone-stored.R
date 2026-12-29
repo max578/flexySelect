@@ -14,9 +14,10 @@ stored_roles <- data.frame(
   role = c("treatment", "group", "covariate", "covariate", "id")
 )
 
-from_stored <- function(..., tab = stored_table, clone = "stored") {
+from_stored <- function(..., tab = stored_table, clone = "stored",
+                        roles = stored_roles) {
   readers <- list(synthetic = function(clone) tab,
-                  roles = function(clone) stored_roles)
+                  roles = function(clone) roles)
   read <- fs_from_clone
   environment(read) <- list2env(
     list(
@@ -58,7 +59,9 @@ test_that("the predictors named are the ones kept", {
   expect_identical(colnames(cd$x), "height")
   expect_null(cd$groups)
   expect_identical(cd$dropped, 1L)
-  expect_error(from_stored("dose", covariates = "note"), "must be numeric")
+  dated <- cbind(stored_table, seen = as.Date("2020-01-01") + 0:7)
+  expect_error(from_stored("dose", tab = dated, covariates = "seen"),
+    "must be numbers or factors")
   err <- tryCatch(from_stored("rate"), error = identity)
   expect_identical(err$reason_code, "causal_treatment_not_found")
 })
@@ -76,4 +79,47 @@ test_that("an effect planted on a stored clone is fitted on its complete rows", 
   d <- data.frame(y = sim$truth$causal$y[, 1L], tab)[-(1:5), ]
   want <- stats::lm(y ~ dose + age + height, d)
   expect_equal(got$estimate, stats::coef(want)[["doseb"]])
+})
+
+
+# Factor covariates ------------------------------------------------------------
+
+factor_table <- data.frame(
+  dose = c("a", "b", "a", "b", "a", "b"),
+  age = c(1, 2, NA, 4, 5, 6),
+  edu = factor(c("lo", "hi", "hi", NA, "mid", "hi"),
+    levels = c("lo", "mid", "hi")),
+  smoker = c(TRUE, FALSE, NA, TRUE, FALSE, TRUE),
+  one = factor(rep("z", 6L))
+)
+factor_roles <- data.frame(col = names(factor_table),
+  role = c("treatment", rep("covariate", 4L)))
+
+test_that("factors become indicators and take the most frequent level", {
+  expect_message(expect_warning(
+    cd <- from_stored("dose", tab = factor_table, roles = factor_roles),
+    "3 missing value(s) in 3 covariate(s) imputed by the column median or most",
+    fixed = TRUE
+  ), "one level only: `one`", fixed = TRUE)
+  # Written out by hand: row 4 of `edu` takes "hi", row 3 of `smoker` TRUE.
+  expect_identical(unname(cd$x), cbind(
+    c(1, 2, 4, 4, 5, 6),
+    c(0, 0, 0, 0, 1, 0),
+    c(0, 1, 1, 1, 0, 1),
+    c(1, 0, 1, 1, 0, 1)
+  ))
+  expect_identical(colnames(cd$x), c("age", "edumid", "eduhi", "smokerTRUE"))
+  expect_identical(cd$imputed, c(age = 1L, edu = 1L, smoker = 1L))
+  expect_identical(unname(cd$complete), c(TRUE, TRUE, FALSE, FALSE, TRUE, TRUE))
+  expect_identical(cd$block, c(1L, 2L, 2L, 3L))
+  expect_identical(unname(cd$sources), c("age", "edu", "edu", "smoker"))
+  expect_identical(cd$role, "treatment")
+  sim <- fs_plant(cd, effect = 1, seed = 1L)
+  expect_identical(sim$problem$meta$block, cd$block)
+  expect_identical(sim$truth$sources, cd$sources)
+})
+
+test_that("a factor with one level is refused when named", {
+  expect_error(from_stored("dose", tab = factor_table, roles = factor_roles,
+    covariates = "one"), "one level")
 })

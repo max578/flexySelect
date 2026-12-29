@@ -15,6 +15,9 @@ run <- all(vapply(c("dagitty", "glmnet", "ncvreg"), requireNamespace,
   logical(1L), quietly = TRUE))
 knitr::opts_chunk$set(collapse = TRUE, comment = "#>", eval = run)
 library(flexySelect)
+has_clone <- run && requireNamespace("MASS", quietly = TRUE) &&
+  requireNamespace("masque", quietly = TRUE) &&
+  utils::packageVersion("masque") >= "0.18.0"
 # Numbers quoted in the text, read from the runs below.
 fmt <- function(x, k = 2L) {
   if (run) formatC(x, format = "f", digits = k) else "NA"
@@ -238,6 +241,75 @@ The dashed line is the total effect. Grey boxes are the fixed sets and blue
 boxes the selectors. `all` is a different set in each panel, since it
 contains every candidate offered.
 
+# Which adjustment to trust on your own table
+
+A graph of your own is not always at hand. `fs_confounding()` reads from a
+table how the two treatment arms differ and how each covariate relates to
+the outcome. `fs_plant()` puts the same pattern on a clone of the table, with
+an effect you choose, so every method can be scored against a known answer.
+
+The example is the birth-weight study in the 'MASS' package: 189 mothers,
+with smoking during pregnancy as the treatment and birth weight in grams as
+the outcome. The clone is a null clone made by 'masque', in which every
+column is redrawn and all relations between columns are lost.
+
+```{r confounding-pattern, eval = has_clone}
+bw <- MASS::birthwt[c("smoke", "bwt", "age", "lwt", "race", "ht", "ui")]
+bw$race <- factor(bw$race, labels = c("white", "black", "other"))
+pattern <- fs_confounding(bw, treatment = "smoke", outcome = "bwt")
+pattern
+```
+
+Smokers were more often white, and white mothers had heavier babies. A
+comparison without adjustment therefore understates the harm of smoking.
+
+```{r confounding-clone, eval = has_clone}
+covariates <- c("age", "lwt", "race", "ht", "ui")
+roles <- masque::propose_roles(bw, mode = "null")
+roles <- masque::set_role(roles, "smoke", role = "treatment")
+roles <- masque::set_role(roles, "bwt", role = "outcome")
+roles <- masque::set_role(roles, covariates, role = "covariate")
+clone <- masque::mask(bw, roles, mode = "null", seed = 1L, quiet = TRUE)
+rows <- fs_from_clone(clone, treatment = "smoke")
+sim <- fs_plant(rows, effect = -300, confounding = pattern, seed = 1L)
+head(as.data.frame(sim))
+```
+
+The clone codes the levels of `race`, and they take the pattern's numbers in
+order. The study below draws the treatment and the outcome 200 times, with a
+planted effect of -300 grams.
+
+```{r confounding-study, eval = has_clone}
+study_bw <- fs_study(
+  aims = "Which adjustment recovers a planted effect of smoking?",
+  data = fs_grid(fs_plant, x = rows, effect = -300, confounding = pattern),
+  methods = c("post_double", "outcome_adaptive_lasso"),
+  target = "effect",
+  references = c("none", "all"),
+  n_sim = 200L,
+  seed = 20261229L
+)
+res_bw <- fs_run(study_bw)
+tab_bw <- res_bw$performance[c("arm", "bias", "bias_mcse", "rmse", "coverage")]
+tab_bw[-1L] <- round(tab_bw[-1L], 2L)
+tab_bw
+```
+
+Without adjustment (`none`) the estimate has the bias that the pattern
+states, within simulation error, and adjusting for all covariates (`all`)
+removes it. `post_double` leaves about half of it. With 189 rows it often
+drops a covariate that matters, such as a level of `race`.
+`outcome_adaptive_lasso` keeps nearly every column and does as well as the
+full set. With six columns there is little to gain from selecting, and the
+full set is the safe choice.
+
+The clone matches the real table in the means of the listed covariates only.
+Relations between covariates are lost, which makes adjustment easier than in
+the real data. A method that fails on the clone is in doubt, and a method that
+succeeds there may still fail on the real table. Simulations that plant an
+outcome on the rows of a real study are known as plasmode simulations
+(Franklin et al., 2014).
+
 # Reading the result
 
 Lasso and MCP choose variables by how well they predict `Y`. That gives a
@@ -264,6 +336,11 @@ head(fs_regimes()[, c("name", "control", "verdict")], 10L)
 Cinelli, C., Forney, A., & Pearl, J. (2024). A crash course in good and bad
 controls. *Sociological Methods & Research, 53*(3), 1071--1104.
 https://doi.org/10.1177/00491241221099552
+
+Franklin, J. M., Schneeweiss, S., Polinski, J. M., & Rassen, J. A. (2014).
+Plasmode simulation for the evaluation of pharmacoepidemiologic methods in
+complex healthcare databases. *Computational Statistics & Data Analysis,
+72*, 219--226. https://doi.org/10.1016/j.csda.2013.10.018
 
 Henckel, L., Perković, E., & Maathuis, M. H. (2022). Graphical criteria for
 efficient total effect estimation via adjustment in causal linear models.
