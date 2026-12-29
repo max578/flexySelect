@@ -88,17 +88,22 @@
 #' probabilities as `propensity`, and `crude_bias`, the bias expected without
 #' adjustment. This is a plasmode simulation (Franklin et al., 2014).
 #'
-#'   * Only the listed columns are matched, and by their means. Relations
-#'     between covariates are those of `x`, so in a clone, where they are
-#'     lost, adjusting is easier than in the real table. A method that fails
-#'     there is in doubt, and one that succeeds is not proven on the real
-#'     data.
+#'   * Only the share treated and the differences between the arms are
+#'     matched. The distribution of each covariate and the relations between
+#'     covariates are those of `x`. A null clone loses those relations, so
+#'     adjusting is easier there than in the real table. A method that fails
+#'     on the clone is in doubt, and one that succeeds is not proven on the
+#'     real data.
 #'   * A null clone codes the levels of a factor. Its levels take the
-#'     pattern's numbers in order when both have the same number of levels.
+#'     pattern's numbers in order. A factor with another number of levels, or
+#'     one masked with the action `alias`, whose codes are in random order, is
+#'     declined.
 #'   * A pattern the rows cannot carry is declined, and so is a clone's
 #'     treatment with the role `design`, which was randomised.
 #'   * A factor level is common enough with a share `min_level` of the rows
-#'     and 3 expected rows in each arm. A warning names a rarer one.
+#'     and 3 expected rows in each arm. A warning names a rarer one. The
+#'     rows are those of `x`. A null clone draws the levels about equally
+#'     often, and [fs_confounding()] checks the real table.
 #'
 #' @param x A numeric matrix or data frame of predictors (a data frame is
 #'   expanded as in [fs_implant()]), or an `fs_clone_data` from
@@ -136,8 +141,8 @@
 #'   lower. With `confounding` the default is `TRUE`.
 #' @param confounding An `fs_confounding` from [fs_confounding()], or a list
 #'   of its elements, to draw a confounded treatment. `treatment` is then
-#'   optional and gives only the two values and the name, `groups`, `shape`,
-#'   `r2_group` and `rho` are not used, and `effect` is one number.
+#'   optional and gives only the two values and the name, `effect` is one
+#'   number, and `groups`, `shape`, `r2_group` and `rho` must not be given.
 #' @param min_level With `confounding`, the smallest share of the rows a
 #'   factor level needs to pass without a warning.
 #'
@@ -361,7 +366,7 @@ fs_plant <- function(
   }
   list(x = x, treatment = treatment, groups = groups, block = tab$block,
     sources = tab$sources, complete = cd$complete, covariates = covariates,
-    names = own, role = cd$role, clone = clone)
+    names = own, role = cd$role, shuffled = cd$shuffled, clone = clone)
 }
 
 

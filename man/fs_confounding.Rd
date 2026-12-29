@@ -46,7 +46,8 @@ columns. The fitted treatment coefficient is not part of it, since
 
 The higher value of the treatment, or the last level of a factor, is the
 treated arm. Rows with a missing value in any column used are left out,
-and a message counts them.
+and a message counts them. A warning names a factor level with under 5\% of
+the rows used or under 3 rows in an arm.
 
 \strong{A pattern written by hand.} \code{\link[=fs_plant]{fs_plant()}} also takes a plain list with
 any of the elements \code{treated}, \code{difference}, \code{coef}, \code{intercept} and

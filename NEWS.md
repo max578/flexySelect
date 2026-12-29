@@ -20,8 +20,9 @@ treatment effect you choose, so methods of adjustment can be compared on it.
   expected without adjustment. The pattern can also be written by hand. A
   pattern that the rows cannot carry is declined, and the message names the
   column.
-* With `confounding`, `fs_plant()` warns about a factor level with under 5% of
-  the rows, or under 3 expected rows in an arm. `min_level` changes the share.
+* `fs_confounding()` on the real table, and `fs_plant(confounding = )` on the
+  rows it is given, warn about a factor level with under 5% of the rows or
+  under 3 rows in an arm. `min_level` changes the share in `fs_plant()`.
 * `as.data.frame()` gives the rows of a simulation as one table. After
   `fs_plant()` on a clone or a data frame, the columns have their own names
   and factors are whole.

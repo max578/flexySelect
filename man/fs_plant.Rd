@@ -68,8 +68,8 @@ lower. With \code{confounding} the default is \code{TRUE}.}
 
 \item{confounding}{An \code{fs_confounding} from \code{\link[=fs_confounding]{fs_confounding()}}, or a list
 of its elements, to draw a confounded treatment. \code{treatment} is then
-optional and gives only the two values and the name, \code{groups}, \code{shape},
-\code{r2_group} and \code{rho} are not used, and \code{effect} is one number.}
+optional and gives only the two values and the name, \code{effect} is one
+number, and \code{groups}, \code{shape}, \code{r2_group} and \code{rho} must not be given.}
 
 \item{min_level}{With \code{confounding}, the smallest share of the rows a
 factor level needs to pass without a warning.}
@@ -163,17 +163,22 @@ truth's support is the columns with a coefficient. \code{truth$causal} adds the
 probabilities as \code{propensity}, and \code{crude_bias}, the bias expected without
 adjustment. This is a plasmode simulation (Franklin et al., 2014).
 \itemize{
-\item Only the listed columns are matched, and by their means. Relations
-between covariates are those of \code{x}, so in a clone, where they are
-lost, adjusting is easier than in the real table. A method that fails
-there is in doubt, and one that succeeds is not proven on the real
-data.
+\item Only the share treated and the differences between the arms are
+matched. The distribution of each covariate and the relations between
+covariates are those of \code{x}. A null clone loses those relations, so
+adjusting is easier there than in the real table. A method that fails
+on the clone is in doubt, and one that succeeds is not proven on the
+real data.
 \item A null clone codes the levels of a factor. Its levels take the
-pattern's numbers in order when both have the same number of levels.
+pattern's numbers in order. A factor with another number of levels, or
+one masked with the action \code{alias}, whose codes are in random order, is
+declined.
 \item A pattern the rows cannot carry is declined, and so is a clone's
 treatment with the role \code{design}, which was randomised.
 \item A factor level is common enough with a share \code{min_level} of the rows
-and 3 expected rows in each arm. A warning names a rarer one.
+and 3 expected rows in each arm. A warning names a rarer one. The
+rows are those of \code{x}. A null clone draws the levels about equally
+often, and \code{\link[=fs_confounding]{fs_confounding()}} checks the real table.
 }
 }
 \examples{

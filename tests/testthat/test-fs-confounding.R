@@ -187,6 +187,15 @@ test_that("a clone's coded levels take the pattern's numbers in order", {
   expect_equal(unname(sim$truth$beta), unname(pat$coef))
   expect_equal(unname(arm_difference(sim$problem$x,
     sim$truth$causal$propensity)), unname(pat$difference), tolerance = 1e-8)
+  # Codes in random order, or another number of levels, are declined.
+  mixed <- cd
+  mixed$shuffled <- "edu"
+  expect_error(fs_plant(mixed, effect = 1, confounding = pat, seed = 1L),
+    "`edu` were coded in random order")
+  other <- cd
+  other$covariates$edu <- factor(rep(1:4, 60L))
+  expect_error(fs_plant(other, effect = 1, confounding = pat, seed = 1L),
+    "`edu` has 3 levels in the pattern and 4 in the clone", fixed = TRUE)
   # Another table with other level names is not matched by position.
   expect_error(fs_plant(coded, effect = 1, confounding = pat, seed = 1L),
     "no column `edumid`, `eduhi`")
@@ -221,6 +230,42 @@ test_that("arguments that do not combine are refused", {
 })
 
 
+test_that("masque's codes are read in order, and its aliases declined", {
+  skip_if_not_installed("masque", "0.18.0")
+  d <- pattern_table()
+  pat <- fs_confounding(d, "quit", "gain")
+  roles <- masque::propose_roles(d, mode = "null")
+  roles <- masque::set_role(roles, "quit", role = "treatment")
+  roles <- masque::set_role(roles, "gain", role = "outcome")
+  roles <- masque::set_role(roles, c("age", "edu", "dose"), role = "covariate")
+  clone <- masque::mask(d, roles, mode = "null", seed = 1L, quiet = TRUE)
+  cd <- fs_from_clone(clone, "quit")
+  expect_length(cd$shuffled, 0L)
+  sim <- fs_plant(cd, effect = 1, confounding = pat, seed = 2L)
+  expect_equal(unname(arm_difference(sim$problem$x,
+    sim$truth$causal$propensity)), unname(pat$difference), tolerance = 1e-8)
+  roles <- masque::set_role(roles, "edu", role = "covariate",
+    action = "alias")
+  clone <- masque::mask(d, roles, mode = "null", seed = 1L, quiet = TRUE)
+  cd <- fs_from_clone(clone, "quit")
+  expect_identical(cd$shuffled, "edu")
+  expect_error(fs_plant(cd, effect = 1, confounding = pat, seed = 2L),
+    "random order")
+})
+
+test_that("infinite values and names that collide are refused", {
+  d <- pattern_table()
+  d$dose[1L] <- Inf
+  expect_error(fs_confounding(d, "quit", "gain"), "finite numbers")
+  expect_error(fs_plant(cbind(a = c(Inf, 1:20)),
+    confounding = list(coef = c(a = 1)), seed = 1L), "finite numbers")
+  d <- pattern_table()
+  d$eduhi <- d$dose
+  expect_error(fs_confounding(d, "quit", "gain"),
+    "two covariates give a column `eduhi`")
+})
+
+
 # Rare levels ------------------------------------------------------------------
 
 test_that("a rare level is named with its rows and the rows needed", {
@@ -229,7 +274,7 @@ test_that("a rare level is named with its rows and the rows needed", {
   pat <- list(treated = 0.5, difference = c(age = 0.2))
   # 8 rows of 200 are under 5%, which is 10.
   expect_warning(fs_plant(d, confounding = pat, seed = 1L),
-    "`edu` level \"c\" has 8 rows and needs 10. A level", fixed = TRUE)
+    "`edu` level \"c\" has 8 rows and needs 10. Such", fixed = TRUE)
   expect_silent(fs_plant(d, confounding = pat, min_level = 0.02, seed = 1L))
   # Enough rows but too few expected in the smaller arm: 42 * 0.05 = 2.1.
   pat <- list(treated = 0.05, coef = c(age = 1))
@@ -240,6 +285,18 @@ test_that("a rare level is named with its rows and the rows needed", {
 
 # In a study -------------------------------------------------------------------
 
+test_that("a level rare in the real table is named on reading", {
+  d <- pattern_table()
+  d$edu <- as.character(d$edu)
+  d$edu[1:4] <- "none"
+  d$quit[1:4] <- c(0, 0, 1, 1)
+  expect_warning(fs_confounding(d, "quit", "gain"),
+    "fs_confounding(): rare factor levels: `edu` level \"none\" has 4 rows",
+    fixed = TRUE)
+  d$quit[1:4] <- 0
+  expect_warning(fs_confounding(d, "quit", "gain"), "none of them in one arm")
+})
+
 test_that("fs_grid() takes a pattern as one value and a list as several", {
   x <- cbind(a = sin(1:50), b = cos(1:50))
   one <- list(difference = c(a = 0.2), coef = c(a = 1))
@@ -248,6 +305,8 @@ test_that("fs_grid() takes a pattern as one value and a list as several", {
     confounding = one)), 1L)
   expect_identical(nrow(fs_grid(fs_plant, x = x, effect = 1,
     confounding = list(one, two))), 2L)
+  expect_identical(nrow(fs_grid(fs_plant, x = x, effect = 1,
+    confounding = list(weak = one, strong = two))), 2L)
   study <- fs_study(aims = "Adjust or not.",
     data = fs_grid(fs_plant, x = x, effect = 1, confounding = two),
     methods = "marginal_bh", target = "effect", references = c("none", "all"),

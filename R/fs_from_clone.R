@@ -36,8 +36,8 @@
 #' **Factor covariates.** A factor, character or logical column becomes one
 #' indicator for each level after the first, named by the column and the
 #' level, as in [fs_implant()]. A null clone replaces the level names by codes
-#' such as `sex_L001`. With `covariates = NULL`, a column of another type, or
-#' one of these with a single level, is left out and a message names it.
+#' (`sex_L001`). With `covariates = NULL`, a column of another type, or one of
+#' these with under two levels, is left out and a message names it.
 #'
 #' @param clone A `masque` object made by `masque::mask()` with
 #'   `mode = "null"`.
@@ -63,6 +63,8 @@
 #'       factors, missing values imputed.}
 #'     \item{names}{The names of the treatment and groups columns.}
 #'     \item{role}{The role of the treatment column in the clone.}
+#'     \item{shuffled}{The factors whose codes 'masque' numbered in random
+#'       order (its action `alias`).}
 #'     \item{block, sources}{With a factor among the covariates, the block and
 #'       the covariate that each column of `x` belongs to.}
 #'   }
@@ -163,7 +165,9 @@ fs_from_clone <- function(
     dropped = sum(!keep),
     covariates = covs,
     names = c(treatment = treatment, groups = groups),
-    role = as.character(roles$role[match(treatment, roles$col)])
+    role = as.character(roles$role[match(treatment, roles$col)]),
+    shuffled = intersect(roles$col[roles$action %in% "alias"],
+      names(covs)[vapply(covs, is.factor, logical(1L))])
   )
   if (!is.null(expanded$sources)) {
     out$block <- expanded$block
@@ -173,14 +177,14 @@ fs_from_clone <- function(
 }
 
 
-#' Leave out factors with one level, and say which
+#' Leave out factors with under two levels, and say which
 #' @noRd
 #' @keywords internal
 .fs_drop_constant_factors <- function(covs) {
-  constant <- vapply(covs, function(v) is.factor(v) && nlevels(v) == 1L,
+  constant <- vapply(covs, function(v) is.factor(v) && nlevels(v) < 2L,
     logical(1L))
   if (any(constant)) {
-    message("fs_from_clone(): left out of the predictors, one level only: ",
+    message("fs_from_clone(): left out of the predictors, under two levels: ",
       paste0("`", names(covs)[constant], "`", collapse = ", "), ".")
   }
   if (all(constant)) {

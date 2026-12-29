@@ -303,9 +303,10 @@ drops a covariate that matters, such as a level of `race`.
 full set. With six columns there is little to gain from selecting, and the
 full set is the safe choice.
 
-The clone matches the real table in the means of the listed covariates only.
-Relations between covariates are lost, which makes adjustment easier than in
-the real data. A method that fails on the clone is in doubt, and a method that
+The clone matches the real table in the share of smokers and in the
+differences between smokers and non-smokers, and in nothing else. Relations
+between covariates are lost, which makes adjustment easier than in the real
+data. The races are drawn about equally often, unlike in the real table. A method that fails on the clone is in doubt, and a method that
 succeeds there may still fail on the real table. Simulations that plant an
 outcome on the rows of a real study are known as plasmode simulations
 (Franklin et al., 2014).

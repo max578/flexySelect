@@ -90,17 +90,18 @@ factor_table <- data.frame(
   edu = factor(c("lo", "hi", "hi", NA, "mid", "hi"),
     levels = c("lo", "mid", "hi")),
   smoker = c(TRUE, FALSE, NA, TRUE, FALSE, TRUE),
-  one = factor(rep("z", 6L))
+  one = factor(rep("z", 6L)),
+  empty = NA
 )
 factor_roles <- data.frame(col = names(factor_table),
-  role = c("treatment", rep("covariate", 4L)))
+  role = c("treatment", rep("covariate", 5L)))
 
 test_that("factors become indicators and take the most frequent level", {
   expect_message(expect_warning(
     cd <- from_stored("dose", tab = factor_table, roles = factor_roles),
     "3 missing value(s) in 3 covariate(s) imputed by the column median or most",
     fixed = TRUE
-  ), "one level only: `one`", fixed = TRUE)
+  ), "under two levels: `one`, `empty`", fixed = TRUE)
   # Written out by hand: row 4 of `edu` takes "hi", row 3 of `smoker` TRUE.
   expect_identical(unname(cd$x), cbind(
     c(1, 2, 4, 4, 5, 6),

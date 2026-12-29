@@ -35,6 +35,8 @@ group.}
 factors, missing values imputed.}
 \item{names}{The names of the treatment and groups columns.}
 \item{role}{The role of the treatment column in the clone.}
+\item{shuffled}{The factors whose codes 'masque' numbered in random
+order (its action \code{alias}).}
 \item{block, sources}{With a factor among the covariates, the block and
 the covariate that each column of \code{x} belongs to.}
 }
@@ -68,8 +70,8 @@ mode leaves as it is. The treatment is returned as the clone holds it.
 \strong{Factor covariates.} A factor, character or logical column becomes one
 indicator for each level after the first, named by the column and the
 level, as in \code{\link[=fs_implant]{fs_implant()}}. A null clone replaces the level names by codes
-such as \code{sex_L001}. With \code{covariates = NULL}, a column of another type, or
-one of these with a single level, is left out and a message names it.
+(\code{sex_L001}). With \code{covariates = NULL}, a column of another type, or one of
+these with under two levels, is left out and a message names it.
 }
 \examples{
 \dontshow{if (requireNamespace("masque", quietly = TRUE) && requireNamespace("agridat", quietly = TRUE)) withAutoprint(\{ # examplesIf}

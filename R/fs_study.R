@@ -76,7 +76,7 @@ fs_grid <- function(source, ...) {
     if (length(v) < 2L || inherits(v, "AsIs")) {
       return(FALSE)
     }
-    if (nm == "confounding" && !is.null(names(v))) {
+    if (nm == "confounding" && any(names(v) %in% .fs_pattern_elements)) {
       return(FALSE)
     }
     if (is.list(v)) {

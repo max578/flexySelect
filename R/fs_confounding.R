@@ -21,7 +21,8 @@
 #'
 #' The higher value of the treatment, or the last level of a factor, is the
 #' treated arm. Rows with a missing value in any column used are left out,
-#' and a message counts them.
+#' and a message counts them. A warning names a factor level with under 5% of
+#' the rows used or under 3 rows in an arm.
 #'
 #' **A pattern written by hand.** [fs_plant()] also takes a plain list with
 #' any of the elements `treated`, `difference`, `coef`, `intercept` and
@@ -82,6 +83,17 @@ fs_confounding <- function(data, treatment, outcome, covariates = NULL) {
   arm <- .fs_two_arms(used[[treatment]], "fs_confounding()")
   covs <- .fs_as_factors(used[covariates])
   x <- .fs_table_x(covs, list(), NULL, "fs_confounding()")$x
+  twice <- unique(colnames(x)[duplicated(colnames(x))])
+  if (length(twice)) {
+    stop(call. = FALSE, "fs_confounding(): two covariates give a column ",
+      paste0("`", twice, "`", collapse = ", "), ", since a factor's columns ",
+      "are named by the factor and the level. Rename one of them.")
+  }
+  if (!all(is.finite(x)) || !all(is.finite(y))) {
+    stop(call. = FALSE, "fs_confounding(): the outcome and the covariates ",
+      "must hold finite numbers.")
+  }
+  .fs_warn_rare_levels(covs, arm$t, 0.05, "fs_confounding()")
 
   # The outcome model --------------------------------------------------------
   design <- cbind(1, arm$t, x)
@@ -125,6 +137,13 @@ print.fs_confounding <- function(x, ...) {
     format(sum(x$difference * x$coef), digits = 3L), "\n", sep = "")
   invisible(x)
 }
+
+
+#' The elements of a confounding pattern written by hand
+#' @noRd
+#' @keywords internal
+.fs_pattern_elements <- c("treated", "difference", "coef", "intercept",
+  "sigma")
 
 
 # Internal helpers: reading ----------------------------------------------------
@@ -213,10 +232,10 @@ print.fs_confounding <- function(x, ...) {
     bad("must come from fs_confounding() or be a list of its elements.")
   }
   if (!inherits(pattern, "fs_confounding")) {
-    known <- c("treated", "difference", "coef", "intercept", "sigma")
-    extra <- setdiff(names(pattern), known)
+    extra <- setdiff(names(pattern), .fs_pattern_elements)
     if (is.null(names(pattern)) || length(extra)) {
-      bad("takes the named elements ", paste(known, collapse = ", "), ".")
+      bad("takes the named elements ",
+        paste(.fs_pattern_elements, collapse = ", "), ".")
     }
   }
   number <- function(v) is.numeric(v) && length(v) == 1L && is.finite(v)
@@ -264,21 +283,36 @@ print.fs_confounding <- function(x, ...) {
 
 #' Name the columns of a pattern as the clone names them
 #'
-#' A null clone replaces the level names of a factor by codes. A factor of
-#' the clone with as many levels as the pattern's takes its numbers level by
-#' level, in order.
+#' A null clone replaces the level names of a factor by codes, numbered in
+#' the order of the levels unless the factor is among `shuffled`.
 #' @noRd
 #' @keywords internal
-.fs_confounding_recode <- function(pattern, covariates) {
+.fs_confounding_recode <- function(pattern, covariates, shuffled) {
+  unreachable <- function(...) {
+    stop(.fb_refusal_condition("causal_confounding_unreachable",
+      paste0("fs_plant(): the rows of `x` cannot carry this pattern: ", ...)))
+  }
   cols <- names(pattern$difference)
   new <- cols
   for (v in names(pattern$factors)) {
     from <- pattern$factors[[v]]
     to <- levels(covariates[[v]])
-    if (length(to) == length(from)) {
-      at <- match(paste0(v, from[-1L]), cols)
-      new[at] <- paste0(v, to[-1L])
+    if (is.null(to) || identical(to, from)) {
+      next
     }
+    if (v %in% shuffled) {
+      unreachable("the levels of `", v, "` were coded in random order, so ",
+        "they cannot be told apart. Mask it with the action \"noise\", the ",
+        "default of a null clone.")
+    }
+    if (length(to) != length(from)) {
+      unreachable("`", v, "` has ", length(from), " levels in the pattern ",
+        "and ", length(to), " in the clone. Drop unused levels before ",
+        "masking, and read the pattern from the same rows.")
+    }
+    at <- match(paste0(v, from[-1L]), cols)
+    here <- !is.na(at)
+    new[at[here]] <- paste0(v, to[-1L])[here]
   }
   names(pattern$difference) <- names(pattern$coef) <- new
   pattern
@@ -379,10 +413,11 @@ print.fs_confounding <- function(x, ...) {
 #' Warn about factor levels too rare for an adjusted comparison of the arms
 #'
 #' A level is common enough with a share `min_level` of the rows and three
-#' expected rows in each arm.
+#' expected rows in each arm. `p` holds the probabilities of treatment, or the
+#' treatment itself.
 #' @noRd
 #' @keywords internal
-.fs_warn_rare_levels <- function(covariates, p, min_level) {
+.fs_warn_rare_levels <- function(covariates, p, min_level, who) {
   n <- length(p)
   arm_rows <- 3
   short <- character(0L)
@@ -400,12 +435,16 @@ print.fs_confounding <- function(x, ...) {
       }
       needed <- max(min_level * n, arm_rows * length(on) / expected)
       short <- c(short, paste0("`", nm, "` level \"", l, "\" has ",
-        .fs_count(length(on), "row"), " and needs ", ceiling(needed - 1e-9)))
+        .fs_count(length(on), "row"), if (is.finite(needed)) {
+          paste0(" and needs ", ceiling(needed - 1e-9))
+        } else {
+          ", none of them in one arm"
+        }))
     }
   }
   if (length(short)) {
-    warning(call. = FALSE, "fs_plant(): rare factor levels: ",
-      paste(short, collapse = "; "), ". A level can then be missing from one ",
+    warning(call. = FALSE, who, ": rare factor levels: ",
+      paste(short, collapse = "; "), ". Such a level can be missing from one ",
       "arm. Consider merging it with another level.")
   }
   invisible(short)
@@ -429,6 +468,9 @@ print.fs_confounding <- function(x, ...) {
   }
   src <- .fs_plant_source(x, treatment, groups)
   x <- src$x
+  if (!all(is.finite(x))) {
+    stop(call. = FALSE, "fs_plant(): `x` must hold finite numbers.")
+  }
   if (!is.null(src$groups)) {
     stop(call. = FALSE, "fs_plant(): `confounding` draws the treatment row ",
       "by row and takes no `groups`.")
@@ -445,7 +487,7 @@ print.fs_confounding <- function(x, ...) {
     .fs_two_arms(src$treatment, "fs_plant()")
   }
   if (src$clone) {
-    pattern <- .fs_confounding_recode(pattern, src$covariates)
+    pattern <- .fs_confounding_recode(pattern, src$covariates, src$shuffled)
   }
   cols <- names(pattern$difference)
   absent <- setdiff(cols, colnames(x))
@@ -458,7 +500,7 @@ print.fs_confounding <- function(x, ...) {
   }
   prob <- .fs_confounding_solve(x[, cols, drop = FALSE], pattern$difference,
     pattern$treated)
-  .fs_warn_rare_levels(src$covariates, prob, min_level)
+  .fs_warn_rare_levels(src$covariates, prob, min_level, "fs_plant()")
 
   # The treatment and the outcome ----------------------------------------------
   n <- nrow(x)
@@ -489,8 +531,7 @@ print.fs_confounding <- function(x, ...) {
       residual = pattern$sigma^2),
     spec = list(mode = "causal", effect = unname(effect), shape = "rise",
       r2_group = 0, rho = 0, seed = seed,
-      confounding = pattern[c("treated", "difference", "coef", "intercept",
-        "sigma")]),
+      confounding = pattern[.fs_pattern_elements]),
     eta = eta
   )
   truth$causal <- list(
